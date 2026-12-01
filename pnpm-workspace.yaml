@@ -79,7 +79,6 @@ overrides:
 # 14-day guard landed; future versions still have to age normally.
 minimumReleaseAge: 20160
 minimumReleaseAgeExclude:
-  - "@isaacs/nonrecursive-glob-match@1.0.1"
   - path-scurry@3.0.0
   # Exact security fixes for GHSA-6889-vf6x-f3g5, GHSA-w4xr-hqv8-ch44,
   # GHSA-6cv4-p8m7-4r25, GHSA-j8rw-jp99-435v and GHSA-474x-hrwr-fgx4.
