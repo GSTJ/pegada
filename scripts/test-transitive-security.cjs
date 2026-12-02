@@ -8,6 +8,23 @@ const { createRequire } = require("node:module");
 const expoRequire = createRequire(require.resolve("@expo/config/package.json"));
 const modernGlob = expoRequire("glob");
 const modernMinimatch = createRequire(expoRequire.resolve("glob"))("minimatch");
+const options = JSON.parse('{"__proto__":{"nocase":true}}');
+const cachePattern = "pegada-own-proto-key";
+assert.equal(
+  new modernMinimatch.Minimatch(cachePattern, options).match(
+    cachePattern.toUpperCase(),
+  ),
+  false,
+);
+assert.equal(
+  modernMinimatch.minimatch(cachePattern.toUpperCase(), cachePattern, options),
+  false,
+);
+assert.equal(
+  modernMinimatch.minimatch(cachePattern.toUpperCase(), cachePattern),
+  false,
+);
+console.log("PASS Expo matcher cache rejects own prototype options");
 const merge = require("deepmerge");
 const forge = require("node-forge");
 

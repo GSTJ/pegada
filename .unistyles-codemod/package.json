@@ -23,7 +23,7 @@
   "overrides": {
     "postcss": "8.5.23",
     "@ts-morph/common": {
-      "minimatch": "11.0.9"
+      "minimatch": "11.0.10"
     }
   },
   "engines": {

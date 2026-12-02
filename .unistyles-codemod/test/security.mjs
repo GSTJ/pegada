@@ -8,7 +8,7 @@ import { Project } from 'ts-morph';
 const require = createRequire(import.meta.url);
 const consumer = createRequire(require.resolve('@ts-morph/common'));
 const { minimatch, Minimatch } = consumer('minimatch');
-assert.equal(consumer('minimatch/package.json').version, '11.0.9');
+assert.equal(consumer('minimatch/package.json').version, '11.0.10');
 const project = new Project({ useInMemoryFileSystem: true });
 for (const file of ['/src/a.ts', '/src/b.tsx', '/src/deep/c.ts', '/src/a.test.ts',
   '/src/.hidden.ts', '/other/a.ts']) project.createSourceFile(file, 'export {};');
@@ -22,6 +22,13 @@ assert.equal(minimatch('src/a.ts', 'src/+(a|b).ts'), true);
 assert.equal(minimatch('src/c.ts', 'src/+(a|b).ts'), false);
 assert.equal(minimatch('src/.hidden.ts', 'src/*.ts'), false);
 console.log('PASS ts-morph consumer globs: braces, globstar, exclusions, missing paths, extglobs, dotfiles');
+const cachePattern = 'own-proto-key';
+const uppercase = cachePattern.toUpperCase();
+const poisonedOptions = JSON.parse('{"__proto__":{"nocase":true}}');
+assert.equal(new Minimatch(cachePattern, poisonedOptions).match(uppercase), false);
+assert.equal(minimatch(uppercase, cachePattern, poisonedOptions), false);
+assert.equal(minimatch(uppercase, cachePattern), false);
+console.log('PASS own __proto__ options cannot poison cached matcher');
 if (process.argv.includes('--amplification-worker')) {
   const wildcard = Array(32_000).fill('*').join('/');
   const started = performance.now();
