@@ -1,0 +1,8 @@
+{
+  "sha": "6c81de667e8d930981cc6cb797df8d59b2bf2c07",
+  "artifact": 15604208160,
+  "url": "https://magic-modal.gabrieltaveira.dev/",
+  "expected_sha256": "472c4d084c9fdd95c936c3e7b37627b6a4c84c739339d60dbcb9847f29e03d76",
+  "served_sha256": "472c4d084c9fdd95c936c3e7b37627b6a4c84c739339d60dbcb9847f29e03d76",
+  "exact_match": true
+}

@@ -1,0 +1,24 @@
+{
+  "ios": {
+    "id": "01a236b6-45f0-71a5-8dec-344895ecfd62",
+    "group": "d149e6cd-afb4-4238-9d25-54f7caee4a37",
+    "gitCommitHash": "203e9a51e9f166119430e5b7f45ab58a7def1b23",
+    "runtime": "1.7.2",
+    "channel": "main",
+    "launchSHA256": "SrcUKvZwqAfMN1p7pEY2__8CpeZNucx-pi2kDZGKUow",
+    "servedBytes": 5108832,
+    "assets": 51,
+    "same_launch_digest_as_prior": true
+  },
+  "android": {
+    "id": "01a236b6-45f0-73e4-86ee-412bf9be0780",
+    "group": "d149e6cd-afb4-4238-9d25-54f7caee4a37",
+    "gitCommitHash": "203e9a51e9f166119430e5b7f45ab58a7def1b23",
+    "runtime": "1.7.2",
+    "channel": "main",
+    "launchSHA256": "KGe_njyBgTtaVXs7S-DyIphfq98NAUGvNbN84n3-iwA",
+    "servedBytes": 5102864,
+    "assets": 52,
+    "same_launch_digest_as_prior": true
+  }
+}
