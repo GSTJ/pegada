@@ -1,0 +1,76 @@
+[bacons/apple-targets] Expo config is missing required ios.appleTeamId property. Find this in Xcode and add to the Expo Config to correct. iOS builds may fail until this is corrected.
+Using src/app as the root directory for Expo Router.
+React Compiler enabled
+Expo Autolinking module resolution enabled
+Starting Metro Bundler
+
+iOS apps/mobile/index.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+Android apps/mobile/index.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:7429) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+iOS apps/mobile/index.js ▓▓▓▓▓▓▓▓▓▓░░░░░░ 64.7% (1110/1632)
+Android apps/mobile/index.js ▓▓▓▓▓▓▓▓▓▓░░░░░░ 67.2% (1241/1729)
+iOS apps/mobile/index.js ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░ 93.7% (2761/2853)
+Android apps/mobile/index.js ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░ 99.9% (3008/3008)
+iOS Bundled 9953ms apps/mobile/index.js (2853 modules)
+Android apps/mobile/index.js ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░ 99.9% (3008/3008)
+Android Bundled 12969ms apps/mobile/index.js (3008 modules)
+
+› Assets (59):
+../../node_modules/@react-navigation/elements/lib/module/assets/back-icon-mask.png (653B)
+../../node_modules/@react-navigation/elements/lib/module/assets/back-icon.png (8 variations | 359B)
+../../node_modules/@react-navigation/elements/lib/module/assets/clear-icon.png (4 variations | 425B)
+../../node_modules/@react-navigation/elements/lib/module/assets/close-icon.png (4 variations | 235B)
+../../node_modules/@react-navigation/elements/lib/module/assets/search-icon.png (7 variations | 592B)
+../../node_modules/expo-router/assets/arrow_down.png (9.5KB)
+../../node_modules/expo-router/assets/error.png (469B)
+../../node_modules/expo-router/assets/file.png (138B)
+../../node_modules/expo-router/assets/forward.png (188B)
+../../node_modules/expo-router/assets/pkg.png (364B)
+../../node_modules/expo-router/assets/sitemap.png (465B)
+../../node_modules/expo-router/assets/unmatched.png (4.8KB)
+src/assets/images/background-dark.webp (290KB)
+src/assets/images/background-light.webp (286KB)
+src/assets/images/background.webp (3 variations | 247KB)
+src/assets/images/ConfusedEmoji.webp (3 variations | 4.8KB)
+src/assets/images/HeartEyesEmoji.webp (3 variations | 5.7KB)
+src/assets/images/maestro-placeholder.png (218B)
+src/assets/images/MatchDark.webp (3 variations | 3.3KB)
+src/assets/images/MatchLight.webp (3 variations | 3.1KB)
+src/assets/images/splash-android.png (5 variations | 20KB)
+src/assets/images/ThinkingEmoji.webp (3 variations | 5.4KB)
+src/views/UpgradeWall/assets/background-dark.webp (495KB)
+src/views/UpgradeWall/assets/background-light.webp (287KB)
+
+› ios bundles (2):
+_expo/static/js/ios/index-42c9320539771645813c88ce8f179a70.hbc (5.1MB)
+_expo/static/js/ios/index-42c9320539771645813c88ce8f179a70.hbc.map (16MB)
+
+› android bundles (2):
+_expo/static/js/android/index-1f6fabf6a3994a818eb1aa7bbaaa794d.hbc (5.1MB)
+_expo/static/js/android/index-1f6fabf6a3994a818eb1aa7bbaaa794d.hbc.map (16MB)
+
+› Files (1):
+metadata.json (6.8KB)
+
+Exported: /tmp/pegada-pr346-export

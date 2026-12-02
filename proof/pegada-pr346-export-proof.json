@@ -1,0 +1,30 @@
+{
+  "head": "d34d5a48c93cfe43f0fb74653169c20547410ed5",
+  "export": "iOS and Android Hermes bytecode with local test environment",
+  "platforms": {
+    "ios": {
+      "sources": 2939,
+      "updated_dependency_sources": {
+        "minimatch": [],
+        "/ws/": [],
+        "node-forge": [],
+        "fast-xml-parser": [],
+        "terser/": [],
+        "fast-xml-builder": []
+      },
+      "bundle_sha256": "5876cbf2ed8e3d30c7f0b941f380c96c4695d279962afceefecdc967a45770f4"
+    },
+    "android": {
+      "sources": 2938,
+      "updated_dependency_sources": {
+        "minimatch": [],
+        "/ws/": [],
+        "node-forge": [],
+        "fast-xml-parser": [],
+        "terser/": [],
+        "fast-xml-builder": []
+      },
+      "bundle_sha256": "c4c5ded9cb749d508170b6918466ede7668b7cf3a34a019f197e2ce324b28664"
+    }
+  }
+}
