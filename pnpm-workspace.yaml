@@ -39,7 +39,7 @@ overrides:
   diff@4: ^4.0.4
   esbuild: ^0.28.1
   fast-uri: ^3.1.9
-  fast-xml-parser: 5.12.0
+  fast-xml-parser: 5.12.1
   form-data: ^4.0.6
   dompurify: ^3.4.17
   image-size@1: ^1.2.1
@@ -52,11 +52,11 @@ overrides:
   # the callable API for Jest/glob 7, tested with the reported pattern family.
   # Raw audit still flags v3; do not suppress that version-based finding.
   minimatch@3: ^3.1.4
-  minimatch@9: 11.0.1
-  minimatch@10: 11.0.1
+  minimatch@9: 11.0.9
+  minimatch@10: 11.0.9
   glob@10: 14.0.6
   glob@13: 14.0.6
-  node-forge: 1.4.3
+  node-forge: 1.4.4
   nanoid@3: ^3.3.18
   on-headers: ^1.1.0
   picomatch@2: ^2.3.2
@@ -70,8 +70,10 @@ overrides:
   svgo@3: ^3.3.5
   undici@7: ^7.30.1
   uuid: ^11.1.1
-  ws@7: ^7.5.11
-  ws@8: ^8.21.0
+  ws@6: 6.2.7
+  ws@7: 7.5.14
+  ws@8: 8.23.0
+  terser@5: 5.51.3
   handlebars: ^4.7.10
 
 # pnpm 11 refuses to resolve a version published less than `minimumReleaseAge`
@@ -79,17 +81,23 @@ overrides:
 # 14-day guard landed; future versions still have to age normally.
 minimumReleaseAge: 20160
 minimumReleaseAgeExclude:
+  # GHSA-37g9-w4hg-h9qr and GHSA-6jpm-p5cq-9q44.
+  - ws@6.2.7
+  - ws@7.5.14
+  - ws@8.23.0
+  - terser@5.51.3
   - path-scurry@3.0.0
   # Exact security fixes for GHSA-6889-vf6x-f3g5, GHSA-w4xr-hqv8-ch44,
   # GHSA-6cv4-p8m7-4r25, GHSA-j8rw-jp99-435v and GHSA-474x-hrwr-fgx4.
-  # The XML advisory names unpublished 5.11.3; 5.12.0 ships the linked fix.
-  - node-forge@1.4.3
-  - fast-xml-parser@5.12.0
+  # Also GHSA-w73w-hhm4-q25p and GHSA-7cfw-w2rf-f3jc.
+  - node-forge@1.4.4
+  - fast-xml-parser@5.12.1
   # Required by the patched XML parser (entity safety checks).
   - is-unsafe@2.0.3
   - decode-uri-component@0.5.1
   - joi@17.13.9
-  - minimatch@11.0.1
+  # GHSA-cf2h-pxjq-68xw fixes quadratic wildcard compilation.
+  - minimatch@11.0.9
   # GHSA-ghv9-86vm-4v8m. This exact fix is still inside the 14-day window.
   - cross-spawn@7.1.0
   # Reviewed security fix, published less than 14 days ago (four open alerts).
