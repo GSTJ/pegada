@@ -8,6 +8,23 @@ const { createRequire } = require("node:module");
 const expoRequire = createRequire(require.resolve("@expo/config/package.json"));
 const modernGlob = expoRequire("glob");
 const modernMinimatch = createRequire(expoRequire.resolve("glob"))("minimatch");
+const options = JSON.parse('{"__proto__":{"nocase":true}}');
+const cachePattern = "pegada-own-proto-key";
+assert.equal(
+  new modernMinimatch.Minimatch(cachePattern, options).match(
+    cachePattern.toUpperCase(),
+  ),
+  false,
+);
+assert.equal(
+  modernMinimatch.minimatch(cachePattern.toUpperCase(), cachePattern, options),
+  false,
+);
+assert.equal(
+  modernMinimatch.minimatch(cachePattern.toUpperCase(), cachePattern),
+  false,
+);
+console.log("PASS Expo matcher cache rejects own prototype options");
 const merge = require("deepmerge");
 const forge = require("node-forge");
 
@@ -64,7 +81,10 @@ for (const [name, script] of [
     "modern minimatch",
     `const {createRequire}=require('node:module');
     const r=createRequire(require.resolve('@expo/config/package.json'));
-    new (createRequire(r.resolve('glob'))('minimatch').Minimatch)('**/../'.repeat(100),{optimizationLevel:2});`,
+    const {Minimatch}=createRequire(r.resolve('glob'))('minimatch');
+    new Minimatch(Array(32000).fill('*').join('/'));
+    try {new Minimatch('**/../'.repeat(100),{optimizationLevel:2});}
+    catch(error) {if (!(error instanceof RangeError)) throw error;}`,
   ],
 ]) {
   const result = spawnSync(process.execPath, ["-e", script], { timeout: 2000 });
@@ -108,6 +128,64 @@ async function checkAbort() {
   }
 }
 checkAbort().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+
+async function checkPongsAndSources() {
+  const WebSocket = require("ws");
+  const server = new WebSocket.Server({ host: "127.0.0.1", port: 0 });
+  await new Promise((resolve) => {
+    server.once("listening", resolve);
+  });
+  const connection = new Promise((resolve) => {
+    server.once("connection", resolve);
+  });
+  const client = new WebSocket(`ws://127.0.0.1:${server.address().port}`);
+  const peer = await connection;
+  await new Promise((resolve) => {
+    client.once("open", resolve);
+  });
+  try {
+    const received = new Promise((resolve) => {
+      client.once("message", resolve);
+    });
+    peer.send("ordinary development traffic");
+    const message = await received;
+    assert.equal(message.toString(), "ordinary development traffic");
+    for (let index = 0; index < 61; index++)
+      peer._receiver.emit("ping", Buffer.alloc(125));
+    assert.notEqual(peer.readyState, WebSocket.OPEN);
+    assert.equal(peer._pendingAutoPongs, 60);
+    console.log("PASS websocket traffic and bounded automatic pong queue");
+  } finally {
+    peer.terminate();
+    client.terminate();
+    await new Promise((resolve) => {
+      server.close(resolve);
+    });
+  }
+  const { minify } = require("terser");
+  const result = await minify(
+    { "input.js": "console.log(1);" },
+    {
+      sourceMap: {
+        content: {
+          version: 3,
+          sources: ["original.js"],
+          names: [],
+          mappings: "AAAA",
+          sourcesContent: ["private source"],
+        },
+        includeSources: false,
+      },
+    },
+  );
+  assert.equal(JSON.parse(result.map).sourcesContent, undefined);
+  assert.ok(result.code.includes("console.log"));
+  console.log("PASS minifier excludes original source content when requested");
+}
+checkPongsAndSources().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
