@@ -1,0 +1,7 @@
+[parity:manual] 318/320 comparisons match across 105 definitions in 28 modules
+[parity:manual] FAIL apps/mobile/src/components/ProfileImageUploader/components/AddUserPhoto/styles.ts MaestroSkipPressable [light] {}
+           right: styled-components 0 vs unistyles 26
+[parity:manual] FAIL apps/mobile/src/components/ProfileImageUploader/components/AddUserPhoto/styles.ts MaestroSkipPressable [dark] {}
+           right: styled-components 0 vs unistyles 26
+
+[parity:manual] 2 mismatch(es), 0 unverifiable module(s)

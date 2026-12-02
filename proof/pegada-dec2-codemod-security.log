@@ -1,0 +1,6 @@
+PASS ts-morph consumer globs: braces, globstar, exclusions, missing paths, extglobs, dotfiles
+PASS own __proto__ options cannot poison cached matcher
+PASS ts-morph consumer globs: braces, globstar, exclusions, missing paths, extglobs, dotfiles
+PASS own __proto__ options cannot poison cached matcher
+PASS 32000 wildcard segments compile within 2s
+PASS malicious optimizationLevel=2 pattern rejected at explicit/default limits; large-set matching

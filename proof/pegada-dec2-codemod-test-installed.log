@@ -1,0 +1,61 @@
+npm notice run test
+npm notice run tsx test/run.ts && tsx src/parity.ts && tsx src/parity-manual.ts && npm run test:security
+✓ layout-plain
+✓ divider-const
+✓ text-keystone
+✓ button-variants
+✓ pagination-animated-variants
+✓ radio-buttons-if-blocks
+✓ feedback-card-fragment
+✓ main-card-fragment-source
+✓ messages-message-attrs
+✓ signin-attrs-array
+✓ input-attrs-object
+✓ chat-message-two-branches
+✓ app-review-self-consumer
+✓ checkbox-variant-color
+✓ slider-consts
+✓ ask-for-location-stylesheet-clash
+✓ glassmorphism-attrs-fn
+✓ new-match-local-animated
+
+18 snapshots passed
+[parity] 388/402 comparisons match across 181 definitions in 44 modules
+[parity] FAIL apps/mobile/src/components/Slider/styles.ts LabelContainer [light] {}
+           top: styled-components 44 vs unistyles 32
+           width: styled-components 36 vs unistyles 32
+[parity] FAIL apps/mobile/src/components/Slider/styles.ts LabelContainer [dark] {}
+           top: styled-components 44 vs unistyles 32
+           width: styled-components 36 vs unistyles 32
+[parity] FAIL apps/mobile/src/components/Slider/styles.ts Triangle [light] {}
+           left: styled-components 16 vs unistyles 14
+[parity] FAIL apps/mobile/src/components/Slider/styles.ts Triangle [dark] {}
+           left: styled-components 16 vs unistyles 14
+[parity] FAIL apps/mobile/src/components/Slider/styles.ts Marker [light] {}
+           transform: styled-components [{"translateY":1}] vs unistyles undefined
+[parity] FAIL apps/mobile/src/components/Slider/styles.ts Marker [dark] {}
+           transform: styled-components [{"translateY":1}] vs unistyles undefined
+[parity] FAIL apps/mobile/src/views/(auth)/SignIn/components/HeroText/styles.ts Line [light] {}
+           bottom: styled-components 2 vs unistyles 0
+[parity] FAIL apps/mobile/src/views/(auth)/SignIn/components/HeroText/styles.ts Line [dark] {}
+           bottom: styled-components 2 vs unistyles 0
+[parity] FAIL apps/mobile/src/views/(auth)/SignIn/styles.ts TopCard [light] {}
+           paddingTop: styled-components 40 vs unistyles undefined
+           paddingBottom: styled-components 40 vs unistyles undefined
+           overflow: styled-components undefined vs unistyles "hidden"
+[parity] FAIL apps/mobile/src/views/(auth)/SignIn/styles.ts TopCard [dark] {}
+           paddingTop: styled-components 40 vs unistyles undefined
+           paddingBottom: styled-components 40 vs unistyles undefined
+           overflow: styled-components undefined vs unistyles "hidden"
+[parity] FAIL apps/mobile/src/views/(tabs)/Swipe/components/SwipeRequestFeedback/styles.ts Title [light] {}
+           marginBottom: styled-components 4 vs unistyles 8
+[parity] FAIL apps/mobile/src/views/(tabs)/Swipe/components/SwipeRequestFeedback/styles.ts Title [dark] {}
+           marginBottom: styled-components 4 vs unistyles 8
+[parity] FAIL apps/mobile/src/views/(tabs)/Swipe/components/SwipeRequestFeedback/styles.ts Description [light] {}
+           marginBottom: styled-components 16 vs unistyles 24
+           maxWidth: styled-components 274 vs unistyles undefined
+[parity] FAIL apps/mobile/src/views/(tabs)/Swipe/components/SwipeRequestFeedback/styles.ts Description [dark] {}
+           marginBottom: styled-components 16 vs unistyles 24
+           maxWidth: styled-components 274 vs unistyles undefined
+
+[parity] 14 mismatch(es), 0 unverifiable module(s)

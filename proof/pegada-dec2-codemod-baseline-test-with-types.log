@@ -1,0 +1,26 @@
+npm notice run test
+npm notice run tsx test/run.ts && tsx src/parity.ts && tsx src/parity-manual.ts && npm run test:security
+✓ layout-plain
+✓ divider-const
+✓ text-keystone
+✓ button-variants
+✓ pagination-animated-variants
+✓ radio-buttons-if-blocks
+✓ feedback-card-fragment
+✓ main-card-fragment-source
+✓ messages-message-attrs
+✓ signin-attrs-array
+✗ input-attrs-object
+    -   <View {...props} style={[styles.content, props.style]}>
+    +   <View {...props} style={styles.content}>
+    -             {...props} style={[styles.textInput, props.style]}
+    +             {...props} style={styles.textInput}
+✓ chat-message-two-branches
+✓ app-review-self-consumer
+✓ checkbox-variant-color
+✓ slider-consts
+✓ ask-for-location-stylesheet-clash
+✓ glassmorphism-attrs-fn
+✓ new-match-local-animated
+
+1 of 18 snapshots failed

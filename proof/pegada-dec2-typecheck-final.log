@@ -1,0 +1,22 @@
+$ turbo typecheck
+• turbo 2.9.14
+
+   • Packages in scope: @pegada/api, @pegada/database, @pegada/mobile, @pegada/nextjs, @pegada/shared
+   • Running typecheck in 5 packages
+   • Remote caching disabled, using shared worktree cache
+
+@pegada/api:typecheck: cache miss, executing 38d8ae11958ac5cc
+@pegada/nextjs:typecheck: cache miss, executing b148214a2c7d2a76
+@pegada/mobile:typecheck: cache miss, executing fcb559007c901978
+@pegada/shared:typecheck: cache hit, replaying logs 318ff14dc0783d8c
+@pegada/database:typecheck: cache hit, replaying logs fe148ffa2180c9af
+@pegada/shared:typecheck: $ tsc --noEmit --emitDeclarationOnly false
+@pegada/database:typecheck: $ tsc --noEmit --emitDeclarationOnly false
+@pegada/mobile:typecheck: $ tsc --noEmit --emitDeclarationOnly false
+@pegada/api:typecheck: $ tsc --noEmit --emitDeclarationOnly false
+@pegada/nextjs:typecheck: $ tsc --noEmit --emitDeclarationOnly false
+
+ Tasks:    5 successful, 5 total
+Cached:    2 cached, 5 total
+  Time:    4.591s 
+
