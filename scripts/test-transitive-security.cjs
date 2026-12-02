@@ -135,17 +135,24 @@ checkAbort().catch((error) => {
 async function checkPongsAndSources() {
   const WebSocket = require("ws");
   const server = new WebSocket.Server({ host: "127.0.0.1", port: 0 });
-  await new Promise((resolve) => server.once("listening", resolve));
-  const connection = new Promise((resolve) =>
-    server.once("connection", resolve),
-  );
+  await new Promise((resolve) => {
+    server.once("listening", resolve);
+  });
+  const connection = new Promise((resolve) => {
+    server.once("connection", resolve);
+  });
   const client = new WebSocket(`ws://127.0.0.1:${server.address().port}`);
   const peer = await connection;
-  await new Promise((resolve) => client.once("open", resolve));
+  await new Promise((resolve) => {
+    client.once("open", resolve);
+  });
   try {
-    const received = new Promise((resolve) => client.once("message", resolve));
+    const received = new Promise((resolve) => {
+      client.once("message", resolve);
+    });
     peer.send("ordinary development traffic");
-    assert.equal((await received).toString(), "ordinary development traffic");
+    const message = await received;
+    assert.equal(message.toString(), "ordinary development traffic");
     for (let index = 0; index < 61; index++)
       peer._receiver.emit("ping", Buffer.alloc(125));
     assert.notEqual(peer.readyState, WebSocket.OPEN);
@@ -154,7 +161,9 @@ async function checkPongsAndSources() {
   } finally {
     peer.terminate();
     client.terminate();
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => {
+      server.close(resolve);
+    });
   }
   const { minify } = require("terser");
   const result = await minify(

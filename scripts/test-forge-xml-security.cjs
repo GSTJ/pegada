@@ -16,7 +16,7 @@ const probes = {
     const { privateKey } = forge.pki.rsa.generateKeyPair(512);
     const asn = forge.pki.privateKeyToAsn1(privateKey);
     assert.doesNotThrow(() => forge.pki.privateKeyFromAsn1(asn));
-    asn.value[0].value = String.fromCharCode(1);
+    asn.value[0].value = String.fromCodePoint(1);
     assert.throws(() => forge.pki.privateKeyFromAsn1(asn), /two-prime/);
   },
   "XML attribute scanner": () => {
