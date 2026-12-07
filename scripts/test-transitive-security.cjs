@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createRequire } = require("node:module");
+const { promisify } = require("node:util");
 
 const expoRequire = createRequire(require.resolve("@expo/config/package.json"));
 const modernGlob = expoRequire("glob");
@@ -34,6 +35,10 @@ digest.update("pegada-regression");
 const signature = keys.privateKey.sign(digest);
 assert.equal(keys.publicKey.verify(digest.digest().bytes(), signature), true);
 console.log("PASS node-forge signature round trip");
+
+// GHSA-w3gc-668g-rf8f: Windows batch commands that are quoted or contain
+// separators skipped batch escaping before 7.1.1.
+assert.equal(require("cross-spawn/package.json").version, "7.1.2");
 
 // Null-prototype inputs bypassed the old source-key guard. Also protect the
 // initial target copy and the independently shipped UMD entry point.
@@ -73,9 +78,13 @@ for (const [name, script] of [
   ],
   [
     "legacy minimatch",
-    `const {Minimatch} = require('minimatch');
+    // test-exclude is a remaining minimatch 3 consumer. glob 7 now resolves to
+    // tools/vendor/glob, so the hoisted minimatch can be the modern line.
+    `const legacy = require('node:module').createRequire(require.resolve('test-exclude/package.json'));
+    if (!legacy('minimatch/package.json').version.startsWith('3.')) process.exit(1);
+    const {Minimatch} = legacy('minimatch');
     new Minimatch('**/../'.repeat(100), {optimizationLevel:2});
-    if (!require('minimatch')('dog.jpg','*.{jpg,png}')) process.exit(1);`,
+    if (!legacy('minimatch')('dog.jpg','*.{jpg,png}')) process.exit(1);`,
   ],
   [
     "modern minimatch",
@@ -127,6 +136,58 @@ async function checkAbort() {
     fs.rmSync(fixture, { recursive: true });
   }
 }
+// glob 7 has no fixed release for GHSA-c6wh-w8c3-cv3g, so every glob 7
+// consumer must resolve the adapter over the patched glob 14.
+async function checkLegacyGlob() {
+  for (const consumer of [
+    "jest-config",
+    "jest-runtime",
+    "@jest/reporters",
+    "test-exclude",
+    "rimraf",
+    "react-native",
+  ]) {
+    const fromConsumer = createRequire(
+      require.resolve(`${consumer}/package.json`),
+    );
+    assert.equal(
+      fromConsumer("glob/package.json").name,
+      "@pegada/glob-compat",
+      consumer,
+    );
+    const legacyGlob = fromConsumer("glob");
+    const fromAdapter = createRequire(fromConsumer.resolve("glob"));
+    assert.equal(fromAdapter("glob/package.json").version, "14.0.6");
+    assert.equal(legacyGlob.__esModule, undefined);
+  }
+  const legacyGlob = createRequire(require.resolve("rimraf/package.json"))(
+    "glob",
+  );
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "pegada-glob-{a,b}-"));
+  try {
+    for (const file of ["b.js", "a.js", "skip.log"]) {
+      fs.writeFileSync(path.join(cwd, file), "");
+    }
+    // An absolute ignore must survive braces in cwd.
+    const options = { cwd, root: cwd, ignore: "/skip.log" };
+    assert.deepEqual(legacyGlob.sync("*", options), ["a.js", "b.js"]);
+    const files = await promisify(legacyGlob)("*", options);
+    assert.deepEqual(files, ["a.js", "b.js"]);
+    assert.deepEqual(legacyGlob.sync("*.css", { cwd, nonull: true }), [
+      "*.css",
+    ]);
+    assert.equal(legacyGlob.hasMagic("a{b,c}"), true);
+    assert.equal(legacyGlob.hasMagic("plain.js"), false);
+    console.log("PASS glob 7 consumers use the adapter over patched glob 14");
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+}
+checkLegacyGlob().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+
 checkAbort().catch((error) => {
   console.error(error);
   process.exitCode = 1;
