@@ -9,9 +9,20 @@ const expoRequire = createRequire(
 );
 const awsRequire = createRequire(require.resolve("@aws-sdk/xml-builder"));
 const forge = expoRequire("node-forge");
-const { XMLParser } = awsRequire("fast-xml-parser");
+const { XMLParser, XMLValidator } = awsRequire("fast-xml-parser");
 
 const probes = {
+  "RSA multi-prime keys": () => {
+    const { privateKey } = forge.pki.rsa.generateKeyPair(512);
+    const asn = forge.pki.privateKeyToAsn1(privateKey);
+    assert.doesNotThrow(() => forge.pki.privateKeyFromAsn1(asn));
+    asn.value[0].value = String.fromCodePoint(1);
+    assert.throws(() => forge.pki.privateKeyFromAsn1(asn), /two-prime/);
+  },
+  "XML attribute scanner": () => {
+    assert.notEqual(XMLValidator.validate(`<a ${"x ".repeat(90000)}`), true);
+    assert.equal(XMLValidator.validate('<a dog="true"/>'), true);
+  },
   "Ed25519 small-order key": () => {
     const publicKey = Buffer.alloc(32);
     publicKey[0] = 1;
