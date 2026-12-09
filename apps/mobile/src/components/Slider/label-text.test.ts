@@ -1,8 +1,4 @@
-jest.mock<Record<string, unknown>>("@/hooks/use-disable-swipe-back", () => ({
-  useDisableSwipeBack: () => jest.fn(),
-}));
-
-import { labelText } from ".";
+import { labelText } from "./label-text";
 
 describe("labelText", () => {
   it("prints the raw value when no formatter is given", () => {

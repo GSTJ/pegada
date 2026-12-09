@@ -17,7 +17,7 @@ import { UserPlan } from "@/services/payments";
 import { SceneName } from "@/types/scene-name";
 
 import { Config } from "./Config";
-import { getPlanStatus } from "./plan-status";
+import { getPlanStatus, hasDate } from "./plan-status";
 
 /** Where the platform lets someone cancel or change a subscription. */
 const getPlatformSubscriptionsUrl = () =>
@@ -101,9 +101,7 @@ export const CurrentPlanConfig = () => {
               {t("profile.plan.freeBenefit")}
             </Config.Description>
           ) : null}
-          {status.kind === "renews" ||
-          status.kind === "ends" ||
-          status.kind === "trialEnds" ? (
+          {hasDate(status) ? (
             <Config.Description testID="profile-plan-status">
               {t(`profile.plan.${status.kind}`, { date: status.date })}
             </Config.Description>

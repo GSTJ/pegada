@@ -104,12 +104,13 @@ describe("getResizeActions", () => {
     expect(getResizeActions(size)).toStrictEqual([]);
   });
 
-  it.each([undefined, { width: 0, height: 0 }, { width: Number.NaN, height: 10 }])(
-    "does not guess when the size is unknown (%p)",
-    (size) => {
-      expect(getResizeActions(size)).toStrictEqual([]);
-    },
-  );
+  it.each([
+    undefined,
+    { width: 0, height: 0 },
+    { width: Number.NaN, height: 10 },
+  ])("does not guess when the size is unknown (%p)", (size) => {
+    expect(getResizeActions(size)).toStrictEqual([]);
+  });
 });
 
 describe("compressImage", () => {
