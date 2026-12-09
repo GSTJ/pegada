@@ -1,6 +1,6 @@
 import type { SwipeDog } from "@/store/reducers/dogs/swipe";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as React from "react";
 import { Pressable, View } from "react-native";
 
@@ -22,6 +22,7 @@ import { SceneName } from "@/types/scene-name";
 import Distance from "./components/Distance";
 import Pagination from "./components/Pagination";
 import PersonalInfo from "./components/PersonalInfo";
+import { getPhotoUrls, prefetchPhotos } from "./prefetch-photos";
 import { Container, Picture, Scrim, styles } from "./styles";
 
 const EDGE_TILT = 0.8;
@@ -52,6 +53,17 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
   const tilt = useSharedValue(0);
 
   const currentPhoto = images[currentImage];
+
+  // A string, so the effect re-runs when the photos change rather than every
+  // time the store hands back a new `images` array.
+  const photoUrlsKey = getPhotoUrls(images).join("\n");
+
+  // Each card warms its own photos when it mounts. The deck only mounts four
+  // cards at a time, so this reaches exactly the cards about to be seen and
+  // never the whole queue.
+  useEffect(() => {
+    if (photoUrlsKey) void prefetchPhotos(photoUrlsKey.split("\n"));
+  }, [photoUrlsKey]);
 
   const openUserProfile = () => {
     // Keep the pushed screen warm so the native transition never lands on a
