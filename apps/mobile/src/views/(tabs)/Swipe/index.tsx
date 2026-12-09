@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from "react-redux";
 
 import { MatchActionBar } from "@/components/MatchActionBar";
 import { RemoveAdsPrompt } from "@/components/RemoveAdsPrompt";
+import { useTabBarInset } from "@/hooks/use-tab-bar-inset";
 import { gatherAdConsent } from "@/services/advertisement/consent";
 import { sendError } from "@/services/error-tracking";
 import { trackUser } from "@/services/get-initial-route-name";
@@ -50,11 +51,20 @@ const MatchActionBarWrapper = () => {
   );
 };
 
+/**
+ * Puts the card's bottom edge 20pt above the floating tab bar's glass, the
+ * same air it had above the old bar's icons. The bar's inset already reaches
+ * ~6pt above the glass, hence 14 rather than 20.
+ */
+const DECK_TAB_BAR_GAP = 14;
+
 /** For performance reasons, we only render the first 4 cards */
 const MAX_TO_RENDER = 4;
 
 const Matches = () => {
   const topInset = useCustomTopInset();
+  const tabBarInset = useTabBarInset();
+  const deckBottom = tabBarInset ? tabBarInset + DECK_TAB_BAR_GAP : 0;
   const dispatch = useDispatch();
   const cards = useSelector(getCards);
   // The card that was just swiped stays in the list so it can be swiped back,
@@ -104,7 +114,16 @@ const Matches = () => {
   return (
     <Container
       testID="swipe-screen"
-      style={[styles.container, { paddingTop: topInset }]}
+      // A margin, not a padding: the action bar and the remove-ads pill are
+      // absolutely positioned against this box, and padding wouldn't move
+      // them. The deck ends a fixed gap above the floating tab bar.
+      style={[
+        styles.container,
+        {
+          paddingTop: topInset,
+          marginBottom: deckBottom,
+        },
+      ]}
       edges={["left", "right"]}
     >
       <ChangeLocation />

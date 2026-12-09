@@ -2,11 +2,13 @@ import * as React from "react";
 import { View } from "react-native";
 
 import { useTranslation } from "react-i18next";
+import { useUnistyles } from "react-native-unistyles";
 
 import { Button } from "@/components/Button";
 import { showDogShareOptions } from "@/components/DogShareOptions";
 import { Text } from "@/components/text";
 import { api } from "@/contexts/trpc-provider";
+import { useTabBarInset } from "@/hooks/use-tab-bar-inset";
 
 import { styles } from "../styles";
 
@@ -17,6 +19,8 @@ import { styles } from "../styles";
  */
 export const EmptyLikes = ({ name }: { name: string }) => {
   const { t } = useTranslation();
+  const { theme } = useUnistyles();
+  const tabBarInset = useTabBarInset();
 
   // Not a suspense query: the empty state is what someone is already looking
   // at, so it must not go blank while the dog loads.
@@ -25,7 +29,13 @@ export const EmptyLikes = ({ name }: { name: string }) => {
   });
 
   return (
-    <View testID="likes-you-empty" style={styles.emptyRoot}>
+    <View
+      testID="likes-you-empty"
+      style={[
+        styles.emptyRoot,
+        { paddingBottom: theme.spacing[12] + tabBarInset },
+      ]}
+    >
       <View style={styles.emptyText}>
         <Text fontWeight="semibold" fontSize="lg" style={styles.emptyTitle}>
           {t("likesYou.empty.title")}

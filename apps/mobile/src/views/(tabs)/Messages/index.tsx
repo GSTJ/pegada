@@ -14,6 +14,7 @@ import { NetworkBoundary } from "@/components/NetworkBoundary";
 import { Text } from "@/components/text";
 import { getTrcpContext } from "@/contexts/trcp-context";
 import { api } from "@/contexts/trpc-provider";
+import { useTabBarInset } from "@/hooks/use-tab-bar-inset";
 import { handleRequestAppReview } from "@/services/app-review";
 import { ReviewTrigger } from "@/services/app-review-policy";
 import { sendError } from "@/services/error-tracking";
@@ -92,6 +93,7 @@ const Messages = () => {
   })();
 
   const { theme } = useUnistyles();
+  const tabBarInset = useTabBarInset();
 
   // useCallback makes the header images re-render and flicker
   // useMemo is the right hook for this case, solving the issue
@@ -152,12 +154,10 @@ const Messages = () => {
           return <Message item={item} />;
         }}
         ListEmptyComponent={MemoizedEmptyMessages}
-        style={{
-          borderBottomWidth: theme.stroke.sm,
-          borderColor: theme.colors.border,
-        }}
+        style={styles.list}
+        scrollIndicatorInsets={{ bottom: tabBarInset }}
         contentContainerStyle={{
-          paddingBottom: theme.spacing[4],
+          paddingBottom: theme.spacing[4] + tabBarInset,
           paddingTop: theme.spacing[1],
           flexGrow: emptyListGrow,
         }}

@@ -306,7 +306,8 @@
       "description": " Aqui você irá ver e enviar mensagens para seus Matches.",
       "searchForDogs": "Procurar doguinhos",
       "title": "Não encontramos Matches, procure por novos doguinhos!"
-    }
+    },
+    "search": "Pesquisar"
   },
   "newMatch": {
     "keepSwiping": "Continue deslizando",
@@ -578,6 +579,12 @@
     "sparseTitle": "Você chegou cedo em {{city}}",
     "sparseTitleNoCity": "Você chegou cedo por aqui",
     "widenButton": "Mostrar até {{distance}}"
+  },
+  "tabs": {
+    "discover": "Descobrir",
+    "likes": "Curtidas",
+    "messages": "Mensagens",
+    "profile": "Perfil"
   },
   "themes": {
     "automatic": "Automático",

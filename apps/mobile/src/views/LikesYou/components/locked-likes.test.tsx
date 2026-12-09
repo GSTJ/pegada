@@ -33,6 +33,14 @@ jest.mock<Record<string, unknown>>("expo-router", () => ({
   router: { push: jest.fn() },
 }));
 
+jest.mock<Record<string, unknown>>("react-native-unistyles", () => ({
+  useUnistyles: () => ({ theme: { spacing: new Proxy({}, { get: () => 0 }) } }),
+}));
+
+jest.mock<Record<string, unknown>>("@/hooks/use-tab-bar-inset", () => ({
+  useTabBarInset: () => 0,
+}));
+
 jest.mock<Record<string, unknown>>("../styles", () => {
   const { createElement } = require("react") as typeof React;
 

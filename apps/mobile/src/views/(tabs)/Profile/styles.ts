@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 import Color from "color";
 import {
@@ -31,8 +31,14 @@ export const styles = UnistylesStyleSheet.create((theme) => ({
     backgroundColor: new Color(theme.colors.background).alpha(0.6).string(),
     zIndex: 10,
   },
+  /**
+   * Android: a rule where the list meets the bottom navigation. On iOS the
+   * list runs under the floating tab bar, so there is no edge to draw.
+   */
   scrollContainer: {
     overflow: "hidden",
+    borderBottomWidth: Platform.OS === "android" ? theme.stroke.sm : 0,
+    borderColor: theme.colors.border,
   },
   settingsList: {
     flexGrow: 1,
