@@ -34,6 +34,15 @@ describe("RevenueCatReconcileService", () => {
   let sync: jest.SpyInstance;
 
   beforeEach(async () => {
+    // Dependents first. Other suites leave dogs behind, and a user with a dog
+    // cannot be deleted, so which suite ran before this one decided whether it
+    // passed.
+    await prisma.report.deleteMany();
+    await prisma.message.deleteMany();
+    await prisma.match.deleteMany();
+    await prisma.interest.deleteMany();
+    await prisma.image.deleteMany();
+    await prisma.dog.deleteMany();
     await prisma.user.deleteMany();
     config.REVENUECAT_SECRET_API_KEY = "sk_test";
     sync = jest
