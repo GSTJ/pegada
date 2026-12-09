@@ -23,7 +23,7 @@ import { PlanType, Prisma } from "@prisma/client";
 
 import { captureEvent } from "../shared/analytics";
 import { config } from "../shared/config";
-import { getEffectivePlan } from "./effective-plan";
+import { getEffectivePlan, LIFETIME_PREMIUM_UNTIL } from "./effective-plan";
 import { RevenueCatSyncError } from "./revenuecat-sync-error";
 import {
   findNonAnonymousUserIds,
@@ -67,7 +67,7 @@ const GRANTING_EVENT_TYPES = new Set<EventType>([
   "UNCANCELLATION",
   "PRODUCT_CHANGE",
   // Not sold today. Future-proofing for a lifetime product: a non-renewing
-  // purchase carries no expiry, so it grants premium with no paid-through date.
+  // purchase carries no expiry, so it is stored as `LIFETIME_PREMIUM_UNTIL`.
   "NON_RENEWING_PURCHASE",
 ]);
 
@@ -76,6 +76,9 @@ const GRANTING_EVENT_TYPES = new Set<EventType>([
  * issue is a subscriber who still has access: it lasts until EXPIRATION, which
  * RevenueCat only sends once any grace period has ended. A pause is the same.
  * Acting on them here would demote people the store still considers paid.
+ *
+ * The one exception is a CANCELLATION for a refund (`CUSTOMER_SUPPORT`): the
+ * money went back and access ends now, so it demotes. See `isRefund`.
  */
 const RECORD_ONLY_EVENT_TYPES = new Set<EventType>([
   "CANCELLATION",
@@ -90,14 +93,22 @@ const RECORD_ONLY_EVENT_TYPES = new Set<EventType>([
  */
 const EXPIRATION_TOLERANCE_MS = 60_000;
 
+/** RevenueCat's `cancel_reason` / `expiration_reason` for money going back. */
+const REFUND_REASON = "CUSTOMER_SUPPORT";
+
 type OrderedUpdate = {
   userID: string;
   eventAtMs: number;
-  plan: PlanType;
+  /** `undefined` leaves the plan alone and only advances the ordering mark. */
+  plan?: PlanType;
   /** `undefined` leaves the date alone, `null` clears it. */
   premiumUntil?: Date | null;
   /** Skip the write when the user is paid through a later date than this. */
   unlessPaidThroughAfter?: Date;
+  /** Skip the write for a lifetime grant, which no EXPIRATION can end. */
+  unlessLifetime?: boolean;
+  /** Only write when the row already has this plan. */
+  onlyIfPlan?: PlanType;
 };
 
 type RejectionReason =
@@ -211,27 +222,88 @@ const parseDate = (value: string | null | undefined) => {
 export const readActivePremium = (
   entitlement: RevenueCatEntitlementInfo | undefined,
   now: Date,
-): { active: false } | { active: true; premiumUntil: Date | null } => {
+): { active: false } | { active: true; premiumUntil: Date } => {
   if (!entitlement) return { active: false };
 
   const { expires_date: expires, grace_period_expires_date: grace } =
     entitlement;
 
   if (expires === null || expires === undefined) {
-    return { active: true, premiumUntil: null };
+    return { active: true, premiumUntil: LIFETIME_PREMIUM_UNTIL };
   }
 
   const expiresAt = parseDate(expires);
   const graceAt = parseDate(grace);
-  const candidates = [expiresAt, graceAt].filter(
-    (date): date is Date => date !== null && date.getTime() > now.getTime(),
+  const stillOpen = [expiresAt, graceAt].some(
+    (date) => date !== null && date.getTime() > now.getTime(),
   );
 
-  if (candidates.length === 0) return { active: false };
+  if (!stillOpen) return { active: false };
+
+  // Access may run on through a grace period, but what is stored is the date
+  // the store billed to: the EXPIRATION webhook carries that same date, and
+  // the guard that stops a stale EXPIRATION compares against it. Storing the
+  // end of the grace period would put `premiumUntil` past the real
+  // EXPIRATION's date and make the guard swallow it.
+  return { active: true, premiumUntil: (expiresAt ?? graceAt) as Date };
+};
+
+type RevenueCatPremiumSnapshot = {
+  premium: ReturnType<typeof readActivePremium>;
+  /** RevenueCat's own clock for the answer, for ordering against webhooks. */
+  snapshotAtMs: number;
+};
+
+/**
+ * One call to the RevenueCat REST subscriber, read down to the `premium`
+ * entitlement. No throttle: callers that need one apply it themselves.
+ * Throws `RevenueCatSyncError` on any failure to get a usable answer.
+ */
+const fetchRevenueCatPremium = async (
+  secret: string,
+  userID: string,
+  now: number,
+): Promise<RevenueCatPremiumSnapshot> => {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${REVENUECAT_SUBSCRIBER_URL}${encodeURIComponent(userID)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(REVENUECAT_TIMEOUT_MS),
+      },
+    );
+  } catch (error) {
+    throw new RevenueCatSyncError(
+      `RevenueCat request failed: ${error instanceof Error ? error.message : "unknown"}`,
+    );
+  }
+
+  if (!response.ok) {
+    throw new RevenueCatSyncError(
+      `RevenueCat answered ${response.status}`,
+      response.status,
+    );
+  }
+
+  let body: RevenueCatSubscriberResponse;
+  try {
+    body = (await response.json()) as RevenueCatSubscriberResponse;
+  } catch {
+    throw new RevenueCatSyncError("RevenueCat answered with invalid JSON");
+  }
 
   return {
-    active: true,
-    premiumUntil: new Date(Math.max(...candidates.map((d) => d.getTime()))),
+    premium: readActivePremium(
+      body.subscriber?.entitlements?.[RevenueCatEntitlement.PREMIUM],
+      new Date(now),
+    ),
+    snapshotAtMs: Number.isFinite(body.request_date_ms)
+      ? (body.request_date_ms as number)
+      : now,
   };
 };
 
@@ -273,7 +345,13 @@ class PaymentService {
       ...readSubscriptionFields(event),
     });
 
-    if (RECORD_ONLY_EVENT_TYPES.has(type)) return;
+    const details: SubscriptionDetails = event;
+    // A refund is the one CANCELLATION that is not "auto renew off": the money
+    // went back, so access ends now instead of at the period's end.
+    const isRefund =
+      type === "CANCELLATION" && details.cancel_reason === REFUND_REASON;
+
+    if (RECORD_ONLY_EVENT_TYPES.has(type) && !isRefund) return;
 
     const eventAtMs = event.event_timestamp_ms;
     const hasTimestamp = Number.isFinite(eventAtMs);
@@ -289,16 +367,17 @@ class PaymentService {
     }
 
     const isGrant = GRANTING_EVENT_TYPES.has(type);
-    if (!isGrant && type !== "EXPIRATION") return;
+    if (!isGrant && type !== "EXPIRATION" && !isRefund) return;
     if (!userID || isAnonymous(userID)) return;
 
     if (!hasTimestamp) return this.reject(userID, "invalid_timestamp");
 
-    // RevenueCat retries a delivery it thinks failed, and we answer 500 on
-    // errors precisely so that it does. A retry whose plan change already
-    // landed has nothing left to do. One whose plan change did not (the log
-    // write worked, the plan write threw) must still go through, so a repeat
-    // is skipped only when the user's own ordering mark proves it was applied.
+    // RevenueCat retries any response that is not a 200, up to five times over
+    // about 80 minutes, and we answer 500 on errors precisely so that it does.
+    // A retry whose plan change already landed has nothing left to do. One
+    // whose plan change did not (the log write worked, the plan write threw)
+    // must still go through, so a repeat is skipped only when the user's own
+    // ordering mark proves it was applied.
     if (
       outcome === "duplicate" &&
       (await this.alreadyApplied(userID, eventAtMs))
@@ -311,30 +390,63 @@ class PaymentService {
     const subscription = event as SubscriptionLifecycleEvent;
     const expirationAtMs = subscription.expiration_at_ms ?? null;
 
+    if (isRefund) {
+      return this.expireSubscription({
+        userID,
+        eventAtMs,
+        expirationAtMs,
+        refunded: true,
+      });
+    }
+
     if (type === "EXPIRATION") {
-      return this.expireSubscription({ userID, eventAtMs, expirationAtMs });
+      return this.expireSubscription({
+        userID,
+        eventAtMs,
+        expirationAtMs,
+        refunded: details.expiration_reason === REFUND_REASON,
+      });
     }
 
     const entitlements = readEntitlements(subscription);
 
-    if (!entitlements) return this.reject(userID, "missing_entitlements");
+    if (!entitlements) {
+      return this.rejectGrant({
+        userID,
+        reason: "missing_entitlements",
+        eventAtMs,
+        expirationAtMs,
+      });
+    }
     if (!entitlements.includes(RevenueCatEntitlement.PREMIUM)) {
       // An entitlement list without premium on a purchase or a renewal is
       // still not a reason to demote. Pegada sells one entitlement, so this
       // is either a payload we misread or a product we have not set up, and
       // either way the plan stays put until EXPIRATION says otherwise.
-      return this.reject(userID, "no_premium_entitlement");
+      return this.rejectGrant({
+        userID,
+        reason: "no_premium_entitlement",
+        eventAtMs,
+        expirationAtMs,
+      });
     }
 
     // `expiration_at_ms` is null for a non-renewing purchase, which is a
-    // non-expiring grant, and a null `premiumUntil` is trusted by
-    // `getEffectivePlan`. A store that omits it on a renewal is read the same
-    // way, which errs towards access rather than away from it.
+    // non-expiring grant, so it is stored as the lifetime sentinel and no
+    // EXPIRATION can end it. Any other event that omits it (a store quirk on a
+    // renewal) is stored as null, which `getEffectivePlan` trusts, so it errs
+    // towards access rather than away from it.
+    let premiumUntil: Date | null = null;
+    if (expirationAtMs) premiumUntil = new Date(expirationAtMs);
+    else if (type === "NON_RENEWING_PURCHASE") {
+      premiumUntil = LIFETIME_PREMIUM_UNTIL;
+    }
+
     await this.applyOrdered({
       userID,
       eventAtMs,
       plan: PlanType.PREMIUM,
-      premiumUntil: expirationAtMs ? new Date(expirationAtMs) : null,
+      premiumUntil,
     });
   }
 
@@ -376,8 +488,14 @@ class PaymentService {
     plan,
     premiumUntil,
     unlessPaidThroughAfter,
+    unlessLifetime,
+    onlyIfPlan,
   }: OrderedUpdate) {
     const eventAt = new Date(eventAtMs);
+    const setPlan =
+      plan === undefined
+        ? Prisma.empty
+        : Prisma.sql`"plan" = ${plan}::"PlanType", `;
     // `undefined` leaves the column alone; `null` clears it.
     const setPremiumUntil =
       premiumUntil === undefined
@@ -386,13 +504,21 @@ class PaymentService {
     const paidThroughGuard = unlessPaidThroughAfter
       ? Prisma.sql`AND ("premiumUntil" IS NULL OR "premiumUntil" <= ${unlessPaidThroughAfter})`
       : Prisma.empty;
+    const lifetimeGuard = unlessLifetime
+      ? Prisma.sql`AND ("premiumUntil" IS NULL OR "premiumUntil" < ${LIFETIME_PREMIUM_UNTIL})`
+      : Prisma.empty;
+    const planGuard = onlyIfPlan
+      ? Prisma.sql`AND "plan" = ${onlyIfPlan}::"PlanType"`
+      : Prisma.empty;
 
     return Prisma.sql`
       UPDATE "User"
-      SET "plan" = ${plan}::"PlanType", "planEventAt" = ${eventAt}${setPremiumUntil}
+      SET ${setPlan}"planEventAt" = ${eventAt}${setPremiumUntil}
       WHERE "id" = ${userID}
         AND ("planEventAt" IS NULL OR "planEventAt" < ${eventAt})
         ${paidThroughGuard}
+        ${lifetimeGuard}
+        ${planGuard}
     `;
   }
 
@@ -416,6 +542,35 @@ class PaymentService {
   }
 
   /**
+   * A granting event we would not act on, for want of a premium entitlement.
+   * The plan is left alone, but the event still says something true about the
+   * subscription: the date it is paid through, and when. Dropping it would
+   * leave `premiumUntil` behind and let `getEffectivePlan` read a paying user
+   * as lapsed, so a user who is already PREMIUM still gets both advanced, in
+   * order. A FREE row is never touched.
+   */
+  private async rejectGrant({
+    userID,
+    reason,
+    eventAtMs,
+    expirationAtMs,
+  }: {
+    userID: string;
+    reason: RejectionReason;
+    eventAtMs: number;
+    expirationAtMs: number | null;
+  }) {
+    this.reject(userID, reason);
+
+    await this.applyOrdered({
+      userID,
+      eventAtMs,
+      premiumUntil: expirationAtMs ? new Date(expirationAtMs) : undefined,
+      onlyIfPlan: PlanType.PREMIUM,
+    });
+  }
+
+  /**
    * The one place a webhook takes premium away. EXPIRATION is the store saying
    * access has ended, grace period included, so it is the only event allowed
    * to do it.
@@ -425,17 +580,34 @@ class PaymentService {
    * longer relies on (a product change, or a second store), and acting on it
    * would demote someone who is paying right now. Left alone, a user who
    * really did lapse is still caught by `getEffectivePlan` three days after
-   * `premiumUntil`.
+   * `premiumUntil`. A lifetime grant is never ended by an EXPIRATION at all.
+   *
+   * A refund is the exception to both guards. The store took the money back,
+   * so access ends now whatever date is on file, and `premiumUntil` is set to
+   * when it ended so the row does not claim to be paid through a later date.
    */
   private async expireSubscription({
     userID,
     eventAtMs,
     expirationAtMs,
+    refunded,
   }: {
     userID: string;
     eventAtMs: number;
     expirationAtMs: number | null;
+    refunded: boolean;
   }) {
+    if (refunded) {
+      await this.applyOrdered({
+        userID,
+        eventAtMs,
+        plan: PlanType.FREE,
+        premiumUntil: expirationAtMs ? new Date(expirationAtMs) : new Date(),
+      });
+
+      return;
+    }
+
     await this.applyOrdered({
       userID,
       eventAtMs,
@@ -443,9 +615,26 @@ class PaymentService {
       unlessPaidThroughAfter: expirationAtMs
         ? new Date(expirationAtMs + EXPIRATION_TOLERANCE_MS)
         : undefined,
+      unlessLifetime: true,
     });
   }
 
+  /**
+   * Moves a subscription between app users. Everyone it moved away from is
+   * demoted; everyone it moved to is granted, with the date the subscription
+   * is really paid through and never a blind grant.
+   *
+   * With `REVENUECAT_SECRET_API_KEY` the receiver is looked up in RevenueCat
+   * (the same call as `syncFromRevenueCat`, minus the throttle) and granted
+   * only if their entitlement is active, with its real expiry. A failed lookup
+   * throws before anything is written, so the webhook answers 500 and
+   * RevenueCat retries the whole delivery.
+   *
+   * Without the key the only evidence is our own rows: the receiver gets the
+   * plan and `premiumUntil` of the account it came from. A transfer from an
+   * anonymous id has no row to copy, and that one is granted with no date
+   * because the event itself is all there is to go on.
+   */
   async transferSubscription({
     transferredFrom,
     transferredTo,
@@ -463,26 +652,89 @@ class PaymentService {
       (id) => !transferredToIds.includes(id),
     );
 
+    const grants = await this.resolveTransferGrants({
+      transferredToIds,
+      transferredFromIds,
+    });
+
     await prisma.$transaction([
       ...transferredFromIds.map((userID) =>
         prisma.$executeRaw(
           this.orderedUpdate({ userID, eventAtMs, plan: PlanType.FREE }),
         ),
       ),
-      // A transfer carries no expiry, so the new holder's paid-through date is
-      // unknown. Clearing it is the safe reading: a stale date from an old
-      // subscription would otherwise make `getEffectivePlan` lock them out.
-      ...transferredToIds.map((userID) =>
+      ...grants.map(({ userID, premiumUntil }) =>
         prisma.$executeRaw(
           this.orderedUpdate({
             userID,
             eventAtMs,
             plan: PlanType.PREMIUM,
-            premiumUntil: null,
+            premiumUntil,
           }),
         ),
       ),
     ]);
+  }
+
+  private async resolveTransferGrants({
+    transferredToIds,
+    transferredFromIds,
+  }: {
+    transferredToIds: string[];
+    transferredFromIds: string[];
+  }): Promise<{ userID: string; premiumUntil: Date | null }[]> {
+    if (transferredToIds.length === 0) return [];
+
+    const secret = config.REVENUECAT_SECRET_API_KEY;
+
+    if (secret) {
+      const now = Date.now();
+      const looked = await Promise.all(
+        transferredToIds.map(async (userID) => {
+          const { premium } = await fetchRevenueCatPremium(secret, userID, now);
+
+          return premium.active
+            ? { userID, premiumUntil: premium.premiumUntil }
+            : null;
+        }),
+      );
+
+      return looked.filter(
+        (grant): grant is { userID: string; premiumUntil: Date } =>
+          grant !== null,
+      );
+    }
+
+    const sources =
+      transferredFromIds.length === 0
+        ? []
+        : await prisma.user.findMany({
+            where: { id: { in: transferredFromIds } },
+            select: { plan: true, premiumUntil: true },
+          });
+
+    // No row to copy from: an anonymous source. Grant on the event alone.
+    if (sources.length === 0) {
+      return transferredToIds.map((userID) => ({ userID, premiumUntil: null }));
+    }
+
+    const premiumSources = sources.filter(
+      (source) => source.plan === PlanType.PREMIUM,
+    );
+    // The source was not paying, so there is nothing to hand over.
+    if (premiumSources.length === 0) return [];
+
+    // A source with no date is a legacy row `getEffectivePlan` trusts, and it
+    // is copied as-is; otherwise the latest paid-through date wins.
+    const dates = premiumSources
+      .map((source) => source.premiumUntil)
+      .filter((date): date is Date => date !== null);
+    const premiumUntil =
+      dates.length < premiumSources.length
+        ? null
+        : new Date(Math.max(...dates.map((date) => date.getTime())));
+
+    return transferredToIds.map((userID) => ({ userID, premiumUntil }));
   }
 
   /**
@@ -517,41 +769,10 @@ class PaymentService {
     }
     lastSyncAt.set(userID, now);
 
-    let response: Response;
-    try {
-      response = await fetch(
-        `${REVENUECAT_SUBSCRIBER_URL}${encodeURIComponent(userID)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${secret}`,
-            "Content-Type": "application/json",
-          },
-          signal: AbortSignal.timeout(REVENUECAT_TIMEOUT_MS),
-        },
-      );
-    } catch (error) {
-      throw new RevenueCatSyncError(
-        `RevenueCat request failed: ${error instanceof Error ? error.message : "unknown"}`,
-      );
-    }
-
-    if (!response.ok) {
-      throw new RevenueCatSyncError(
-        `RevenueCat answered ${response.status}`,
-        response.status,
-      );
-    }
-
-    let body: RevenueCatSubscriberResponse;
-    try {
-      body = (await response.json()) as RevenueCatSubscriberResponse;
-    } catch {
-      throw new RevenueCatSyncError("RevenueCat answered with invalid JSON");
-    }
-
-    const premium = readActivePremium(
-      body.subscriber?.entitlements?.[RevenueCatEntitlement.PREMIUM],
-      new Date(now),
+    const { premium, snapshotAtMs } = await fetchRevenueCatPremium(
+      secret,
+      userID,
+      now,
     );
 
     if (!premium.active) {
@@ -560,10 +781,6 @@ class PaymentService {
 
     // Ordered by RevenueCat's own clock like any webhook, so a webhook that
     // already applied something newer than this snapshot is not overwritten.
-    const snapshotAtMs = Number.isFinite(body.request_date_ms)
-      ? (body.request_date_ms as number)
-      : now;
-
     await this.applyOrdered({
       userID,
       eventAtMs: snapshotAtMs,

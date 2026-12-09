@@ -1,6 +1,10 @@
 import { PlanType } from "@prisma/client";
 
-import { getEffectivePlan, PREMIUM_GRACE_MS } from "./effective-plan";
+import {
+  getEffectivePlan,
+  LIFETIME_PREMIUM_UNTIL,
+  PREMIUM_GRACE_MS,
+} from "./effective-plan";
 import PaymentService from "./payment-service";
 
 jest.mock("../shared/analytics", () => ({ captureEvent: jest.fn() }));
@@ -46,6 +50,18 @@ describe("getEffectivePlan", () => {
     const user = { plan: PlanType.PREMIUM, premiumUntil: null };
 
     expect(getEffectivePlan(user, NOW)).toBe(PlanType.PREMIUM);
+  });
+
+  it("keeps a lifetime grant premium, whatever the clock says", () => {
+    const user = {
+      plan: PlanType.PREMIUM,
+      premiumUntil: LIFETIME_PREMIUM_UNTIL,
+    };
+
+    expect(getEffectivePlan(user, NOW)).toBe(PlanType.PREMIUM);
+    expect(getEffectivePlan(user, new Date("9999-12-31T23:59:59.999Z"))).toBe(
+      PlanType.PREMIUM,
+    );
   });
 
   it("never upgrades a FREE row, whatever its date says", () => {

@@ -41,6 +41,11 @@ export type ActivationDependencies = {
   refreshAfterConfirmed: () => void | Promise<void>;
   refreshMyDog: () => void | Promise<void>;
   reportError: (error: unknown, context?: Record<string, unknown>) => void;
+  /** `Premium Server Confirmed`: fired once, and only when the server agreed. */
+  trackConfirmed: (properties: {
+    lag_ms: number;
+    source: ActivationSource;
+  }) => void;
   wait?: (milliseconds: number) => Promise<void>;
   now?: () => number;
 };
@@ -70,6 +75,7 @@ export const runPremiumActivation = async (
     refreshAfterConfirmed,
     refreshMyDog,
     reportError,
+    trackConfirmed,
     wait = sleep,
     now = Date.now,
   } = dependencies;
@@ -119,6 +125,14 @@ export const runPremiumActivation = async (
   }
 
   const lagMs = now() - startedAt;
+
+  if (confirmed) {
+    try {
+      trackConfirmed({ lag_ms: lagMs, source });
+    } catch (error) {
+      reportError(error, { scope: "premium-activation.track" });
+    }
+  }
 
   try {
     await refreshMyDog();

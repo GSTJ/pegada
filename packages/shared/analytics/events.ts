@@ -54,6 +54,7 @@ export const ANALYTICS_EVENTS = {
   OTP_REQUESTED: "OTP Requested",
   OTP_VERIFIED: "OTP Verified",
   PAYWALL_VIEWED: "Paywall Viewed",
+  PREMIUM_SERVER_CONFIRMED: "Premium Server Confirmed",
   PROFILE_PHOTO_ADDED: "Profile Photo Added",
   PUSH_NOTIFICATION_OPENED: "Push Notification Opened",
   REENGAGEMENT_CRON_RAN: "Reengagement Cron Ran",
@@ -100,6 +101,8 @@ export type PaywallTrigger =
   | "other"
   | "profile_plan"
   | "swipe_back";
+
+export type PremiumConfirmationSource = "purchase" | "restore";
 
 /** What a complaint is about. A dog card, or the account behind it. */
 export type ReportTargetType = "dog" | "user";
@@ -360,6 +363,10 @@ export type MobileEventProperties = {
   [ANALYTICS_EVENTS.OTP_REQUESTED]: { resend: boolean };
   [ANALYTICS_EVENTS.OTP_VERIFIED]: { success: boolean };
   [ANALYTICS_EVENTS.PAYWALL_VIEWED]: { trigger: PaywallTrigger };
+  [ANALYTICS_EVENTS.PREMIUM_SERVER_CONFIRMED]: {
+    lag_ms: number;
+    source: PremiumConfirmationSource;
+  };
   [ANALYTICS_EVENTS.PROFILE_PHOTO_ADDED]: { position: number };
   /**
    * `kind` is only set on the scheduled re-engagement pushes, and it is what
@@ -898,6 +905,7 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.OTP_REQUESTED,
   ANALYTICS_EVENTS.OTP_VERIFIED,
   ANALYTICS_EVENTS.PAYWALL_VIEWED,
+  ANALYTICS_EVENTS.PREMIUM_SERVER_CONFIRMED,
   ANALYTICS_EVENTS.PROFILE_PHOTO_ADDED,
   ANALYTICS_EVENTS.PUSH_NOTIFICATION_OPENED,
   ANALYTICS_EVENTS.PUSH_PERMISSION,

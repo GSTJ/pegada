@@ -167,6 +167,7 @@ describe("getSubscriptionMetrics", () => {
       revenueUsdInWindow: { totalUsd: 0, byProduct: {}, byCurrency: {} },
       netNew: 0,
       churned: 0,
+      trialsExpired: 0,
       trialToPaidRate: null,
     });
   });
@@ -346,6 +347,32 @@ describe("getSubscriptionMetrics: active subscribers and MRR", () => {
     });
   });
 
+  it("prices a subscriber from their latest paid charge, not from the latest state event", async () => {
+    const [cancelled, changed, converted] = await Promise.all(
+      ["mrr-cancelled", "mrr-changed", "mrr-converted"].map((name) =>
+        makeUser(name),
+      ),
+    );
+
+    await Promise.all([
+      // A CANCELLATION carries no charge of its own. They still pay 7.99.
+      insert({ id: "pc-1", type: "RENEWAL", userId: cancelled!, at: day("2026-05-02"), productId: "premium_monthly", priceUsd: 7.99 }),
+      insert({ id: "pc-2", type: "CANCELLATION", userId: cancelled!, at: day("2026-05-10"), productId: "premium_monthly", priceUsd: null, cancelReason: "UNSUBSCRIBE" }),
+      // A PRODUCT_CHANGE is the latest state event with no price. The monthly
+      // renewal before it is what they pay.
+      insert({ id: "pc-3", type: "RENEWAL", userId: changed!, at: day("2026-05-02"), productId: "premium_monthly", priceUsd: 7.99 }),
+      insert({ id: "pc-4", type: "PRODUCT_CHANGE", userId: changed!, at: day("2026-05-12"), productId: "premium_yearly", priceUsd: null }),
+      // Trial first, then the paid renewal: the trial is not what they pay.
+      insert({ id: "pc-5", type: "INITIAL_PURCHASE", userId: converted!, at: day("2026-05-02"), productId: "premium_yearly", periodType: "TRIAL", priceUsd: 0 }),
+      insert({ id: "pc-6", type: "RENEWAL", userId: converted!, at: day("2026-05-16"), productId: "premium_yearly", priceUsd: 39.99 }),
+    ]);
+
+    const metrics = await getSubscriptionMetrics(MAY);
+
+    expect(metrics.activeSubscribers).toBe(3);
+    expect(metrics.mrrUsd).toBeCloseTo(7.99 + 7.99 + 39.99 / 12, 2);
+  });
+
   it("leaves a subscriber out of MRR when the period cannot be told", async () => {
     const user = await makeUser("unknown-period");
 
@@ -452,6 +479,30 @@ describe("getSubscriptionMetrics: net new and churn", () => {
     await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
       expirations: 3,
       churned: 2,
+    });
+  });
+
+  it("reports an expired free trial as trialsExpired, not as churn", async () => {
+    const [trialist, payer, converted] = await Promise.all(
+      ["trial-gone", "payer-gone", "trial-converted"].map((name) =>
+        makeUser(name),
+      ),
+    );
+
+    await Promise.all([
+      insert({ id: "t1", type: "INITIAL_PURCHASE", userId: trialist!, at: day("2026-05-02"), periodType: "TRIAL" }),
+      insert({ id: "t2", type: "EXPIRATION", userId: trialist!, at: day("2026-05-09"), periodType: "TRIAL" }),
+      insert({ id: "t3", type: "RENEWAL", userId: payer!, at: day("2026-05-02") }),
+      insert({ id: "t4", type: "EXPIRATION", userId: payer!, at: day("2026-05-12") }),
+      // A trial expiry that was followed by a purchase is neither.
+      insert({ id: "t5", type: "EXPIRATION", userId: converted!, at: day("2026-05-09"), periodType: "TRIAL" }),
+      insert({ id: "t6", type: "INITIAL_PURCHASE", userId: converted!, at: day("2026-05-20") }),
+    ]);
+
+    await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
+      expirations: 3,
+      churned: 1,
+      trialsExpired: 1,
     });
   });
 

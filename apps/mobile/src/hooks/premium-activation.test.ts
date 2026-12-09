@@ -21,6 +21,7 @@ const build = (overrides: Partial<ActivationDependencies> = {}) => {
     refreshMyDog: jest.fn(),
     refreshAfterConfirmed: jest.fn(),
     reportError: jest.fn(),
+    trackConfirmed: jest.fn(),
     wait: (milliseconds: number) => {
       waits.push(milliseconds);
       clock += milliseconds;
@@ -48,6 +49,48 @@ describe("runPremiumActivation", () => {
     expect(waits).toStrictEqual([]);
     expect(dependencies.refreshMyDog).toHaveBeenCalledTimes(1);
     expect(dependencies.refreshAfterConfirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it("fires Premium Server Confirmed with the lag and the source, once", async () => {
+    const sync = jest
+      .fn()
+      .mockResolvedValueOnce(free)
+      .mockResolvedValueOnce(premium);
+    const { dependencies } = build({ sync });
+
+    await runPremiumActivation("restore", dependencies);
+
+    expect(dependencies.trackConfirmed).toHaveBeenCalledTimes(1);
+    expect(dependencies.trackConfirmed).toHaveBeenCalledWith({
+      lag_ms: POLL_INTERVAL_MS,
+      source: "restore",
+    });
+  });
+
+  it("does not fire Premium Server Confirmed when the server never agrees", async () => {
+    const { dependencies } = build({
+      sync: jest.fn().mockResolvedValue(free),
+    });
+
+    await runPremiumActivation("purchase", dependencies);
+
+    expect(dependencies.trackConfirmed).not.toHaveBeenCalled();
+  });
+
+  it("never throws when tracking does", async () => {
+    const failure = new Error("analytics down");
+    const { dependencies } = build({
+      trackConfirmed: jest.fn(() => {
+        throw failure;
+      }),
+    });
+
+    await expect(
+      runPremiumActivation("purchase", dependencies),
+    ).resolves.toMatchObject({ confirmed: true });
+    expect(dependencies.reportError).toHaveBeenCalledWith(failure, {
+      scope: "premium-activation.track",
+    });
   });
 
   it("clears the like limit and the live status before asking the server", async () => {

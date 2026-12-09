@@ -11,6 +11,7 @@ import { Gender, PlanType } from "@prisma/client";
 import { appRouter } from "../root";
 import { DogService } from "../services/dog-service";
 import { PushNotificationService } from "../services/push-notification-service";
+import PaymentService from "../services/payment-service";
 import { SwipeService } from "../services/swipe-service";
 import { config } from "../shared/config";
 import { createInnerTRPCContext } from "../trpc";
@@ -399,6 +400,145 @@ describe("the free like limit for a lapsed premium row", () => {
     const quota = await quotaFor(null);
 
     expect(quota.remainingSwipes).toBe(Infinity);
+  });
+});
+
+describe("recovering a premium row that reads as lapsed", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const shippedLimit = config.FREE_DAILY_LIKE_LIMIT;
+  const shippedKey = config.REVENUECAT_SECRET_API_KEY;
+
+  afterEach(() => {
+    config.FREE_DAILY_LIKE_LIMIT = shippedLimit;
+    config.REVENUECAT_SECRET_API_KEY = shippedKey;
+    jest.restoreAllMocks();
+  });
+
+  const lapsedUser = async () => {
+    const created = await generateFakeUserWithDog();
+    await prisma.user.update({
+      where: { id: created.user.id },
+      data: {
+        plan: PlanType.PREMIUM,
+        premiumUntil: new Date(Date.now() - 5 * DAY),
+      },
+    });
+
+    return created;
+  };
+
+  it("syncs once and lets the swipe through when RevenueCat says they are paying", async () => {
+    config.FREE_DAILY_LIKE_LIMIT = 1;
+    config.REVENUECAT_SECRET_API_KEY = "sk_test";
+    const requester = await lapsedUser();
+    const [first, second] = await Promise.all([
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    const caller = callerFor(requester.user.id);
+
+    // The first like fills the free ceiling of one.
+    const sync = jest
+      .spyOn(PaymentService.prototype, "syncFromRevenueCat")
+      .mockResolvedValue({
+        plan: PlanType.FREE,
+        premiumUntil: null,
+        source: "revenuecat",
+      });
+    await caller.swipe.swipe({ id: first.dog.id, swipeType: "INTERESTED" });
+
+    // The renewal had landed at RevenueCat all along: the sync repairs the row.
+    sync.mockImplementation(async (userId) => {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { premiumUntil: new Date(Date.now() + 20 * DAY) },
+      });
+
+      return {
+        plan: PlanType.PREMIUM,
+        premiumUntil: new Date(),
+        source: "revenuecat",
+      };
+    });
+    sync.mockClear();
+
+    await expect(
+      caller.swipe.swipe({ id: second.dog.id, swipeType: "INTERESTED" }),
+    ).resolves.toBeDefined();
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(sync).toHaveBeenCalledWith(requester.user.id);
+  });
+
+  it("still refuses the swipe when RevenueCat says they lapsed", async () => {
+    config.FREE_DAILY_LIKE_LIMIT = 1;
+    config.REVENUECAT_SECRET_API_KEY = "sk_test";
+    const requester = await lapsedUser();
+    const [first, second] = await Promise.all([
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    const caller = callerFor(requester.user.id);
+    const sync = jest
+      .spyOn(PaymentService.prototype, "syncFromRevenueCat")
+      .mockResolvedValue({
+        plan: PlanType.PREMIUM,
+        premiumUntil: null,
+        source: "db",
+      });
+
+    await caller.swipe.swipe({ id: first.dog.id, swipeType: "INTERESTED" });
+    await expect(
+      caller.swipe.swipe({ id: second.dog.id, swipeType: "INTERESTED" }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(sync).toHaveBeenCalledWith(requester.user.id);
+  });
+
+  it("falls back to the effective plan when the sync throws, instead of failing the swipe", async () => {
+    config.FREE_DAILY_LIKE_LIMIT = 1;
+    config.REVENUECAT_SECRET_API_KEY = "sk_test";
+    const requester = await lapsedUser();
+    const [first, second] = await Promise.all([
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    const caller = callerFor(requester.user.id);
+    jest
+      .spyOn(PaymentService.prototype, "syncFromRevenueCat")
+      .mockRejectedValue(new Error("RevenueCat is down"));
+
+    await caller.swipe.swipe({ id: first.dog.id, swipeType: "INTERESTED" });
+    await expect(
+      caller.swipe.swipe({ id: second.dog.id, swipeType: "INTERESTED" }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  });
+
+  it("does not call RevenueCat without the key, for in-date premium, or for free users", async () => {
+    const sync = jest
+      .spyOn(PaymentService.prototype, "syncFromRevenueCat")
+      .mockResolvedValue({
+        plan: PlanType.FREE,
+        premiumUntil: null,
+        source: "db",
+      });
+    const lapsed = await lapsedUser();
+    const inDate = await generateFakeUserWithDog();
+    await prisma.user.update({
+      where: { id: inDate.user.id },
+      data: {
+        plan: PlanType.PREMIUM,
+        premiumUntil: new Date(Date.now() + DAY),
+      },
+    });
+    const free = await generateFakeUserWithDog();
+
+    config.REVENUECAT_SECRET_API_KEY = undefined;
+    await SwipeService.recoverLapsedPremium(lapsed.user.id);
+
+    config.REVENUECAT_SECRET_API_KEY = "sk_test";
+    await SwipeService.recoverLapsedPremium(inDate.user.id);
+    await SwipeService.recoverLapsedPremium(free.user.id);
+
+    expect(sync).not.toHaveBeenCalled();
   });
 });
 

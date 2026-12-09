@@ -47,8 +47,14 @@ export type SubscriptionMetrics = {
   revenueUsdInWindow: RevenueBreakdown;
   /** Users whose first ever INITIAL_PURCHASE (trial starts included) is in the window. */
   netNew: number;
-  /** Users whose subscription expired in the window and has not come back. */
+  /**
+   * Users whose paid subscription expired in the window and has not come back.
+   * A free trial that ran out without converting is not churn, it is
+   * `trialsExpired`, so a cohort of lapsed trials cannot pose as lost payers.
+   */
   churned: number;
+  /** Users whose free trial expired in the window without converting. */
+  trialsExpired: number;
   /** `trialConversions / trialStarts`, or `null` when no trial started. */
   trialToPaidRate: number | null;
 };
@@ -179,9 +185,20 @@ const computeHistoryMetrics = (
   const latestByUser = new Map<string, MetricEvent>();
   const firstPurchaseByUser = new Map<string, MetricEvent>();
   const lastRenewalTimeByUser = new Map<string, number>();
+  // Latest charge that bills the subscriber: where price, product and period
+  // come from. The latest state event can be a CANCELLATION or a
+  // PRODUCT_CHANGE, which carry no charge of their own, or a trial.
+  const latestBillingByUser = new Map<string, MetricEvent>();
 
   for (const event of sorted) {
     if (!event.userId) continue;
+
+    if (
+      (event.type === "INITIAL_PURCHASE" || event.type === "RENEWAL") &&
+      event.periodType !== "TRIAL"
+    ) {
+      latestBillingByUser.set(event.userId, event);
+    }
 
     if (STATE_EVENT_TYPES.includes(event.type)) {
       latestByUser.set(event.userId, event);
@@ -197,7 +214,7 @@ const computeHistoryMetrics = (
   let activeSubscribers = 0;
   let mrrUsd = 0;
 
-  for (const latest of latestByUser.values()) {
+  for (const [userId, latest] of latestByUser) {
     // A CANCELLATION is auto renew turned off, so access runs to its expiry,
     // unless the reason is a refund, which ends it now.
     const keepsAccess =
@@ -211,23 +228,30 @@ const computeHistoryMetrics = (
 
     activeSubscribers += 1;
 
-    const months = monthsPerPeriod(latest);
-    // A free trial period bills nothing, so it adds a subscriber and no MRR.
-    if (months && latest.periodType !== "TRIAL" && latest.priceUsd) {
-      mrrUsd += latest.priceUsd / months;
-    }
+    // The latest state event only decides "active". What they pay comes from
+    // their latest non-trial purchase or renewal. A subscriber still in a
+    // free trial has none yet, so they add a subscriber and no MRR.
+    const billing = latestBillingByUser.get(userId);
+    if (!billing?.priceUsd) continue;
+
+    const months = monthsPerPeriod(billing);
+    if (months) mrrUsd += billing.priceUsd / months;
   }
 
   const netNew = [...firstPurchaseByUser.values()].filter(inWindow).length;
 
   const churnedUsers = new Set<string>();
+  const trialsExpiredUsers = new Set<string>();
   for (const event of sorted) {
     if (event.type !== "EXPIRATION" || !event.userId || !inWindow(event)) {
       continue;
     }
 
     const cameBack = (lastRenewalTimeByUser.get(event.userId) ?? -Infinity) > eventTime(event);
-    if (!cameBack) churnedUsers.add(event.userId);
+    if (cameBack) continue;
+
+    if (event.periodType === "TRIAL") trialsExpiredUsers.add(event.userId);
+    else churnedUsers.add(event.userId);
   }
 
   const revenue: RevenueBreakdown = {
@@ -274,6 +298,7 @@ const computeHistoryMetrics = (
     revenueUsdInWindow: rounded,
     netNew,
     churned: churnedUsers.size,
+    trialsExpired: trialsExpiredUsers.size,
   };
 };
 

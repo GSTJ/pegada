@@ -1,8 +1,10 @@
 import { useCallback } from "react";
 
+import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
 import { useDispatch } from "react-redux";
 
 import { api } from "@/contexts/trpc-provider";
+import { analytics } from "@/services/analytics";
 import { endLikeLimitLiveStatus } from "@/services/live-status";
 import { sendError } from "@/services/error-tracking";
 import { Actions } from "@/store/reducers";
@@ -18,8 +20,8 @@ import { runPremiumActivation } from "./premium-activation";
  * next swipe is not refused by a webhook that has not landed yet. It never
  * throws and is safe to fire without awaiting.
  *
- * The result carries `confirmed` and `lagMs` for whoever wants to report
- * "Premium Server Confirmed".
+ * Fires `Premium Server Confirmed` with the lag and the source once the server
+ * agrees, and nothing when it never does.
  */
 export const usePremiumActivation = () => {
   const dispatch = useDispatch();
@@ -37,6 +39,12 @@ export const usePremiumActivation = () => {
           dispatch(Actions.dogs.list.refetch());
         },
         reportError: sendError,
+        trackConfirmed: (properties) => {
+          analytics.track({
+            event_type: ANALYTICS_EVENTS.PREMIUM_SERVER_CONFIRMED,
+            event_properties: properties,
+          });
+        },
       }),
     [dispatch, mutateAsync, utils],
   );
