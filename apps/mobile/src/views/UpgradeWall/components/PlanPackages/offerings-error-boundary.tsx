@@ -1,5 +1,7 @@
+import type { OfferingsFailureReason } from "@pegada/shared/analytics/events";
 import type { ErrorInfo, ReactNode } from "react";
 
+import { useEffect } from "react";
 import * as React from "react";
 import { View } from "react-native";
 
@@ -7,6 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/Button";
 import { Text } from "@/components/text";
+import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { OfferingsUnavailableError } from "@/services/payments";
 
@@ -14,12 +17,27 @@ import { styles } from "./styles";
 
 type OfferingsErrorFallbackProps = {
   onRetry: () => void;
+  reason: OfferingsFailureReason;
 };
+
+/** Anything that is not a typed offerings failure counts as a plain `error`. */
+export const getOfferingsFailureReason = (
+  error: unknown,
+): OfferingsFailureReason =>
+  error instanceof OfferingsUnavailableError ? error.reason : "error";
 
 export const OfferingsErrorFallback: React.FC<OfferingsErrorFallbackProps> = ({
   onRetry,
+  reason,
 }) => {
   const { t } = useTranslation();
+
+  useEffect(() => {
+    analytics.track({
+      event_type: "Offerings Failed",
+      event_properties: { reason },
+    });
+  }, [reason]);
 
   return (
     <View testID="upgrade-wall-offerings-error" style={styles.errorContainer}>
@@ -87,7 +105,10 @@ export class OfferingsErrorBoundary extends React.Component<
     return renderFallback ? (
       renderFallback({ error: this.state.error, onRetry: this.retry })
     ) : (
-      <OfferingsErrorFallback onRetry={this.retry} />
+      <OfferingsErrorFallback
+        onRetry={this.retry}
+        reason={getOfferingsFailureReason(this.state.error)}
+      />
     );
   }
 }

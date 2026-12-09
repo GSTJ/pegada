@@ -262,6 +262,52 @@ function breakdownTable(
   ].join("\n");
 }
 
+/**
+ * The paywall funnel, one row per trigger, last seven days.
+ *
+ * Joins four breakdowns that each count one step by trigger: viewed, upgrade
+ * started, upgrade succeeded and dismissed. Rates divide by the viewed count of
+ * the same row, and say `-` when nobody viewed from that trigger, so a row that
+ * only has later steps (an older build that did not send the trigger on every
+ * event) reads as incomplete rather than as a rate over zero.
+ */
+function funnelRate(part, whole) {
+  return whole === 0 ? "-" : `${((part / whole) * 100).toFixed(1)}%`;
+}
+
+export function paywallFunnelTable(breakdowns) {
+  const steps = [
+    ["viewed", indexBreakdown(breakdowns.paywall_trigger)],
+    ["started", indexBreakdown(breakdowns.upgrade_started_trigger)],
+    ["succeeded", indexBreakdown(breakdowns.upgrade_success_trigger)],
+    ["dismissed", indexBreakdown(breakdowns.paywall_dismissed_trigger)],
+  ];
+
+  const triggers = new Set(steps.flatMap(([, index]) => [...index.keys()]));
+  const rows = [...triggers]
+    .map((trigger) => {
+      const counts = Object.fromEntries(
+        steps.map(([step, index]) => [step, index.get(trigger)?.current ?? 0]),
+      );
+      return { trigger, ...counts };
+    })
+    .filter((row) => row.viewed + row.started + row.succeeded > 0)
+    .sort((a, b) => b.viewed - a.viewed || a.trigger.localeCompare(b.trigger));
+
+  if (rows.length === 0) {
+    return "No paywall events in the last 7 days.";
+  }
+
+  return [
+    "| Trigger | Viewed | Started | Succeeded | Dismissed | Started rate | Conversion | Dismiss rate |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ...rows.map(
+      (row) =>
+        `| ${row.trigger} | ${number(row.viewed)} | ${number(row.started)} | ${number(row.succeeded)} | ${number(row.dismissed)} | ${funnelRate(row.started, row.viewed)} | ${funnelRate(row.succeeded, row.viewed)} | ${funnelRate(row.dismissed, row.viewed)} |`,
+    ),
+  ].join("\n");
+}
+
 /** How many update rows the readout prints before it stops. */
 const MAX_OTA_ROWS = 12;
 
@@ -732,6 +778,10 @@ export function buildReport({
     noCityLine(activeUsersByCity, activeCurrent, activePrevious),
     "",
     CITY_SOURCE_NOTE,
+    "",
+    "### Paywall funnel by trigger",
+    "",
+    paywallFunnelTable(breakdowns),
     "",
     ...breakdownSections,
     "This comment is rewritten in place by the daily metrics workflow.",

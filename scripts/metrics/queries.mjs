@@ -21,6 +21,7 @@ export const EVENTS = {
   IMAGE_MODERATION_RESULT: "Image Moderation Result",
   MESSAGE_SENT: "Message Sent",
   NEW_MATCH: "New Match",
+  PAYWALL_DISMISSED: "Paywall Dismissed",
   PAYWALL_VIEWED: "Paywall Viewed",
   PUSH_NOTIFICATION_OPENED: "Push Notification Opened",
   PUSH_TICKET_RESULT: "Push Ticket Result",
@@ -250,6 +251,31 @@ export const BREAKDOWNS = [
     event: EVENTS.PAYWALL_VIEWED,
     property: "trigger",
     title: "Paywall Viewed by trigger",
+  },
+  // The paywall funnel by trigger: viewed (above), started, succeeded and
+  // dismissed. `Upgrade` carries the trigger on every stage, so the stage is a
+  // filter on `type` rather than a second event. Read side by side they give
+  // the conversion and the dismiss rate of each entry point, which is what the
+  // blended `Upgrade by type` table above cannot.
+  {
+    event: EVENTS.UPGRADE,
+    id: "upgrade_started_trigger",
+    property: "trigger",
+    title: "Upgrade started by trigger",
+    where: { property: "type", value: "start" },
+  },
+  {
+    event: EVENTS.UPGRADE,
+    id: "upgrade_success_trigger",
+    property: "trigger",
+    title: "Upgrade succeeded by trigger",
+    where: { property: "type", value: "success" },
+  },
+  {
+    id: "paywall_dismissed_trigger",
+    event: EVENTS.PAYWALL_DISMISSED,
+    property: "trigger",
+    title: "Paywall Dismissed by trigger",
   },
   {
     id: "subscription_period_type",
@@ -543,9 +569,18 @@ export function buildTotalsQuery(windows, events = COUNTED_EVENTS) {
  * One event split by one property. Missing and empty values collapse into a
  * single `unknown` bucket so a property that stopped being sent shows up as a
  * bucket rather than as a quietly shorter table.
+ *
+ * A breakdown can carry `where: { property, value }` to count only the events
+ * whose property equals the value, which is how one event with a `type` stage
+ * (`Upgrade`) becomes a funnel step.
  */
 export function buildBreakdownQuery(windows, breakdown) {
   const value = `ifNull(nullIf(toString(properties.${breakdown.property}), ''), 'unknown')`;
+  const where = breakdown.where
+    ? [
+        `  AND toString(properties.${breakdown.where.property}) = ${quote(breakdown.where.value)}`,
+      ]
+    : [];
   return [
     "SELECT",
     `  ${value} AS bucket,`,
@@ -554,6 +589,7 @@ export function buildBreakdownQuery(windows, breakdown) {
     "FROM events",
     `WHERE ${windowFilter(windows)}`,
     `  AND event = ${quote(breakdown.event)}`,
+    ...where,
     "GROUP BY bucket, period",
     "ORDER BY bucket, period",
   ].join("\n");

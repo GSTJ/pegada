@@ -663,3 +663,43 @@ test("the per run table reads the current window only", () => {
   assert.match(query, /timestamp < toDateTime\('2026-09-02 12:00:00', 'UTC'\)/);
   assert.equal(query.includes("'current', 'previous'"), false);
 });
+
+test("a breakdown can count only one stage of an event", () => {
+  const started = breakdownById("upgrade_started_trigger");
+  assert.equal(started.event, EVENTS.UPGRADE);
+  assert.equal(started.property, "trigger");
+
+  const query = buildBreakdownQuery(buildWindows(NOW), started);
+  assert.match(query, /AND event = 'Upgrade'/);
+  assert.match(query, /AND toString\(properties\.type\) = 'start'/);
+
+  const success = buildBreakdownQuery(
+    buildWindows(NOW),
+    breakdownById("upgrade_success_trigger"),
+  );
+  assert.match(success, /AND toString\(properties\.type\) = 'success'/);
+
+  // A breakdown with no `where` stays exactly as it was.
+  assert.doesNotMatch(
+    buildBreakdownQuery(buildWindows(NOW), breakdownById("paywall_trigger")),
+    /properties\.type/,
+  );
+});
+
+test("the paywall funnel has a step for every stage and counts dismissals", () => {
+  const dismissed = breakdownById("paywall_dismissed_trigger");
+  assert.equal(dismissed.event, EVENTS.PAYWALL_DISMISSED);
+  assert.equal(dismissed.property, "trigger");
+  assert.ok(COUNTED_EVENTS.includes("Paywall Dismissed"));
+});
+
+test("a stage filter value is quoted, not interpolated", () => {
+  const query = buildBreakdownQuery(buildWindows(NOW), {
+    event: EVENTS.UPGRADE,
+    id: "x",
+    property: "trigger",
+    title: "x",
+    where: { property: "type", value: "o'brien" },
+  });
+  assert.match(query, /= 'o\\'brien'/);
+});

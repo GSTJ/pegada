@@ -83,7 +83,6 @@ const PlanList: React.FC<OfferingsProps> = ({
  * `useOfferings` suspends and throws, so the list sits behind its own
  * Suspense and error boundary. A failed fetch (no current offering, a store
  * error, a timeout) lands on a retry state with the close button still usable.
- * TODO(PEG-03): track `Offerings Failed {reason}` from the fallback.
  */
 const PlanPackages: React.FC<OfferingsProps> = (props) => (
   <QueryErrorResetBoundary>
