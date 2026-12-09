@@ -7,7 +7,7 @@ import {
   TestIds,
 } from "react-native-google-mobile-ads";
 
-import { useUnsafeIsPremium } from "@/hooks/use-payments";
+import { usePlanStatus } from "@/hooks/use-payments";
 import { analytics } from "@/services/analytics";
 import { isMaestroE2EBuild } from "@/services/e2e";
 import { sendError } from "@/services/error-tracking";
@@ -249,7 +249,7 @@ export const useForAdRequestTracked: typeof createForAdRequestTracked = (
   // Premium users never see an ad. Part of the key rather than an early
   // return, so upgrading mid-session swaps the inert object in. An unknown
   // plan reads as premium here too: no ad until we know the user is free.
-  const isPremium = useUnsafeIsPremium();
+  const isPremium = usePlanStatus() !== "free";
 
   const slot = useRef(createAdRequestSlot()).current;
 

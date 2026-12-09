@@ -85,7 +85,7 @@ jest.mock<Record<string, unknown>>("react-native-google-mobile-ads", () => ({
 }));
 
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  useUnsafeIsPremium: () => false,
+  usePlanStatus: () => "free",
 }));
 
 jest.mock<Record<string, unknown>>("@/services/analytics", () => ({
