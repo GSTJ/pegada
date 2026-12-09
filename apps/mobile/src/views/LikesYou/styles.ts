@@ -1,5 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 
+import Color from "color";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
@@ -19,6 +20,18 @@ const ThemedPressableArea = withUnistyles(PressableArea);
 export const Screen = withUnistyles(SafeAreaView);
 
 export const Scrim = withUnistyles(LinearGradient);
+
+/** The front card of the locked stack: the brand pink, lit from one corner. */
+export const LockedCardGradient = withUnistyles(LinearGradient, (theme) => ({
+  start: { x: 0, y: 0 },
+  end: { x: 1, y: 1 },
+  colors: [
+    new Color(theme.colors.primary).lighten(0.12).toString(),
+    theme.colors.primary,
+  ] as const,
+}));
+
+const LOCKED_CARD_WIDTH = 132;
 export const Picture = ThemedImage;
 export const Pressable = ThemedPressableArea;
 
@@ -53,10 +66,6 @@ export const styles = StyleSheet.create((theme) => ({
   description: {
     textAlign: "left",
   },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
   // Gutters live on each tile rather than as a `gap`, so a lone tile on the
   // last row still takes half the width instead of stretching across it.
   slot: {
@@ -72,12 +81,6 @@ export const styles = StyleSheet.create((theme) => ({
   },
   picture: {
     ...absoluteFill,
-  },
-  lockedOverlay: {
-    ...absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.18)",
   },
   scrim: {
     position: "absolute",
@@ -119,6 +122,73 @@ export const styles = StyleSheet.create((theme) => ({
   },
   cta: {
     marginTop: theme.spacing[2],
+  },
+  lockedContent: {
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: theme.spacing[6],
+    paddingTop: theme.spacing[6],
+    paddingBottom: theme.spacing[10],
+    gap: theme.spacing[6],
+  },
+  stack: {
+    width: "100%",
+    height: LOCKED_CARD_WIDTH / TILE_ASPECT_RATIO + theme.spacing[6],
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stackCard: {
+    position: "absolute",
+    width: LOCKED_CARD_WIDTH,
+    aspectRatio: TILE_ASPECT_RATIO,
+    borderRadius: theme.radii.lg,
+  },
+  stackCardBack: {
+    backgroundColor: new Color(theme.colors.primary)
+      .alpha(theme.dark ? 0.28 : 0.16)
+      .toString(),
+    borderWidth: theme.stroke.sm,
+    borderColor: new Color(theme.colors.primary).alpha(0.22).toString(),
+  },
+  stackCardFront: {
+    shadowColor: theme.colors.primary,
+    shadowOpacity: theme.dark ? 0 : 0.3,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+  },
+  stackGradient: {
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: theme.radii.lg,
+    overflow: "hidden",
+  },
+  stackBadge: {
+    position: "absolute",
+    top: theme.spacing[2.5],
+    right: theme.spacing[2.5],
+    minWidth: 28,
+    height: 28,
+    paddingHorizontal: theme.spacing[2],
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: theme.radii.round,
+    backgroundColor: theme.colors.white,
+  },
+  lockedText: {
+    gap: theme.spacing[2],
+    alignItems: "center",
+  },
+  lockedHeadline: {
+    textAlign: "center",
+  },
+  lockedDescription: {
+    textAlign: "center",
+    maxWidth: 300,
+  },
+  lockedCta: {
+    alignSelf: "stretch",
   },
   emptyRoot: {
     flexGrow: 1,

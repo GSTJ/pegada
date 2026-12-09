@@ -5,11 +5,12 @@ import { router } from "expo-router";
 
 import { SceneName } from "@/types/scene-name";
 
-import { LOCKED_TILE_COLORS, LockedLikes } from "./locked-likes";
+import { LockedLikes, MAX_LOCKED_CARDS } from "./locked-likes";
 
 /**
  * The locked state is where the paywall is enforced on screen: the real count,
- * one stock tile per count the server sent, and a way to the paywall tagged with why.
+ * one stock card per preview the server sent (three at most), and a way to the
+ * paywall tagged with why.
  * Rendering goes through `react-dom/server`, matching the other suites here, so
  * every RN-flavoured import is stubbed and `Button` parks its `onPress`.
  */
@@ -32,9 +33,15 @@ jest.mock<Record<string, unknown>>("expo-router", () => ({
   router: { push: jest.fn() },
 }));
 
-jest.mock<Record<string, unknown>>("../styles", () => ({
-  styles: new Proxy({}, { get: () => ({}) }),
-}));
+jest.mock<Record<string, unknown>>("../styles", () => {
+  const { createElement } = require("react") as typeof React;
+
+  return {
+    styles: new Proxy({}, { get: () => ({}) }),
+    LockedCardGradient: ({ children }: { children?: React.ReactNode }) =>
+      createElement("div", null, children),
+  };
+});
 
 jest.mock<Record<string, unknown>>("@/components/Button", () => {
   const { createElement } = require("react") as typeof React;
@@ -64,7 +71,7 @@ jest.mock<Record<string, unknown>>("@/components/text", () => {
   };
 });
 
-jest.mock<Record<string, unknown>>("@/assets/images/Premium.svg", () => ({
+jest.mock<Record<string, unknown>>("@/assets/images/logo", () => ({
   __esModule: true,
   default: () => null,
 }));
@@ -88,7 +95,7 @@ test("states the real count, with the dog's first name", () => {
   expect(markup).toContain("likesYou.headline|12|Rex");
 });
 
-test("shows one stock tile per preview it was told to draw, and no more", () => {
+test("shows one stock card per preview it was told to draw, and no more", () => {
   const markup = renderToStaticMarkup(
     <LockedLikes count={40} previewCount={2} name="Rex" />,
   );
@@ -106,7 +113,16 @@ test("draws no tile for a zero count", () => {
   expect(markup).not.toContain("likesYou.lockedTile");
 });
 
-test("paints tiles from the fixed palette, the same every render", () => {
+test("caps the stack at three cards, whatever the server allowed", () => {
+  const markup = renderToStaticMarkup(
+    <LockedLikes count={12} previewCount={6} name="Rex" />,
+  );
+
+  expect(MAX_LOCKED_CARDS).toBe(3);
+  expect(markup.match(/data-label="likesYou.lockedTile"/g)).toHaveLength(3);
+});
+
+test("draws the same stack every render, from nothing but the count", () => {
   const first = renderToStaticMarkup(
     <LockedLikes count={3} previewCount={3} name="Rex" />,
   );
@@ -115,10 +131,7 @@ test("paints tiles from the fixed palette, the same every render", () => {
   );
 
   expect(first).toBe(second);
-  expect(LOCKED_TILE_COLORS).toHaveLength(6);
-  for (const color of LOCKED_TILE_COLORS) {
-    expect(color).toMatch(/^#[\dA-F]{6}$/);
-  }
+  expect(first).toContain(">3<");
 });
 
 test("opens the paywall with the likes_you trigger", () => {
