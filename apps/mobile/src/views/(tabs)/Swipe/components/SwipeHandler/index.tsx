@@ -22,6 +22,7 @@ import { useDidMountEffect } from "@/services/utils";
 import { Actions } from "@/store/reducers";
 import { getCurrentCardId } from "@/store/selectors";
 
+import { useDistanceBanner } from "../DistanceBanner/use-distance-banner";
 import { SNAP_BACK_SPRING, useSwipeGesture } from "./hooks/use-swipe-gesture";
 
 const ROTATION_DEG = 8;
@@ -52,6 +53,9 @@ const SwipeHandler: React.FC<SwipeHandlerProps> = ({ card }) => {
   const currentCardId = useSelector(getCurrentCardId);
 
   const isFirstCard = card.id === currentCardId;
+  // The banner states the top card's distance and floats over the very corner
+  // the chip sits in, so while it is up the chip steps aside.
+  const hideDistance = useDistanceBanner() !== null;
 
   // Every swipe in the app lands here, gesture or button, which is what makes
   // one event per swipe possible without counting a card twice.
@@ -125,6 +129,7 @@ const SwipeHandler: React.FC<SwipeHandlerProps> = ({ card }) => {
       <Animated.View style={[StyleSheet.absoluteFill, transform]}>
         <FeedbackCard
           isFirst={isFirstCard}
+          hideDistance={hideDistance}
           dog={card}
           translation={translation}
         />

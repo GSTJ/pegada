@@ -2,19 +2,15 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
 import { PressableArea } from "@/components/pressable-area";
 
-/**
- * Clears the action bar, which is 75pt of buttons sitting 24pt off the bottom,
- * with a little air between them.
- */
-const ABOVE_ACTION_BAR = 112;
-
 export const styles = StyleSheet.create((theme) => ({
+  /**
+   * A row of its own between the location header and the deck, not a layer on
+   * top of the card: floating over the card put it on the bio, and the bio and
+   * the action bar leave no free strip to float in.
+   */
   wrapper: {
-    position: "absolute",
-    bottom: ABOVE_ACTION_BAR,
     alignSelf: "center",
-    zIndex: 10,
-    elevation: 10,
+    marginBottom: theme.spacing[2],
   },
   pill: {
     flexDirection: "row",

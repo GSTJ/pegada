@@ -146,6 +146,7 @@ jest.mock<Record<string, unknown>>("./styles", () => {
       illustration: {},
       title: {},
       description: {},
+      actions: {},
       preferencesLink: {},
       preferencesLinkLabel: {},
     },
@@ -248,8 +249,13 @@ jest.mock<Record<string, unknown>>("expo-router", () => ({
   router: { push: jest.fn() },
 }));
 
+jest.mock<Record<string, unknown>>("expo-localization", () => ({
+  getLocales: () => [{ measurementSystem: "metric" }],
+}));
+
 jest.mock<Record<string, unknown>>("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "en" },
     t: (key: string, options?: Record<string, unknown>) =>
       options && Object.keys(options).length > 0
         ? `${key}|${Object.values(options).join("|")}`
@@ -461,7 +467,7 @@ describe("by what the server measured", () => {
       expect(html).toContain("swipeRequestFeedback.filtersTitle");
       expect(html).toContain("swipeRequestFeedback.filtersDescription");
       // 25 km is the radius now, so 50 is the next step.
-      expect(html).toContain("swipeRequestFeedback.widenButton|50");
+      expect(html).toContain("swipeRequestFeedback.widenButton|50\u00A0km");
       expect(html).not.toContain("swipeRequestFeedback.emptyTitle");
       expect(mockHandlers.has("empty-deck-preferences")).toBe(true);
       expect(mockHandlers.has("empty-deck-notify")).toBe(false);
@@ -551,7 +557,7 @@ describe("by what the server measured", () => {
       const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
 
       expect(html).toContain("swipeRequestFeedback.sparseTitle|Ribeirão Preto");
-      expect(html).toContain("swipeRequestFeedback.sparseCount|7");
+      expect(html).toContain("swipeRequestFeedback.sparseCount|7|25\u00A0km");
       expect(html).toContain("swipeRequestFeedback.notifyButton");
       expect(mockHandlers.has("empty-deck-share")).toBe(true);
       expect(mockHandlers.has("empty-deck-notify")).toBe(true);

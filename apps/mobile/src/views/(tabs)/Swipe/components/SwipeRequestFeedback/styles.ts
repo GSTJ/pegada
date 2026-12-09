@@ -65,6 +65,10 @@ export const styles = StyleSheet.create((theme) => ({
     textAlign: "center",
     marginBottom: theme.spacing[6],
   },
+  /** The same gap the other stacked buttons in the app use (`NewMatch`). */
+  actions: {
+    gap: theme.spacing[3],
+  },
   preferencesLink: {
     alignItems: "center",
     paddingTop: theme.spacing[4],

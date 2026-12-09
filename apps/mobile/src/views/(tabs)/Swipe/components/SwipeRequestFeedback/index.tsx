@@ -29,6 +29,10 @@ import { Actions } from "@/store/reducers";
 import { getDeckMeta } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
+import {
+  formatBannerDistance,
+  getDeviceDistanceUnit,
+} from "../DistanceBanner/distance-unit";
 import { getEmptyDescription, getEmptyTitle } from "./empty-state-copy";
 import {
   Description,
@@ -48,6 +52,9 @@ import { getWidenedRadiusKm, hasAttributePreferences } from "./widen-radius";
  * placement, straight through to the share sheet's `source`.
  */
 const SHARE_PLACEMENT = "empty_deck";
+
+/** The radius `supply.within25km` is counted in, always kilometers. */
+const SUPPLY_RADIUS_KM = 25;
 
 export const EmptyComponent = () => {
   return (
@@ -124,7 +131,7 @@ const WidenRadiusButton = ({
   /** Next to another primary action, so it steps back to an outline. */
   secondary?: boolean;
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const utils = api.useUtils();
 
@@ -151,7 +158,9 @@ const WidenRadiusButton = ({
         update.mutate({ preferredMaxDistance: km });
       }}
     >
-      {t("swipeRequestFeedback.widenButton", { km })}
+      {t("swipeRequestFeedback.widenButton", {
+        distance: formatBannerDistance(km, { locale: i18n.language }),
+      })}
     </Button>
   );
 };
@@ -262,7 +271,7 @@ const PreferencesLink = () => {
  * that changes. Anything else keeps the original message.
  */
 const EmptyState = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const meta = useSelector(getDeckMeta);
   const reason = meta?.reason ?? null;
   const widenedKm = getWidenedRadiusKm({
@@ -281,7 +290,12 @@ const EmptyState = () => {
   const nearby = meta?.supply?.within25km ?? 0;
   const city = meta?.city;
 
-  const copyInput = { city, nearby, reason };
+  // The supply count is the server's 25 km, shown in the device's own unit.
+  const nearbyRadius = formatBannerDistance(SUPPLY_RADIUS_KM, {
+    locale: i18n.language,
+    unit: getDeviceDistanceUnit(),
+  });
+  const copyInput = { city, nearby, nearbyRadius, reason };
   const title = getEmptyTitle(copyInput);
   const description = getEmptyDescription(copyInput);
 
@@ -314,17 +328,22 @@ const EmptyState = () => {
             >
               {t(description.key, description.params)}
             </Description>
-            {reason === "filters" ? (
-              <>
-                {loosenFilters ? <LoosenFiltersButton /> : null}
-                {widenedKm === null ? null : (
-                  <WidenRadiusButton km={widenedKm} secondary={loosenFilters} />
-                )}
-              </>
-            ) : (
-              <ShareOwnDogButton />
-            )}
-            {reason === "sparse" && <NotifyMeButton />}
+            <View style={styles.actions}>
+              {reason === "filters" ? (
+                <>
+                  {loosenFilters ? <LoosenFiltersButton /> : null}
+                  {widenedKm === null ? null : (
+                    <WidenRadiusButton
+                      km={widenedKm}
+                      secondary={loosenFilters}
+                    />
+                  )}
+                </>
+              ) : (
+                <ShareOwnDogButton />
+              )}
+              {reason === "sparse" && <NotifyMeButton />}
+            </View>
             {/*
               A link rather than a second button. Preferences is the fallback
               for the people the share ask does not land on, and an outlined

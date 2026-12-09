@@ -15,6 +15,9 @@ import { isLikesLeftUrgent, shouldShowLikesLeft } from "./visibility";
  * How many free likes are left, from the point where the wall is close enough
  * to be worth knowing about. A tap goes straight to the paywall: someone
  * watching the number fall is the person it is for.
+ *
+ * It sits in the screen's column under the location header, so it never covers
+ * the card or the distance banner. It takes no space at all while hidden.
  */
 export const LikesLeftPill = () => {
   const { t } = useTranslation();

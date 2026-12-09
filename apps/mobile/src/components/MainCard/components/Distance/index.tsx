@@ -12,12 +12,14 @@ import { Container, DistanceText, styles } from "./styles";
 
 type DistanceProps = {
   dog: SwipeDog;
+  /** Keeps the slot, so nothing under it moves, but draws no chip. */
+  hidden?: boolean;
 };
 
-const Distance: React.FC<DistanceProps> = ({ dog }) => {
+const Distance: React.FC<DistanceProps> = ({ dog, hidden = false }) => {
   const { t, i18n } = useTranslation();
 
-  if (dog.distance === null || dog.distance === undefined) {
+  if (hidden || dog.distance === null || dog.distance === undefined) {
     return (
       <Container style={styles.container}>
         <View />
