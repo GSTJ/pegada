@@ -62,6 +62,7 @@ const usePriceLine = (offering: PurchasesPackage | null | undefined) => {
 
 const isPaywallTrigger = (value: unknown): value is PaywallTrigger =>
   value === "like_limit" ||
+  value === "likes_you" ||
   value === "profile_plan" ||
   value === "swipe_back" ||
   value === "other";

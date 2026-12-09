@@ -62,12 +62,19 @@ const handleChatNotification = (matchId: string, dogId: string) => {
 };
 
 /**
- * Both urls land on the deck. A received like has no screen of its own, since
- * the dog that liked us stays hidden until we like them back, and the "new dogs
- * nearby" nudge is about the deck itself.
+ * The "new dogs nearby" nudge is about the deck itself.
  */
 const handleDeckNotification = () => {
   return router.push(SceneName.Swipe);
+};
+
+/**
+ * A received like lands on the Likes tab, where the real count is. The dog that
+ * liked us stays hidden there too until Premium, so the push still gives
+ * nothing away.
+ */
+const handleLikeNotification = () => {
+  return router.push(SceneName.LikesYou);
 };
 
 export const customNotificationHandler = (url?: string, kind?: string) => {
@@ -95,7 +102,11 @@ export const customNotificationHandler = (url?: string, kind?: string) => {
     return handleMatchNotification(matchId, dogId);
   }
 
-  if (url === NotificationUrl.Like || url === NotificationUrl.Swipe) {
+  if (url === NotificationUrl.Like) {
+    return handleLikeNotification();
+  }
+
+  if (url === NotificationUrl.Swipe) {
     return handleDeckNotification();
   }
 
