@@ -7,7 +7,6 @@ import Color from "color";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
 import Close from "@/assets/images/Close.svg";
-import { BlurView } from "@/components/blur-view";
 import { PressableArea } from "@/components/pressable-area";
 import { Text } from "@/components/text";
 
@@ -31,8 +30,6 @@ export const CloseButton = ({ style, ...props }: CloseButtonProps) => (
     style={[styles.closeButton, style]}
   />
 );
-
-export const Header = withUnistyles(BlurView);
 
 export const HeroImage = withUnistyles(Image);
 
@@ -67,18 +64,11 @@ export const styles = StyleSheet.create((theme) => ({
     paddingBottom: theme.spacing[4],
     paddingLeft: theme.spacing[4],
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    paddingTop: theme.spacing[2],
-    paddingRight: theme.spacing[4],
-    paddingBottom: theme.spacing[2],
-    paddingLeft: theme.spacing[4],
-    borderBottomWidth: theme.stroke.sm,
-    borderBottomColor: theme.colors.border,
+  /** Pins the close button inside the hero's top-right corner. */
+  closeRow: {
     position: "absolute",
-    width: "100%",
+    right: theme.spacing[6],
+    zIndex: 10,
   },
   closeButton: {
     height: theme.spacing[8],
@@ -91,9 +81,14 @@ export const styles = StyleSheet.create((theme) => ({
     borderBottomRightRadius: theme.radii.round,
     borderBottomLeftRadius: theme.radii.round,
   },
+  /** Opaque enough to read over the hero and whatever scrolls under it. */
+  closeOnHero: {
+    backgroundColor: new Color(theme.colors.surfaceElevated)
+      .alpha(0.85)
+      .toString(),
+  },
   heroImage: {
-    // Short enough that the plan cards clear the sticky footer on first paint.
-    height: 88,
+    height: 200,
     borderTopLeftRadius: theme.radii.xl,
     borderBottomRightRadius: theme.radii.xl,
   },
@@ -101,7 +96,7 @@ export const styles = StyleSheet.create((theme) => ({
     textAlign: "center",
   },
   subtitle: {
-    color: new Color(theme.colors.primary).lighten(0.1).toString(),
+    color: theme.colors.subtitle,
     textAlign: "center",
     maxWidth: 300,
     alignSelf: "center",

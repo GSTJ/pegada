@@ -45,13 +45,6 @@ export const styles = StyleSheet.create((theme) => ({
           borderColor: theme.colors.primary,
         },
       },
-      // The plan we want picked gets a little more room than the rest.
-      featured: {
-        true: {
-          paddingTop: theme.spacing[5],
-          paddingBottom: theme.spacing[5],
-        },
-      },
     },
   },
   nameRow: {
