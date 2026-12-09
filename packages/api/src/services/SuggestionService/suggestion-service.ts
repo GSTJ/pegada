@@ -5,6 +5,7 @@ import type { z } from "zod";
 
 import prisma from "@pegada/database";
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
+import { DECK_RADIUS_STEPS_KM } from "@pegada/shared/constants/constants";
 import { IMAGE_STATUS } from "@pegada/shared/schemas/dog-schema";
 import { Gender, PlanType, Prisma, SwipeType } from "@prisma/client";
 
@@ -40,6 +41,122 @@ const UNKNOWN_SUPPLY: SupplyCounts = {
   supply10km: null,
   supply25km: null,
   supply50km: null,
+};
+
+/** The slider ends here, so a preference at or past it filters nothing. */
+const RADIUS_SLIDER_END_KM = 295;
+
+/**
+ * What `radius_step_km` reports for the last step, the one with no radius. It
+ * is half the circumference of the earth, so it reads as "everywhere" in a
+ * chart without needing a second column for a number that has no bound.
+ */
+const ANYWHERE_STEP_KM = 20_000;
+
+/**
+ * Kilometers in a degree of latitude, rounded down on purpose. The bounding box
+ * is only allowed to be too big: a box a hair too small would drop a dog that
+ * sits right on the edge of the radius, and the exact distance test that
+ * follows it would never get the chance to keep it.
+ */
+const KM_PER_DEGREE_LATITUDE = 110.5;
+
+/** Above this latitude a degree of longitude is too short to bound a box. */
+const POLAR_LATITUDE = 89;
+
+/** A short deck with at least this many dogs near, and many more than it got. */
+const FILTERS_MIN_SUPPLY = 10;
+const FILTERS_SUPPLY_MULTIPLE = 3;
+
+/** Under this many dogs within 25 km the area itself is the limit. */
+const SPARSE_SUPPLY_BELOW = 30;
+
+/**
+ * Why a short deck is short, when that can be told.
+ *
+ * `filters`: plenty of dogs are nearby and the preferences hid most of them.
+ * `sparse`: there simply are not many dogs around yet.
+ */
+export type DeckShortReason = "filters" | "sparse";
+
+/**
+ * What the app needs to describe the deck honestly, next to the dogs.
+ *
+ * Every number in it is measured, never estimated or padded. `supply` and
+ * `city` are only looked up when the deck came back short or had to widen,
+ * which is also the only time anyone reads them, so a full deck inside the
+ * person's own radius pays nothing for this.
+ */
+export type DeckMeta = {
+  /** The radius that was applied, or null when the person set none. */
+  preferredRadiusKm: number | null;
+  /** The distance of the farthest dog on this page, null if none had one. */
+  farthestServedKm: number | null;
+  reason: DeckShortReason | null;
+  /** Dogs near the person before any preference, null when not measured. */
+  supply: { within10km: number; within25km: number; within50km: number } | null;
+  city: string | null;
+};
+
+type Deck = { items: DogSafeSchema[]; meta: DeckMeta };
+
+/** Where the person asking is. A missing coordinate means they are not placed. */
+export type DeckViewer = {
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+type PlacedViewer = { latitude: number; longitude: number };
+
+const isPlaced = (viewer: DeckViewer): viewer is DeckViewer & PlacedViewer =>
+  viewer.latitude !== null && viewer.longitude !== null;
+
+type Plan = {
+  preferences: Sql;
+  swipeHistory: Sql;
+  tier: DeckTier;
+  /**
+   * Set on the steps that widen the radius, with the radius they reach. The
+   * last step has no radius at all and carries `ANYWHERE_STEP_KM`.
+   */
+  step?: { km: number };
+};
+
+/**
+ * The radii the deck widens through after the person's own: 25, 50, 100 and
+ * 300 km, minus any the person's own radius already covers.
+ */
+export const getRadiusSteps = (preferredKm: number) =>
+  [...new Set([Math.max(preferredKm, DECK_RADIUS_STEPS_KM[0]), ...DECK_RADIUS_STEPS_KM])]
+    .filter((km) => km > preferredKm)
+    .sort((a, b) => a - b);
+
+/**
+ * Says why a short deck is short, from what was measured rather than guessed.
+ *
+ * Both thresholds are the product's: "filters" needs a real crowd nearby that
+ * the preferences hid most of; "sparse" is an area with under thirty dogs.
+ * Filters is checked first, since a person with a dozen dogs around and two on
+ * their deck needs a different nudge than one with a dozen dogs in total.
+ */
+export const getShortReason = ({
+  primaryCount,
+  supply25km,
+}: {
+  primaryCount: number;
+  supply25km: number | null;
+}): DeckShortReason | null => {
+  if (supply25km === null) return null;
+
+  if (
+    supply25km >= FILTERS_MIN_SUPPLY &&
+    supply25km >= FILTERS_SUPPLY_MULTIPLE * primaryCount
+  ) {
+    return "filters";
+  }
+
+  return supply25km < SPARSE_SUPPLY_BELOW ? "sparse" : null;
 };
 
 export class SuggestionService {
@@ -120,26 +237,74 @@ export class SuggestionService {
   }
 
   /**
-   * The radius filter, or null when the person never set one.
+   * The radius the person set, or null when they never set one.
    *
    * 295 km and up is treated as "anywhere" because that is where the slider
    * ends, so a query for it would only cost time.
    */
-  static #buildRadiusCondition(dog: Dog) {
-    if (!dog.preferredMaxDistance || dog.preferredMaxDistance >= 295) {
+  static #getPreferredRadiusKm(dog: Dog) {
+    if (
+      !dog.preferredMaxDistance ||
+      dog.preferredMaxDistance >= RADIUS_SLIDER_END_KM
+    ) {
       return null;
     }
 
-    /* If the dog is within the preferred distance or has no location, include it in the results */
+    return dog.preferredMaxDistance;
+  }
+
+  /**
+   * A latitude and longitude box around the viewer, written as plain ranges on
+   * `User.latitude` and `User.longitude` so the btree indexes on them can
+   * narrow the scan before the exact distance is ever computed. A box built
+   * from the viewer's row inside the query is a join filter, which the planner
+   * can only apply after reading every user; the bounds are numbers here so it
+   * can use them as index conditions.
+   *
+   * It is a strict superset of the circle, so it never drops a dog the
+   * distance test would have kept. The longitude span is taken at the latitude
+   * farthest from the equator inside the box, where a degree is shortest, and a
+   * box that reaches a pole keeps every longitude. A box that crosses the
+   * antimeridian is two ranges instead of one.
+   */
+  static #buildBoundingBox(radiusKm: number, viewer: PlacedViewer) {
+    const dLat = radiusKm / KM_PER_DEGREE_LATITUDE;
+    const latitude = Prisma.sql`"User"."latitude" BETWEEN ${viewer.latitude - dLat}::float8 AND ${viewer.latitude + dLat}::float8`;
+
+    const widestLatitude = Math.abs(viewer.latitude) + dLat;
+    if (widestLatitude >= POLAR_LATITUDE) return latitude;
+
+    const dLng = dLat / Math.cos((widestLatitude * Math.PI) / 180);
+    const west = viewer.longitude - dLng;
+    const east = viewer.longitude + dLng;
+
+    if (west < -180) {
+      return Prisma.sql`${latitude} AND ("User"."longitude" >= ${west + 360}::float8 OR "User"."longitude" <= ${east}::float8)`;
+    }
+
+    if (east > 180) {
+      return Prisma.sql`${latitude} AND ("User"."longitude" >= ${west}::float8 OR "User"."longitude" <= ${east - 360}::float8)`;
+    }
+
+    return Prisma.sql`${latitude} AND "User"."longitude" BETWEEN ${west}::float8 AND ${east}::float8`;
+  }
+
+  /**
+   * Within `radiusKm` of the viewer.
+   *
+   * A dog with no location is out: it is not inside any radius, and counting it
+   * in made every radius a lie and filled decks with dogs nobody could place.
+   * It can still turn up in the last, unbounded step.
+   */
+  static #buildRadiusCondition(radiusKm: number, viewer: PlacedViewer) {
     return Prisma.sql`(
-      "MainUser"."longitude" IS NULL OR 
-      "MainUser"."latitude" IS NULL OR 
-      "User"."longitude" IS NULL OR 
-      "User"."latitude" IS NULL OR 
+      "User"."longitude" IS NOT NULL AND
+      "User"."latitude" IS NOT NULL AND
+      ${SuggestionService.#buildBoundingBox(radiusKm, viewer)} AND
       ST_DistanceSphere(
-        ST_MakePoint("User"."longitude", "User"."latitude"), 
-        ST_MakePoint("MainUser"."longitude", "MainUser"."latitude")
-      ) / 1000 <= ${dog.preferredMaxDistance}
+        ST_MakePoint("User"."longitude", "User"."latitude"),
+        ST_MakePoint(${viewer.longitude}::float8, ${viewer.latitude}::float8)
+      ) / 1000 <= ${radiusKm}::float8
     )`;
   }
 
@@ -346,39 +511,41 @@ export class SuggestionService {
    *
    * It is only asked on a short deck. The counts scan every dog and every
    * image, which is around 175 ms on a table this size, and a full page has
-   * already answered the only question they exist to settle.
+   * already answered the only question they exist to settle. The widest radius
+   * it counts is boxed first, so the scan only touches dogs that could be in
+   * it.
+   *
+   * Best effort: a probe that fails is a deck without numbers, not a failed
+   * deck.
    */
-  static async #getSupplyCounts(dog: Dog): Promise<SupplyCounts> {
+  static async #getSupplyCounts(
+    dog: Dog,
+    viewer: DeckViewer,
+  ): Promise<SupplyCounts> {
+    // Nothing to measure from, so nothing to count.
+    if (!isPlaced(viewer)) return UNKNOWN_SUPPLY;
+
     const [near, mid, far] = SUPPLY_RADII_KM;
 
-    const [row] = await prisma.$queryRaw<
-      {
-        hasLocation: boolean | null;
-        within10: number;
-        within25: number;
-        within50: number;
-      }[]
-    >`
-      WITH "main" AS (
-        SELECT "latitude", "longitude" FROM "User" WHERE "id" = ${dog.userId}
-      ),
-      "eligible" AS (
+    try {
+      const [row] = await prisma.$queryRaw<
+        { within10: number; within25: number; within50: number }[]
+      >`
+      WITH "eligible" AS (
         SELECT
           ST_DistanceSphere(
             ST_MakePoint("User"."longitude", "User"."latitude"),
-            ST_MakePoint("main"."longitude", "main"."latitude")
+            ST_MakePoint(${viewer.longitude}::float8, ${viewer.latitude}::float8)
           ) / 1000 AS "distance"
         FROM "Dog"
         JOIN "User" ON "Dog"."userId" = "User"."id"
-        CROSS JOIN "main"
         WHERE "Dog"."id" <> ${dog.id}
         AND "Dog"."deletedAt" IS NULL
         AND "Dog"."banned" = false
         AND "User"."deletedAt" IS NULL
         AND "User"."latitude" IS NOT NULL
         AND "User"."longitude" IS NOT NULL
-        AND "main"."latitude" IS NOT NULL
-        AND "main"."longitude" IS NOT NULL
+        AND ${SuggestionService.#buildBoundingBox(far, viewer)}
         AND EXISTS (
           SELECT 1 FROM "Image"
           WHERE "Image"."dogId" = "Dog"."id"
@@ -391,22 +558,22 @@ export class SuggestionService {
         )
       )
       SELECT
-        (
-          SELECT "latitude" IS NOT NULL AND "longitude" IS NOT NULL FROM "main"
-        ) AS "hasLocation",
         COUNT(*) FILTER (WHERE "distance" <= ${near})::int AS "within10",
         COUNT(*) FILTER (WHERE "distance" <= ${mid})::int AS "within25",
         COUNT(*) FILTER (WHERE "distance" <= ${far})::int AS "within50"
       FROM "eligible"
     `;
 
-    if (!row?.hasLocation) return UNKNOWN_SUPPLY;
+      if (!row) return UNKNOWN_SUPPLY;
 
-    return {
-      supply10km: row.within10,
-      supply25km: row.within25,
-      supply50km: row.within50,
-    };
+      return {
+        supply10km: row.within10,
+        supply25km: row.within25,
+        supply50km: row.within50,
+      };
+    } catch {
+      return UNKNOWN_SUPPLY;
+    }
   }
 
   /** Counts a page by tier without walking the list four times. */
@@ -415,46 +582,44 @@ export class SuggestionService {
   }
 
   /**
-   * The supply probe and the event are both best effort. A deck that was
-   * already built is not worth failing over a number nobody is waiting on.
+   * The event is best effort. A deck that was already built is not worth
+   * failing over a number nobody is waiting on.
    *
-   * The event goes out on every page. The probe behind it does not: it only
-   * runs when the page came back short, which is the only case where the
+   * It goes out on every page. The supply behind it does not: it was only
+   * measured when the page came back short, which is the only case where the
    * answer changes what anyone would do about it.
    */
-  static async #reportDeckServed({
+  static #reportDeckServed({
     dog,
     deck,
     radiusKm,
     requested,
+    stepKm,
+    supply,
   }: {
     dog: Dog;
     deck: DeckDog[];
     radiusKm: number | null;
     requested: number;
+    stepKm: number | null;
+    supply: SupplyCounts;
   }) {
     if (!dog.userId) return;
 
     try {
-      const served = deck.length;
-
-      const supply =
-        served < requested
-          ? await SuggestionService.#getSupplyCounts(dog)
-          : UNKNOWN_SUPPLY;
-
       captureEvent(dog.userId, ANALYTICS_EVENTS.DECK_SERVED, {
         beyond_radius_count: SuggestionService.#countByTier(
           deck,
           "beyond_radius",
         ),
-        empty: served === 0,
+        empty: deck.length === 0,
         primary_count: SuggestionService.#countByTier(deck, "primary"),
         radius_km: radiusKm,
+        radius_step_km: stepKm,
         recycled_count: SuggestionService.#countByTier(deck, "recycled_pass"),
         requested,
         same_gender_count: SuggestionService.#countByTier(deck, "same_gender"),
-        served,
+        served: deck.length,
         supply_10km: supply.supply10km,
         supply_25km: supply.supply25km,
         supply_50km: supply.supply50km,
@@ -465,30 +630,56 @@ export class SuggestionService {
   }
 
   /**
-   * One page of the deck, filled from the strictest tier down.
+   * One page of the deck, with what the app needs to describe it honestly.
    *
    * The primary tier is the deck as it always was. Only when it comes back
    * short do the fallbacks run, each one relaxing exactly one thing and each
    * one limited to what is still missing, so a person with a full deck pays for
    * nothing and a person with an empty one gets dogs instead of a dead end.
+   *
+   * The radius fallback is a ladder rather than a jump: 25, 50, 100 and 300 km,
+   * then anywhere, each rung only if the page is still short, so a person in a
+   * thin area meets the nearest dogs first and the far ones last.
    */
-  static async getPotentialMatches(
+  static async getDeck(
     dog: Dog,
     limit: number,
     notIn: string[],
-    // Widened to the schema on purpose: `deckTier` is optional there, so the
-    // deck and `dog.get` stay one type on the client rather than two that
-    // differ by a field the app is free to ignore.
-  ): Promise<DogSafeSchema[]> {
+    // The caller usually has this already, and fetching it alongside the dog
+    // costs nothing. Without it, it is read once, here.
+    knownViewer?: DeckViewer,
+  ): Promise<Deck> {
     if (!dog?.userId) {
       throw new Error("User ID is required");
     }
 
+    const { userId } = dog;
+    const preferredRadiusKm = SuggestionService.#getPreferredRadiusKm(dog);
+
+    let viewerRead: Promise<DeckViewer> | undefined = knownViewer
+      ? Promise.resolve(knownViewer)
+      : undefined;
+    const getViewer = () => {
+      viewerRead ??= SuggestionService.#loadViewer(userId);
+      return viewerRead;
+    };
+
+    // Needed up front only for a radius, whose bounds are built from it. The
+    // app's own deck request already has it; without a radius it is read, if at
+    // all, once the page turns out short.
+    const radiusViewer =
+      preferredRadiusKm === null ? null : await getViewer();
+    const placedViewer =
+      radiusViewer && isPlaced(radiusViewer) ? radiusViewer : null;
     const genderCondition = SuggestionService.#buildGenderCondition(dog);
     const attributeConditions =
       SuggestionService.#buildAttributeConditions(dog);
-    const radiusCondition = SuggestionService.#buildRadiusCondition(dog);
-    const radiusConditions = radiusCondition ? [radiusCondition] : [];
+    // A viewer who is not placed has no radius to measure from, so the radius
+    // lets everyone through, as it always has.
+    const radiusConditions =
+      preferredRadiusKm === null || !placedViewer
+        ? []
+        : [SuggestionService.#buildRadiusCondition(preferredRadiusKm, placedViewer)];
 
     const unswiped = SuggestionService.#buildUnswipedCondition(dog);
     const recycled = SuggestionService.#buildRecycledPassCondition(
@@ -496,7 +687,37 @@ export class SuggestionService {
       new Date(Date.now() - PASS_COOLDOWN_DAYS * DAY_IN_MS),
     );
 
-    const plans: { preferences: Sql; swipeHistory: Sql; tier: DeckTier }[] = [
+    // Only a person with a radius, and a place to measure it from, has anything
+    // to widen. Each rung is the same deck as the primary one with a larger
+    // radius, and the last rung drops the radius altogether. For a viewer who
+    // is not placed the primary tier already let everyone through, so no rung,
+    // the unbounded one included, has anything left to add.
+    const radiusSteps: Plan[] =
+      preferredRadiusKm === null || !placedViewer
+        ? []
+        : [
+            ...getRadiusSteps(preferredRadiusKm).map((km) => ({
+              preferences: SuggestionService.#joinConditions([
+                genderCondition,
+                ...attributeConditions,
+                SuggestionService.#buildRadiusCondition(km, placedViewer),
+              ]),
+              step: { km },
+              swipeHistory: unswiped,
+              tier: "beyond_radius" as const,
+            })),
+            {
+              preferences: SuggestionService.#joinConditions([
+                genderCondition,
+                ...attributeConditions,
+              ]),
+              step: { km: ANYWHERE_STEP_KM },
+              swipeHistory: unswiped,
+              tier: "beyond_radius" as const,
+            },
+          ];
+
+    const plans: Plan[] = [
       {
         preferences: SuggestionService.#joinConditions([
           genderCondition,
@@ -506,19 +727,7 @@ export class SuggestionService {
         swipeHistory: unswiped,
         tier: "primary",
       },
-      // Only worth a round trip when a radius is what held the primary back.
-      ...(radiusCondition
-        ? [
-            {
-              preferences: SuggestionService.#joinConditions([
-                genderCondition,
-                ...attributeConditions,
-              ]),
-              swipeHistory: unswiped,
-              tier: "beyond_radius" as const,
-            },
-          ]
-        : []),
+      ...radiusSteps,
       {
         preferences: SuggestionService.#joinConditions([
           ...attributeConditions,
@@ -540,6 +749,7 @@ export class SuggestionService {
 
     const deck: DeckDog[] = [];
     const excludeIds = [...notIn];
+    let stepKm: number | null = null;
 
     for (const plan of plans) {
       const remaining = limit - deck.length;
@@ -558,18 +768,96 @@ export class SuggestionService {
         deck.push({ ...row, deckTier: plan.tier });
         excludeIds.push(row.id);
       }
+
+      if (plan.step && rows.length > 0) stepKm = plan.step.km;
     }
 
-    await SuggestionService.#reportDeckServed({
+    // The supply is only worth measuring when the page came back short: it is
+    // a scan, and a full page has already answered the question it exists for.
+    // The city rides along with the viewer, which is already read for anyone
+    // with a radius and is read here for anyone whose page was short.
+    const short = deck.length < limit;
+    const viewer = short || viewerRead ? await getViewer() : null;
+    const supply =
+      short && viewer
+        ? await SuggestionService.#getSupplyCounts(dog, viewer)
+        : UNKNOWN_SUPPLY;
+
+    SuggestionService.#reportDeckServed({
       deck,
       dog,
       // The radius that was actually applied. A slider parked at the far end
-      // filters nothing and skips the beyond radius tier, so reporting the raw
+      // filters nothing and skips the radius rungs, so reporting the raw
       // preference there would describe a deck that was never narrowed.
-      radiusKm: radiusCondition ? (dog.preferredMaxDistance ?? null) : null,
+      radiusKm: preferredRadiusKm,
       requested: limit,
+      stepKm,
+      supply,
     });
 
-    return SuggestionService.#anonimizeDistances(deck);
+    const items = SuggestionService.#anonimizeDistances(deck);
+
+    return {
+      items,
+      meta: {
+        city: viewer?.city ?? null,
+        farthestServedKm: items.reduce<number | null>(
+          (farthest, { distance }) =>
+            typeof distance === "number" && distance > (farthest ?? -1)
+              ? distance
+              : farthest,
+          null,
+        ),
+        preferredRadiusKm,
+        reason: getShortReason({
+          primaryCount: SuggestionService.#countByTier(deck, "primary"),
+          supply25km: supply.supply25km,
+        }),
+        supply:
+          supply.supply10km === null ||
+          supply.supply25km === null ||
+          supply.supply50km === null
+            ? null
+            : {
+                within10km: supply.supply10km,
+                within25km: supply.supply25km,
+                within50km: supply.supply50km,
+              },
+      },
+    };
+  }
+
+  /** The deck without its description, for callers that only want the dogs. */
+  static async getPotentialMatches(
+    dog: Dog,
+    limit: number,
+    notIn: string[],
+    knownViewer?: DeckViewer,
+    // Widened to the schema on purpose: `deckTier` is optional there, so the
+    // deck and `dog.get` stay one type on the client rather than two that
+    // differ by a field the app is free to ignore.
+  ): Promise<DogSafeSchema[]> {
+    const { items } = await SuggestionService.getDeck(
+      dog,
+      limit,
+      notIn,
+      knownViewer,
+    );
+
+    return items;
+  }
+
+  /** Where the viewer is and what they call it, for the rungs and the banner. */
+  static async #loadViewer(userId: string): Promise<DeckViewer> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { city: true, latitude: true, longitude: true },
+    });
+
+    return {
+      city: user?.city ?? null,
+      latitude: user?.latitude ?? null,
+      longitude: user?.longitude ?? null,
+    };
   }
 }

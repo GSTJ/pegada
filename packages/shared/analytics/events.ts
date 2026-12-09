@@ -131,7 +131,7 @@ export type ShareOption = "copy_link" | "link" | "story";
  * `empty_deck` placement so it joins the rest of the share funnel rather
  * than forking a second one.
  */
-export type EmptyDeckAction = "preferences";
+export type EmptyDeckAction = "notify_me" | "preferences" | "widen_radius";
 
 /**
  * Which scheduled nudge the re-engagement cron sent.
@@ -540,6 +540,12 @@ export type ServerEventProperties = {
      * no radius set, or a slider parked at the far end, which filters nothing.
      */
     radius_km: number | null;
+    /**
+     * How far the deck had to widen to fill the page: the radius of the widest
+     * step that served a dog, 20000 for the last step that has no radius, null
+     * when the person's own radius was enough.
+     */
+    radius_step_km: number | null;
     recycled_count: number;
     /** The page size the app asked for, which `served` is read against. */
     requested: number;

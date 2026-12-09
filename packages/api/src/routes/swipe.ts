@@ -7,6 +7,11 @@ import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { swipeInputSchema, swipeQueryInputSchema } from "./input-schemas";
 
 export const swipeRouter = createTRPCRouter({
+  /**
+   * The deck as a bare list. Kept as it was for the app versions already
+   * installed, which read the response as an array; `deck` is the same page
+   * with a description of it.
+   */
   all: protectedProcedure
     .input(swipeQueryInputSchema)
     .query(async ({ ctx, input }) => {
@@ -25,6 +30,24 @@ export const swipeRouter = createTRPCRouter({
       );
 
       return potentialMatches;
+    }),
+  /**
+   * One page of the deck plus what the app needs to describe it honestly: the
+   * radius in force, how far the page reached, and, when it came back short,
+   * why. See `DeckMeta`.
+   */
+  deck: protectedProcedure
+    .input(swipeQueryInputSchema)
+    .query(async ({ ctx, input }) => {
+      const dog = await ctx.db.dog.findFirst({
+        where: { userId: ctx.session.user.id, banned: false, deletedAt: null },
+      });
+
+      if (!dog) {
+        throw new DogProfileRequiredError();
+      }
+
+      return SuggestionService.getDeck(dog, input.limit, input.notIn ?? []);
     }),
   /**
    * The free allowance as it stands now, for the deck's first paint. After
