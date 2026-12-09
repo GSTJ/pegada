@@ -1,10 +1,15 @@
 {
   "likeLimit": {
-    "dailyLikeLimit": "Limite de curtidas diário",
-    "description": "Você curtiu <b>{{count}} cachorros</b> em <b>24h</b>. Espere ou vire <b>premium</b> para continuar deslizando.",
-    "remaining": "restantes",
-    "timeHours": "{{time}}h",
-    "getPremium": "Assinar Premium"
+    "title_one": "Você curtiu {{count}} doguinho hoje",
+    "title_other": "Você curtiu {{count}} doguinhos hoje",
+    "description": "Com o Premium, as curtidas não acabam.",
+    "keepSwiping": "Continue curtindo com o Premium",
+    "waitCountdown": "Ou espere {{time}}"
+  },
+  "likesLeft": {
+    "count_zero": "Sem curtidas restantes",
+    "count_one": "{{count}} curtida restante",
+    "count_other": "{{count}} curtidas restantes"
   },
   "liveStatus": {
     "title": "Curtidas recarregando",

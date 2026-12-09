@@ -1,10 +1,15 @@
 {
   "likeLimit": {
-    "dailyLikeLimit": "Daily Like Limit",
-    "description": "You have liked <b>{{count}} dogs</b> in the last <b>24 hours</b>. Wait or become <b>premium</b> to keep swiping.",
-    "remaining": "remaining",
-    "timeHours": "{{time}}h",
-    "getPremium": "Get Premium"
+    "title_one": "You liked {{count}} dog today",
+    "title_other": "You liked {{count}} dogs today",
+    "description": "Premium keeps the likes coming.",
+    "keepSwiping": "Keep swiping with Premium",
+    "waitCountdown": "Or wait {{time}}"
+  },
+  "likesLeft": {
+    "count_zero": "No likes left",
+    "count_one": "{{count}} like left",
+    "count_other": "{{count}} likes left"
   },
   "liveStatus": {
     "title": "Likes recharging",

@@ -26,6 +26,16 @@ export const swipeRouter = createTRPCRouter({
 
       return potentialMatches;
     }),
+  /**
+   * The free allowance as it stands now, for the deck's first paint. After
+   * that the counter rides on each `swipe` response. `remainingLikes` is
+   * `null` for a user with no limit.
+   */
+  remainingLikes: protectedProcedure.query(({ ctx }) =>
+    new SwipeService({ language: ctx.language }).getLikeQuota({
+      userId: ctx.session.user.id,
+    }),
+  ),
   swipe: protectedProcedure
     .input(swipeInputSchema)
     .mutation(async ({ ctx, input }) => {

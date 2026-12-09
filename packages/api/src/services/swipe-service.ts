@@ -31,6 +31,15 @@ const lockTransaction = async (db: Prisma.TransactionClient, key: string) => {
 const swipePairKey = (firstDogId: string, secondDogId: string) =>
   [firstDogId, secondDogId].sort().join(":");
 
+/**
+ * What the app shows as "likes left". Premium users have no allowance, and
+ * `Infinity` does not survive JSON (it arrives as `null` on its own), so the
+ * absence of a limit is spelled out as `null` here rather than left to the
+ * serializer.
+ */
+const toRemainingLikes = (remainingSwipes: number) =>
+  Number.isFinite(remainingSwipes) ? Math.max(0, remainingSwipes) : null;
+
 export class SwipeService {
   language?: Language;
 
@@ -121,6 +130,27 @@ export class SwipeService {
       remainingSwipes,
       likeLimitResetAt: addDays(oldestLike.lastPositiveAt, 1),
     };
+  }
+
+  /**
+   * The allowance as the app reads it: how many likes are left in the rolling
+   * 24 hours, or `null` when the user has no limit. Same window, same count as
+   * the check that rejects a swipe, so the number on screen and the swipe that
+   * gets refused can never disagree.
+   */
+  async getLikeQuota({
+    userId,
+    db = prisma,
+  }: {
+    userId: string;
+    db?: QuotaDatabase;
+  }) {
+    const { likeLimit, remainingSwipes } = await this.getRemainingDailyLikes({
+      userId,
+      db,
+    });
+
+    return { likeLimit, remainingLikes: toRemainingLikes(remainingSwipes) };
   }
 
   async swipeDog({
@@ -234,9 +264,14 @@ export class SwipeService {
             match: null,
             matchParticipants: null,
             matchNotification: null,
+            quota: null,
             sendLikeNotification: false,
           };
         }
+
+        // Read after the write and inside the same transaction, so a like that
+        // just used the last of the allowance reports zero rather than one.
+        const quota = await this.getLikeQuota({ userId, db: tx });
 
         const hasMutualInterest = await SwipeService.checkForMutualInterest(
           responderId,
@@ -250,6 +285,7 @@ export class SwipeService {
             match: null,
             matchParticipants: null,
             matchNotification: null,
+            quota,
             sendLikeNotification: canSendNotifications,
           };
         }
@@ -262,6 +298,7 @@ export class SwipeService {
           match,
           matchParticipants: created ? participants : null,
           matchNotification: notification,
+          quota,
           sendLikeNotification: false,
         };
       },
@@ -285,9 +322,14 @@ export class SwipeService {
       await this.sendLikeNotification(responderId);
     }
 
-    return result.match
-      ? { interest: result.interest, match: result.match }
-      : { interest: result.interest };
+    // `remainingLikes` and `likeLimit` ride along on every like or maybe so the
+    // app can keep its counter without a second request. A pass does not touch
+    // the allowance, so it carries neither.
+    return {
+      interest: result.interest,
+      ...result.quota,
+      ...(result.match ? { match: result.match } : {}),
+    };
   }
 
   static async createOrUpdateInterest(

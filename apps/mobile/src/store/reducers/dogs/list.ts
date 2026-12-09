@@ -38,11 +38,15 @@ const fetchUsersRequest = (state = initialState) =>
     return draft;
   });
 
-const refetchUsersRequest = (state = initialState) =>
-  produce(state, (draft) => {
-    draft = initialState;
-    return draft;
-  });
+// A new deck is not a new day: the allowance outlives the cards, so a refetch
+// keeps the count on screen instead of blanking it until the next answer.
+const refetchUsersRequest = (state = initialState) => ({
+  ...initialState,
+  config: {
+    ...initialState.config,
+    remainingLikes: state.config.remainingLikes,
+  },
+});
 
 const fetchUsersSuccess = (
   state: typeof initialState,

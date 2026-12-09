@@ -24,6 +24,11 @@ type IInitialState = {
     /** The free like allowance the server enforced when it last said no. */
     likeLimit?: number;
     likeLimitResetAt?: Date;
+    /**
+     * Free likes left in the rolling 24 hours, as the server last counted them.
+     * `undefined` until the first answer, `null` for a user with no limit.
+     */
+    remainingLikes?: number | null;
   };
 };
 
@@ -39,6 +44,7 @@ export const initialState: IInitialState = {
     lastCardId: undefined,
     likeLimit: undefined,
     likeLimitResetAt: undefined,
+    remainingLikes: undefined,
   },
 };
 
@@ -48,6 +54,8 @@ export enum SwipeAction {
   SwipeDogFailure = "SWIPE_DOG_FAILURE",
   SwipeBack = "SWIPE_BACK",
   ClearLikeLimit = "CLEAR_LIKE_LIMIT",
+  LoadRemainingLikes = "LOAD_REMAINING_LIKES",
+  RemainingLikesUpdated = "REMAINING_LIKES_UPDATED",
 }
 
 const asyncActions = createAsyncAction(
@@ -64,7 +72,20 @@ const swipeBack = createAction(SwipeAction.SwipeBack)();
 
 const clearLikeLimit = createAction(SwipeAction.ClearLikeLimit)();
 
-export const Actions = { ...asyncActions, swipeBack, clearLikeLimit };
+/** Asks the server for the allowance, for the deck's first paint. */
+const loadRemainingLikes = createAction(SwipeAction.LoadRemainingLikes)();
+
+const remainingLikesUpdated = createAction(SwipeAction.RemainingLikesUpdated)<{
+  remainingLikes: number | null;
+}>();
+
+export const Actions = {
+  ...asyncActions,
+  swipeBack,
+  clearLikeLimit,
+  loadRemainingLikes,
+  remainingLikesUpdated,
+};
 
 const swipeUserRequest = (
   state: typeof initialState,
@@ -102,6 +123,9 @@ const swipeUserError = (
     draft.config.likeLimit = payload.likeLimit;
     draft.config.likeLimitResetAt = payload.likeLimitResetAt;
 
+    // A limit failure is the server saying there is nothing left.
+    if (payload.likeLimitResetAt) draft.config.remainingLikes = 0;
+
     // We should return to the last dog if we have a failure
     draft.config.lastCardId = undefined;
 
@@ -111,6 +135,16 @@ const swipeUserError = (
 const clearLikeLimitHandler = (state = initialState) =>
   produce(state, (draft) => {
     draft.config.likeLimitResetAt = undefined;
+
+    return draft;
+  });
+
+const remainingLikesUpdatedHandler = (
+  state: typeof initialState,
+  { payload }: ActionType<typeof remainingLikesUpdated>,
+) =>
+  produce(state, (draft) => {
+    draft.config.remainingLikes = payload.remainingLikes;
 
     return draft;
   });
@@ -129,4 +163,5 @@ export default createReducer<typeof initialState, ActionType<typeof Actions>>(
   .handleAction(Actions.swipeBack, swipeBackHandler)
   .handleAction(asyncActions.failure, swipeUserError)
   .handleAction(asyncActions.success, swipeUserSuccess)
-  .handleAction(Actions.clearLikeLimit, clearLikeLimitHandler);
+  .handleAction(Actions.clearLikeLimit, clearLikeLimitHandler)
+  .handleAction(Actions.remainingLikesUpdated, remainingLikesUpdatedHandler);

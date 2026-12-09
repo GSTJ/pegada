@@ -20,3 +20,6 @@ export const getCurrentCardId = createSelector(
   getActiveCards,
   (activeCards) => activeCards[0]?.id,
 );
+
+export const getRemainingLikes = (state: RootReducer) =>
+  state.dogs.config.remainingLikes;

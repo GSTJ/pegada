@@ -7,13 +7,14 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 
 import { FREE_DAILY_SWIPE_LIMIT } from "@pegada/shared/constants/constants";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { magicModal, useMagicModal } from "react-native-magic-modal";
 
 import { Description, OkButton, Title } from "@/components/DefaultModal/styles";
 import {
   Container,
   styles as likeLimitReachedStyles,
+  WaitButton,
 } from "@/components/LikeLimitReached/styles";
 import {
   useCountdown,
@@ -46,38 +47,33 @@ const LikeLimitReached: React.FC<LikeLimitReachedProps> = ({
   return (
     <Container style={likeLimitReachedStyles.container}>
       <View style={likeLimitReachedStyles.header}>
-        <Title>{t("likeLimit.dailyLikeLimit")}</Title>
-        <Description>
-          <Trans
-            i18nKey="likeLimit.description"
-            components={{
-              b: <Text key="b" fontWeight="semibold" />,
-            }}
-            values={{ count: likeLimit }}
-          />
-        </Description>
-      </View>
-      <View style={likeLimitReachedStyles.countdownContainer}>
-        <Text fontSize="xxl" fontWeight="bold">
-          {t("likeLimit.timeHours", { time: timeLeft })}
-        </Text>
-        <Text>{t("likeLimit.remaining")}</Text>
+        <Title>{t("likeLimit.title", { count: likeLimit })}</Title>
+        <Description>{t("likeLimit.description")}</Description>
       </View>
       <OkButton
+        testID="like-limit-premium"
         onPress={() => {
+          // Pushed before the sheet goes away, so the paywall is already on its
+          // way when the sheet dismisses instead of a beat after it.
+          router.push({
+            pathname: SceneName.UpgradeWall,
+            params: { trigger: "like_limit" },
+          });
           hide();
-
-          // Need to wait a bit to avoid the modal transition
-          setTimeout(() => {
-            router.push({
-              pathname: SceneName.UpgradeWall,
-              params: { trigger: "like_limit" },
-            });
-          }, 150);
         }}
       >
-        {t("likeLimit.getPremium")}
+        {t("likeLimit.keepSwiping")}
       </OkButton>
+      <WaitButton
+        testID="like-limit-wait"
+        accessibilityRole="button"
+        onPress={() => hide()}
+        style={likeLimitReachedStyles.waitButton}
+      >
+        <Text color="subtitle" fontWeight="medium">
+          {t("likeLimit.waitCountdown", { time: timeLeft })}
+        </Text>
+      </WaitButton>
       <PinnedCloseButton
         onPress={() => hide()}
         style={likeLimitReachedStyles.pinnedCloseButton}

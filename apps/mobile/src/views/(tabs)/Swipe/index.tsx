@@ -17,6 +17,7 @@ import { Actions } from "@/store/reducers/dogs";
 import { getCards, getCurrentCardId } from "@/store/selectors";
 
 import { ChangeLocation } from "./components/change-location";
+import { LikesLeftPill } from "./components/LikesLeftPill";
 import SwipeBackButton from "./components/SwipeBackButton";
 import SwipeHandler, { swipeHandlerRef } from "./components/SwipeHandler";
 import { Swipe } from "./components/SwipeHandler/hooks/use-swipe-gesture";
@@ -34,12 +35,15 @@ const MatchActionBarWrapper = () => {
   if (!currentCard) return null;
 
   return (
-    <MatchActionBar
-      onNope={() => swipeHandlerRef.current?.gotoDirection(Swipe.Dislike)}
-      onYep={() => swipeHandlerRef.current?.gotoDirection(Swipe.Like)}
-      onMaybe={() => swipeHandlerRef.current?.gotoDirection(Swipe.Maybe)}
-      animated
-    />
+    <>
+      <LikesLeftPill />
+      <MatchActionBar
+        onNope={() => swipeHandlerRef.current?.gotoDirection(Swipe.Dislike)}
+        onYep={() => swipeHandlerRef.current?.gotoDirection(Swipe.Like)}
+        onMaybe={() => swipeHandlerRef.current?.gotoDirection(Swipe.Maybe)}
+        animated
+      />
+    </>
   );
 };
 
@@ -70,6 +74,9 @@ const Matches = () => {
       });
 
     dispatch(Actions.list.refetch());
+    // After the refetch, which keeps the count rather than resetting it, so
+    // the pill is right on first paint.
+    dispatch(Actions.swipe.loadRemainingLikes());
 
     return () => {
       processLinksSubscription.remove();
