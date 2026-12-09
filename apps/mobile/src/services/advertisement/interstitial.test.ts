@@ -222,7 +222,7 @@ describe("selectAdRequest", () => {
       keywords,
     );
 
-    expect(await showsAnAd(request)).toBe(true);
+    await expect(showsAnAd(request)).resolves.toBe(true);
   });
 
   it.each(["unknown", "premium"] as const)(
@@ -235,7 +235,7 @@ describe("selectAdRequest", () => {
         keywords,
       );
 
-      expect(await showsAnAd(request)).toBe(false);
+      await expect(showsAnAd(request)).resolves.toBe(false);
     },
   );
 
@@ -245,8 +245,8 @@ describe("selectAdRequest", () => {
     const whileUnknown = selectAdRequest(slot, "unknown", AD_IDS, keywords);
     const afterResolve = selectAdRequest(slot, "free", AD_IDS, keywords);
 
-    expect(await showsAnAd(whileUnknown)).toBe(false);
-    expect(await showsAnAd(afterResolve)).toBe(true);
+    await expect(showsAnAd(whileUnknown)).resolves.toBe(false);
+    await expect(showsAnAd(afterResolve)).resolves.toBe(true);
   });
 
   it("swaps the real interstitial out after an upgrade", async () => {
@@ -255,6 +255,6 @@ describe("selectAdRequest", () => {
     selectAdRequest(slot, "free", AD_IDS, keywords);
     const afterUpgrade = selectAdRequest(slot, "premium", AD_IDS, keywords);
 
-    expect(await showsAnAd(afterUpgrade)).toBe(false);
+    await expect(showsAnAd(afterUpgrade)).resolves.toBe(false);
   });
 });
