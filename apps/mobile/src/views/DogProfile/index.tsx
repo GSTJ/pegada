@@ -33,7 +33,7 @@ import { swipeHandlerRef } from "@/views/(tabs)/Swipe/components/SwipeHandler";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 import { BreedTag } from "@/views/DogProfile/components/breed-tag";
 import GoBack from "@/views/DogProfile/components/GoBack";
-import { useAnswerLike } from "@/views/LikesYou/answer-like";
+import { leaveProfile, useAnswerLike } from "@/views/LikesYou/answer-like";
 
 import * as S from "./styles";
 import { styles } from "./styles";
@@ -105,11 +105,10 @@ const useSwipeHandler = (id: string, source?: string) => {
   return (swipeType: Swipe) => {
     // Opened from the Likes tab, the dog is not in the deck. Answer it there
     // instead, so the deck's own card bookkeeping is left alone, and stay on
-    // the profile if it fails.
+    // the profile if it fails. The profile closes from inside the answer, ahead
+    // of the new-match screen, so a match is not popped by our own back.
     if (source === LIKES_YOU_SOURCE) {
-      void answer({ id }, swipeType).then((answered) => {
-        if (answered) router.back();
-      });
+      void answer({ id }, swipeType, { onAnswered: leaveProfile });
       return;
     }
 

@@ -18,6 +18,7 @@ import { LikesGrid } from "./components/likes-grid";
 import { LockedLikes } from "./components/locked-likes";
 import { styles } from "./styles";
 import { getLikesCount, useSuspenseLikesReceived } from "./use-likes-received";
+import { useRefetchUntilUnlocked } from "./use-refetch-until-unlocked";
 
 const LikesYou = () => {
   const { t } = useTranslation();
@@ -41,13 +42,19 @@ const LikesYou = () => {
   const count = getLikesCount(data);
   const [firstPage] = data.pages;
 
+  // Just bought Premium and the server has not heard yet: keep asking.
+  useRefetchUntilUnlocked({
+    locked: firstPage?.locked ?? false,
+    refetch: query.refetch,
+  });
+
   if (!firstPage || count === 0) return <EmptyLikes name={firstName} />;
 
   if (firstPage.locked) {
     return (
       <LockedLikes
         count={firstPage.count}
-        previews={firstPage.previews}
+        previewCount={firstPage.previewCount}
         name={firstName}
       />
     );

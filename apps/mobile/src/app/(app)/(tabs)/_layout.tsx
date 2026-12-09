@@ -8,10 +8,7 @@ import Likes from "@/assets/images/likes";
 import Logo from "@/assets/images/logo";
 import Messages from "@/assets/images/messages";
 import Profile from "@/assets/images/profile";
-import {
-  getLikesCount,
-  useLikesReceived,
-} from "@/views/LikesYou/use-likes-received";
+import { useLikesCount } from "@/views/LikesYou/use-likes-received";
 
 type TabBarIconProps = {
   focused: boolean;
@@ -44,19 +41,20 @@ const MAX_BADGE = 99;
  * badge on an error.
  */
 const useLikesBadge = () => {
-  const { data } = useLikesReceived();
-  const count = getLikesCount(data);
+  const { data } = useLikesCount();
+  const count = data?.count ?? 0;
 
-  if (count <= 0) return undefined;
-
-  return count > MAX_BADGE ? `${MAX_BADGE}+` : count;
+  return {
+    count,
+    badge: count > MAX_BADGE ? `${MAX_BADGE}+` : count || undefined,
+  };
 };
 
 const TabsLayout = () => {
   const { theme } = useUnistyles();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const likesBadge = useLikesBadge();
+  const likes = useLikesBadge();
 
   return (
     <Tabs
@@ -90,8 +88,12 @@ const TabsLayout = () => {
         name="likes-you"
         options={{
           tabBarButtonTestID: "tab-likes-you",
-          tabBarAccessibilityLabel: t("likesYou.tabLabel"),
-          tabBarBadge: likesBadge,
+          // The badge is drawn, not read, so the count goes in the label.
+          tabBarAccessibilityLabel:
+            likes.count > 0
+              ? t("likesYou.tabLabelWithCount", { count: likes.count })
+              : t("likesYou.tabLabel"),
+          tabBarBadge: likes.badge,
           tabBarIcon: LikesTabIcon,
         }}
       />

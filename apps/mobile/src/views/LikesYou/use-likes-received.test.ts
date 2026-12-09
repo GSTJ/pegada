@@ -1,7 +1,11 @@
 import type { LikesReceived } from "./use-likes-received";
 import type { InfiniteData } from "@tanstack/react-query";
 
-import { getLikesCount, removeDogFromLikes } from "./use-likes-received";
+import {
+  getLikesCount,
+  removeDogFromCount,
+  removeDogFromLikes,
+} from "./use-likes-received";
 
 jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
   api: {},
@@ -23,7 +27,7 @@ const pages = (...list: LikesReceived[]): InfiniteData<LikesReceived> => ({
 
 test("reads the size of the list off the first page", () => {
   const listed = pages(unlocked(["a", "b"], 7));
-  const locked = pages({ locked: true, count: 3, previews: [] });
+  const locked = pages({ locked: true, count: 3, previewCount: 0 });
 
   expect(getLikesCount(undefined)).toBe(0);
   expect(getLikesCount(listed)).toBe(7);
@@ -51,7 +55,13 @@ test("leaves the cache alone for a dog that is not listed", () => {
 });
 
 test("never touches a locked page, which has no dogs to remove", () => {
-  const data = pages({ locked: true, count: 2, previews: [] });
+  const data = pages({ locked: true, count: 2, previewCount: 0 });
 
   expect(removeDogFromLikes(data, "a")).toBe(data);
+});
+
+test("takes one off the badge count, never below zero", () => {
+  expect(removeDogFromCount({ count: 3 })).toStrictEqual({ count: 2 });
+  expect(removeDogFromCount({ count: 0 })).toStrictEqual({ count: 0 });
+  expect(removeDogFromCount(undefined)).toBeUndefined();
 });

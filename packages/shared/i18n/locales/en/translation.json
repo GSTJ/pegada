@@ -261,6 +261,8 @@
     "pass": "Pass on {{name}}",
     "premiumDescription": "Like back and it's a match right away.",
     "tabLabel": "Likes",
+    "tabLabelWithCount_one": "Likes, {{count}} new",
+    "tabLabelWithCount_other": "Likes, {{count}} new",
     "unlock": "See who liked {{name}}"
   },
   "match": {

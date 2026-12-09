@@ -1,4 +1,5 @@
 import type { LikedDog } from "../use-likes-received";
+import type { AccessibilityActionEvent } from "react-native";
 
 import * as React from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
@@ -18,6 +19,9 @@ import { SceneName } from "@/types/scene-name";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
 import { COLUMNS, Picture, Pressable, Scrim, styles } from "../styles";
+
+const LIKE_ACTION = "likeBack";
+const PASS_ACTION = "pass";
 
 const keyExtractor = (dog: LikedDog) => dog.id;
 
@@ -45,12 +49,30 @@ const LikeCard = ({
   const [firstName] = dog.name.split(" ");
   const [photo] = dog.images;
 
+  // On iOS the card is one accessibility element and the two buttons inside it
+  // are not reachable on their own, so VoiceOver and TalkBack get the same two
+  // answers as actions on the card. The buttons stay for everyone else.
+  const accessibilityActions = [
+    { name: LIKE_ACTION, label: t("likesYou.likeBack", { name: firstName }) },
+    { name: PASS_ACTION, label: t("likesYou.pass", { name: firstName }) },
+  ];
+  const onAccessibilityAction = ({
+    nativeEvent,
+  }: AccessibilityActionEvent) => {
+    if (busy) return;
+
+    if (nativeEvent.actionName === LIKE_ACTION) onAnswer(dog, Swipe.Like);
+    if (nativeEvent.actionName === PASS_ACTION) onAnswer(dog, Swipe.Dislike);
+  };
+
   return (
     <View style={styles.slot}>
       <Pressable
         testID={`likes-you-card-${dog.id}`}
         accessibilityRole="button"
         accessibilityLabel={dog.name}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={onAccessibilityAction}
         style={styles.tile}
         onPress={() => openProfile(dog)}
       >

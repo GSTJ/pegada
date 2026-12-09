@@ -12,9 +12,23 @@ import { Button } from "@/components/Button";
 import { Text } from "@/components/text";
 import { SceneName } from "@/types/scene-name";
 
-import { Picture, styles } from "../styles";
+import { styles } from "../styles";
 
 type Locked = Extract<LikesReceived, { locked: true }>;
+
+/**
+ * Stock tile colours, the same in every build for every user. Nothing here
+ * comes from a dog: the server sends how many tiles to draw and no more, so
+ * there is no photo, colour or hash on the wire to match against the deck.
+ */
+export const LOCKED_TILE_COLORS = [
+  "#C9A7B4",
+  "#A9B8CF",
+  "#CDBE9E",
+  "#A8C7B5",
+  "#C4A9CF",
+  "#CFAE9D",
+] as const;
 
 const openPaywall = () =>
   router.push({
@@ -23,16 +37,16 @@ const openPaywall = () =>
   });
 
 /**
- * What a free account sees: the real count over blurred tiles. The server
- * sends no photo and no id, only a colour per tile, so there is nothing here
- * to unblur. One tile per dog we have a colour for, up to six, so the grid is
- * never fuller than the truth.
+ * What a free account sees: the real count over stock tiles. The server sends
+ * no photo, id or colour, only how many tiles to draw (the count, capped at
+ * six), so there is nothing here to unblur and nothing to match against the
+ * deck. The grid is never fuller than the truth.
  */
 export const LockedLikes = ({
   count,
-  previews,
+  previewCount,
   name,
-}: Pick<Locked, "count" | "previews"> & { name: string }) => {
+}: Pick<Locked, "count" | "previewCount"> & { name: string }) => {
   const { t } = useTranslation();
 
   return (
@@ -55,24 +69,22 @@ export const LockedLikes = ({
         </Text>
       </View>
       <View style={styles.grid}>
-        {previews.map((preview, index) => (
-          // The tiles carry nothing but a colour, so the index is the only
-          // identity they have, and the list never reorders.
+        {Array.from({ length: previewCount }, (_, index) => (
+          // Stock tiles with no identity of their own: the index is all they
+          // have, and the list never reorders.
           // oxlint-disable-next-line react/no-array-index-key
           <View key={index} style={styles.slot}>
             <View
-              style={styles.tile}
+              style={[
+                styles.tile,
+                {
+                  backgroundColor:
+                    LOCKED_TILE_COLORS[index % LOCKED_TILE_COLORS.length],
+                },
+              ]}
               accessible
               accessibilityLabel={t("likesYou.lockedTile")}
             >
-              {preview.blurhash ? (
-                <Picture
-                  source={null}
-                  placeholder={{ blurhash: preview.blurhash }}
-                  placeholderContentFit="cover"
-                  style={styles.picture}
-                />
-              ) : null}
               <View style={styles.lockedOverlay}>
                 <Premium width={28} height={28} fill="white" />
               </View>

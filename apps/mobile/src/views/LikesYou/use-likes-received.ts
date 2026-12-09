@@ -12,28 +12,40 @@ export type LikedDog = Extract<
 /** Every page of the list shares one cache entry, keyed by this empty input. */
 export const LIKES_INPUT = {} as const;
 
-const REFRESH_MS = 60_000;
+const COUNT_REFRESH_MS = 60_000;
 
 const likesQueryOptions = {
   getNextPageParam: (lastPage: LikesReceived) =>
     lastPage.locked ? undefined : (lastPage.nextCursor ?? undefined),
   staleTime: 15_000,
-  // A failure here (no dog profile yet, offline) must not turn into a poll
-  // that reports the same error every minute.
-  refetchInterval: (query: { state: { status: string } }) =>
-    query.state.status === "error" ? (false as const) : REFRESH_MS,
   retry: false,
 };
 
-/** For the tab badge: never suspends, so a slow list cannot blank the tab bar. */
-export const useLikesReceived = () =>
-  api.likes.received.useInfiniteQuery(LIKES_INPUT, likesQueryOptions);
-
-/** For the screen. Same cache entry as the badge, so it is rarely a cold load. */
+/**
+ * The list, for the Likes screen only. It is the heavy query (a page of full
+ * dogs for Premium), so nothing outside the screen mounts it; it refetches when
+ * the screen is focused and stale, and on pull to refresh.
+ */
 export const useSuspenseLikesReceived = () =>
   api.likes.received.useSuspenseInfiniteQuery(LIKES_INPUT, likesQueryOptions);
 
-/** What the screen and the tab badge both read: the list's real size. */
+/**
+ * The number on the tab badge: a count and nothing else, polled once a minute
+ * and refetched whenever the app comes back to the foreground. Never suspends,
+ * so a slow count cannot blank the tab bar.
+ */
+export const useLikesCount = () =>
+  api.likes.count.useQuery(undefined, {
+    staleTime: COUNT_REFRESH_MS / 4,
+    refetchInterval: (query) =>
+      // A failure here (no dog profile yet, offline) must not turn into a poll
+      // that reports the same error every minute.
+      query.state.status === "error" ? false : COUNT_REFRESH_MS,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+
+/** The list's real size, off its first page. */
 export const getLikesCount = (
   data: InfiniteData<LikesReceived> | undefined,
 ): number => data?.pages[0]?.count ?? 0;
@@ -66,3 +78,9 @@ export const removeDogFromLikes = <PageParam>(
     ),
   };
 };
+
+/** The badge count with one dog answered, until the refetch confirms it. */
+export const removeDogFromCount = <Count extends { count: number }>(
+  data: Count | undefined,
+): Count | undefined =>
+  data ? { ...data, count: Math.max(0, data.count - 1) } : data;
