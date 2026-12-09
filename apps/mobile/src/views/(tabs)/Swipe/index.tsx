@@ -37,15 +37,12 @@ const MatchActionBarWrapper = () => {
   if (!currentCard) return null;
 
   return (
-    <>
-      <LikesLeftPill />
-      <MatchActionBar
-        onNope={() => swipeHandlerRef.current?.gotoDirection(Swipe.Dislike)}
-        onYep={() => swipeHandlerRef.current?.gotoDirection(Swipe.Like)}
-        onMaybe={() => swipeHandlerRef.current?.gotoDirection(Swipe.Maybe)}
-        animated
-      />
-    </>
+    <MatchActionBar
+      onNope={() => swipeHandlerRef.current?.gotoDirection(Swipe.Dislike)}
+      onYep={() => swipeHandlerRef.current?.gotoDirection(Swipe.Like)}
+      onMaybe={() => swipeHandlerRef.current?.gotoDirection(Swipe.Maybe)}
+      animated
+    />
   );
 };
 
@@ -103,6 +100,8 @@ const Matches = () => {
       edges={["left", "right"]}
     >
       <ChangeLocation />
+      {/* Same rule as the action bar: nothing to warn about with no card. */}
+      {currentCardId ? <LikesLeftPill /> : null}
       <Container style={styles.container} edges={["left", "right"]}>
         <DistanceBanner />
         <SwipeBackButton />
