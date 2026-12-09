@@ -64,7 +64,10 @@ export const styles = StyleSheet.create((theme) => ({
     paddingBottom: theme.spacing[4],
     paddingLeft: theme.spacing[4],
   },
-  /** Pins the close button inside the hero's top-right corner. */
+  /**
+   * Pins the close button inside the hero's top-right corner: the hero starts
+   * two spacing[4] paddings down and in, the button sits spacing[2] inside it.
+   */
   closeRow: {
     position: "absolute",
     right: theme.spacing[6],
@@ -92,8 +95,11 @@ export const styles = StyleSheet.create((theme) => ({
     borderTopLeftRadius: theme.radii.xl,
     borderBottomRightRadius: theme.radii.xl,
   },
+  /** Same measure as the subtitle, so a long headline breaks in two even lines. */
   title: {
     textAlign: "center",
+    maxWidth: 300,
+    alignSelf: "center",
   },
   subtitle: {
     color: theme.colors.subtitle,
