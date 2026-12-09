@@ -112,8 +112,15 @@ const positionToValue = (
   return clamp(snapped, min, max);
 };
 
-const labelText = (value: number, max: number) =>
-  value >= max ? "∞" : String(value);
+export const labelText = (
+  value: number,
+  max: number,
+  formatValue?: (value: number) => string,
+) => {
+  if (value >= max) return "∞";
+
+  return formatValue ? formatValue(value) : String(value);
+};
 
 type MarkerProps = {
   position: SharedValue<number>;
@@ -214,6 +221,8 @@ export type MultiSliderProps = {
   max?: number;
   step?: number;
   sliderLength?: number;
+  /** Text for the value on the thumb. The slider's own values stay as they are. */
+  formatValue?: (value: number) => string;
   onValuesChange?: (values: number[]) => void;
   onValuesChangeStart?: () => void;
   onValuesChangeFinish?: (values: number[]) => void;
@@ -386,7 +395,7 @@ export const Root = (props: MultiSliderProps) => {
  * outside the track's own clipping so the bubble's shadow isn't cut off.
  */
 const SliderWithLabels = (props: MultiSliderProps) => {
-  const { min = 0, max = 0, sliderLength = 0, values } = props;
+  const { min = 0, max = 0, sliderLength = 0, values, formatValue } = props;
   const hasSecondMarker = values.length > 1;
 
   const [displayValues, setDisplayValues] = React.useState(values);
@@ -417,14 +426,14 @@ const SliderWithLabels = (props: MultiSliderProps) => {
         <CustomLabel
           left={valueToPosition(displayValues[0], min, max, sliderLength)}
         >
-          {labelText(displayValues[0], max)}
+          {labelText(displayValues[0], max, formatValue)}
         </CustomLabel>
       )}
       {hasSecondMarker && displayValues[1] !== undefined && (
         <CustomLabel
           left={valueToPosition(displayValues[1], min, max, sliderLength)}
         >
-          {labelText(displayValues[1], max)}
+          {labelText(displayValues[1], max, formatValue)}
         </CustomLabel>
       )}
     </View>

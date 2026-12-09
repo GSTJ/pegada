@@ -77,6 +77,10 @@ export const MatchCaption = Text;
 export const Confetti = withUnistyles(AnimatedLottieView);
 
 export const styles = StyleSheet.create((theme) => ({
+  upsell: {
+    alignItems: "center",
+    padding: theme.spacing[1],
+  },
   container: {
     backgroundColor: theme.colors.background,
     flexGrow: 1,

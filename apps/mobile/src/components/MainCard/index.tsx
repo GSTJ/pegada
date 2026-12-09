@@ -1,6 +1,6 @@
 import type { SwipeDog } from "@/store/reducers/dogs/swipe";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as React from "react";
 import { Pressable, View } from "react-native";
 
@@ -13,15 +13,18 @@ import {
   withSequence,
   withSpring,
 } from "react-native-reanimated";
+import { useSelector } from "react-redux";
 
 import { PressableArea } from "@/components/pressable-area";
 import { getTrcpContext } from "@/contexts/trcp-context";
 import { haptics } from "@/services/haptics";
+import { getNextCardFirstPhotoUrl } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
 import Distance from "./components/Distance";
 import Pagination from "./components/Pagination";
 import PersonalInfo from "./components/PersonalInfo";
+import { getNextPhotoUrl, getPrefetchUrls, prefetchPhotos } from "./prefetch-photos";
 import { Container, Picture, Scrim, styles } from "./styles";
 
 const EDGE_TILT = 0.8;
@@ -36,12 +39,15 @@ export interface VisitingCardProps extends React.ComponentProps<
   dog: SwipeDog;
   shouldShowPersonalInfo?: boolean;
   startImageIndex?: number;
+  /** Only the top card of the deck warms photos; every other card stays idle. */
+  isTopCard?: boolean;
 }
 
 const VisitingCard: React.FC<VisitingCardProps> = ({
   dog,
   shouldShowPersonalInfo = true,
   startImageIndex = START_IMAGE_INDEX,
+  isTopCard = false,
   ...props
 }) => {
   const { images = [] } = dog;
@@ -52,6 +58,25 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
   const tilt = useSharedValue(0);
 
   const currentPhoto = images[currentImage];
+
+  const nextCardPhotoUrl = useSelector(getNextCardFirstPhotoUrl);
+  const nextPhotoUrl = getNextPhotoUrl(images, currentImage);
+  const upcomingCardPhotoUrl = isTopCard ? nextCardPhotoUrl : undefined;
+
+  // Only the top card warms anything: the photo after the one on screen, which
+  // re-runs on every tap through the photos, and the first photo of the card
+  // underneath. The rest of the deck stays idle so a full-resolution decode
+  // never piles up on Android.
+  useEffect(() => {
+    if (!isTopCard) return;
+
+    void prefetchPhotos(
+      getPrefetchUrls({
+        nextPhotoUrl,
+        nextCardPhotoUrl: upcomingCardPhotoUrl,
+      }),
+    );
+  }, [isTopCard, nextPhotoUrl, upcomingCardPhotoUrl]);
 
   const openUserProfile = () => {
     // Keep the pushed screen warm so the native transition never lands on a

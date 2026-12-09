@@ -9,7 +9,7 @@ import { useRouter } from "expo-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DOG_COLORS, DOG_SIZES } from "@pegada/shared/schemas/dog-schema";
 import { useHeaderHeight } from "@react-navigation/elements";
-import { t } from "i18next";
+import i18n, { t } from "i18next";
 import { Controller, useForm } from "react-hook-form";
 import { magicToast } from "react-native-magic-toast";
 import { useUnistyles } from "react-native-unistyles";
@@ -26,6 +26,7 @@ import { getTrcpContext } from "@/contexts/trcp-context";
 import { api } from "@/contexts/trpc-provider";
 import { analytics } from "@/services/analytics";
 import { colors, sizes } from "@/services/consts";
+import { formatDistance, formatDistanceRange } from "@/services/distance";
 import { sendError } from "@/services/error-tracking";
 import { Actions } from "@/store/reducers";
 import { SceneName } from "@/types/scene-name";
@@ -281,7 +282,10 @@ const Preferences: React.FC = () => {
             <View style={styles.distanceContainer}>
               <Slider.Title
                 title={t("preferences.maxDistance")}
-                subtitle={`1-${MAX_FILTER_DISTANCE}+ km`}
+                subtitle={formatDistanceRange(1, MAX_FILTER_DISTANCE, {
+                  locale: i18n.language,
+                  translate: t,
+                })}
               />
               <Slider.Root
                 values={value}
@@ -289,6 +293,9 @@ const Preferences: React.FC = () => {
                 min={1}
                 max={MAX_FILTER_DISTANCE}
                 step={5}
+                formatValue={(km) =>
+                  formatDistance(km, { locale: i18n.language, translate: t })
+                }
                 onValuesChange={onChange}
                 onValuesChangeFinish={onBlur}
               />

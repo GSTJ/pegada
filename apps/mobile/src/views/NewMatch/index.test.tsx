@@ -41,7 +41,12 @@ const mockRouter = {
   replace: jest.fn(),
 };
 
-const mockSafeLoadAndShow = jest.fn(() => Promise.resolve());
+const mockSafeLoadAndShow = jest.fn(() => Promise.resolve(true));
+const mockInterstitialLoad = jest.fn();
+const mockRecordMatch = jest.fn(() => Promise.resolve(true));
+const mockRecordInterstitialShown = jest.fn(() => Promise.resolve());
+const mockShowRemoveAdsPrompt = jest.fn();
+const mockIsPremium = { value: false };
 
 jest.mock<Record<string, unknown>>("react-native", () => {
   const { createElement } = require("react") as typeof React;
@@ -187,10 +192,47 @@ jest.mock<Record<string, unknown>>(
   "@/services/advertisement/interstitial",
   () => ({
     useForAdRequestTracked: () => ({
+      interstitial: { load: mockInterstitialLoad },
       safeLoadAndShow: mockSafeLoadAndShow,
     }),
   }),
 );
+
+jest.mock<Record<string, unknown>>(
+  "@/services/advertisement/frequency",
+  () => ({
+    recordMatch: () => mockRecordMatch(),
+    recordInterstitialShown: () => mockRecordInterstitialShown(),
+  }),
+);
+
+jest.mock<Record<string, unknown>>(
+  "@/components/RemoveAdsPrompt/prompt-store",
+  () => ({ showRemoveAdsPrompt: () => mockShowRemoveAdsPrompt() }),
+);
+
+jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
+  useUnsafeIsPremium: () => mockIsPremium.value,
+}));
+
+jest.mock<Record<string, unknown>>("@/components/pressable-area", () => {
+  const { createElement } = require("react") as typeof React;
+
+  return {
+    PressableArea: ({
+      children,
+      onPress,
+      testID,
+    }: {
+      children?: React.ReactNode;
+      onPress: () => void;
+      testID: string;
+    }) => {
+      mockHandlers.set(testID, onPress);
+      return createElement("a", null, children);
+    },
+  };
+});
 
 jest.mock<Record<string, unknown>>("@/services/analytics", () => ({
   analytics: { track: () => undefined },
@@ -218,6 +260,17 @@ jest.mock<Record<string, unknown>>("./styles", () => ({
 
 import NewMatchScreen, { REVIEW_PROMPT_DELAY_MS } from ".";
 
+/** Lets the chained promises (frequency check, ad, pop) run to the end. */
+const settle = () => {
+  // Chained rather than looped: the suite runs on fake timers, so a timer or
+  // setImmediate would never fire.
+  let chain = Promise.resolve();
+
+  for (let i = 0; i < 10; i++) chain = chain.then(() => undefined);
+
+  return chain;
+};
+
 const render = () => {
   mockHandlers.clear();
   mockBackHandlers.length = 0;
@@ -231,6 +284,17 @@ const render = () => {
 beforeEach(() => {
   jest.useFakeTimers();
   mockHandleRequestAppReview.mockResolvedValue(false);
+  mockSafeLoadAndShow.mockClear();
+  mockSafeLoadAndShow.mockResolvedValue(true);
+  mockInterstitialLoad.mockClear();
+  mockRecordMatch.mockReset();
+  mockRecordMatch.mockResolvedValue(true);
+  mockRecordInterstitialShown.mockClear();
+  mockShowRemoveAdsPrompt.mockClear();
+  mockIsPremium.value = false;
+  mockRouter.back.mockClear();
+  mockRouter.push.mockClear();
+  mockRouter.replace.mockClear();
 });
 
 afterEach(() => {
@@ -253,15 +317,14 @@ describe("NewMatch exits", () => {
     });
   });
 
-  it("shows the interstitial before leaving for the chat", async () => {
+  it("never waits on an ad before leaving for the chat", async () => {
     render();
+    await settle();
 
     await mockHandlers.get("new-match-send")?.();
 
-    expect(mockSafeLoadAndShow).toHaveBeenCalled();
-    expect(mockSafeLoadAndShow.mock.invocationCallOrder[0]!).toBeLessThan(
-      mockRouter.replace.mock.invocationCallOrder[0]!,
-    );
+    expect(mockSafeLoadAndShow).not.toHaveBeenCalled();
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
   });
 
   it("pops exactly once when Android's back button is the skip", async () => {
@@ -273,12 +336,147 @@ describe("NewMatch exits", () => {
     // whatever was under the tab the user was on.
     expect(mockBackHandlers[0]?.()).toBe(true);
 
-    // The pop is deferred behind `await safeLoadAndShow()`, so it lands a
-    // microtask later than the handler returns.
-    await Promise.resolve();
-    await Promise.resolve();
+    // The pop is deferred behind the frequency check and the ad, so it lands
+    // a few microtasks later than the handler returns.
+    await settle();
 
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pressing an exit twice", () => {
+  it("runs Keep Swiping once when it is pressed again while the ad is up", async () => {
+    render();
+
+    const first = mockHandlers.get("new-match-skip")?.();
+    const second = mockHandlers.get("new-match-skip")?.();
+
+    await Promise.all([first, second]);
+
+    expect(mockSafeLoadAndShow).toHaveBeenCalledTimes(1);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs Send a message once when it is pressed twice", async () => {
+    render();
+    await settle();
+
+    await mockHandlers.get("new-match-send")?.();
+    await mockHandlers.get("new-match-send")?.();
+
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores the upsell while an exit is on its way", async () => {
+    render();
+
+    const skipping = mockHandlers.get("new-match-skip")?.();
+
+    await mockHandlers.get("new-match-upsell")?.();
+    await skipping;
+
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("still lets the user keep swiping after coming back from the upsell", async () => {
+    render();
+    await settle();
+
+    await mockHandlers.get("new-match-upsell")?.();
+    await mockHandlers.get("new-match-skip")?.();
+
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the interstitial on Keep Swiping", () => {
+  it("shows the ad before popping when the frequency cap allows one", async () => {
+    render();
+
+    await mockHandlers.get("new-match-skip")?.();
+
+    expect(mockInterstitialLoad).toHaveBeenCalledTimes(1);
+    expect(mockSafeLoadAndShow).toHaveBeenCalledTimes(1);
+    expect(mockSafeLoadAndShow.mock.invocationCallOrder[0]!).toBeLessThan(
+      mockRouter.back.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("counts the match exactly once if the effect runs twice", async () => {
+    render();
+    // Strict mode runs every mount effect twice in development.
+    for (const effect of mockEffects) effect();
+    await settle();
+
+    expect(mockRecordMatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("neither loads nor shows an ad on a match the cap skips", async () => {
+    mockRecordMatch.mockResolvedValue(false);
+
+    render();
+    await mockHandlers.get("new-match-skip")?.();
+
+    expect(mockInterstitialLoad).not.toHaveBeenCalled();
+    expect(mockSafeLoadAndShow).not.toHaveBeenCalled();
+    expect(mockShowRemoveAdsPrompt).not.toHaveBeenCalled();
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("still pops when the frequency storage fails", async () => {
+    mockRecordMatch.mockRejectedValue(new Error("disk"));
+
+    render();
+    await mockHandlers.get("new-match-skip")?.();
+
+    expect(mockSafeLoadAndShow).not.toHaveBeenCalled();
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("records the ad and offers Remove ads once it was shown", async () => {
+    render();
+
+    await mockHandlers.get("new-match-skip")?.();
+
+    expect(mockRecordInterstitialShown).toHaveBeenCalledTimes(1);
+    // On the deck the user lands on, so after the pop.
+    expect(mockRouter.back.mock.invocationCallOrder[0]!).toBeLessThan(
+      mockShowRemoveAdsPrompt.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("keeps the slot when the ad never showed", async () => {
+    mockSafeLoadAndShow.mockResolvedValue(false);
+
+    render();
+    await mockHandlers.get("new-match-skip")?.();
+
+    expect(mockRecordInterstitialShown).not.toHaveBeenCalled();
+    expect(mockShowRemoveAdsPrompt).not.toHaveBeenCalled();
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the soft upsell", () => {
+  it("is offered to free users and opens the paywall as new_match", () => {
+    render();
+
+    mockHandlers.get("new-match-upsell")?.();
+
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: SceneName.UpgradeWall,
+      params: { trigger: "new_match" },
+    });
+  });
+
+  it("is absent for premium and unknown plans", () => {
+    // `useUnsafeIsPremium` reports an unknown plan as premium.
+    mockIsPremium.value = true;
+
+    render();
+
+    expect(mockHandlers.has("new-match-upsell")).toBe(false);
   });
 });
 
