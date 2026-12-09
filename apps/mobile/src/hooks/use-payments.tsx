@@ -1,37 +1,44 @@
+import type { PlanStatus } from "@/services/payments";
 import type { CustomerInfo } from "react-native-purchases";
 
 import { useEffect } from "react";
 
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 
 import { identifyUser } from "@/services/get-initial-route-name";
-import { PaymentCacheKey, payments, UserPlan } from "@/services/payments";
+import { PaymentCacheKey, payments } from "@/services/payments";
 import { queryClient } from "@/services/query-client";
 
 // This is only called once
-const usePaymentsLogin = () => {
-  return useSuspenseQuery({
-    queryFn: payments.logIn,
-    queryKey: [PaymentCacheKey.CustomerLogin],
-    retryOnMount: true,
-    refetchOnMount: false,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
-    staleTime: Infinity,
-  });
-};
+const paymentsLoginOptions = {
+  queryFn: payments.logIn,
+  queryKey: [PaymentCacheKey.CustomerLogin],
+  // `logIn` rethrows, so a failed attempt is retried with backoff and is never
+  // cached as a result. Left alone, one blip at launch meant no login for the
+  // whole session and purchases landing on an anonymous RevenueCat id.
+  retry: 3,
+  retryOnMount: true,
+  refetchOnMount: false,
+  refetchOnReconnect: false,
+  refetchOnWindowFocus: false,
+  staleTime: Infinity,
+} as const;
+
+const customerInfoOptions = {
+  queryFn: payments.getCustomerInfo,
+  queryKey: [PaymentCacheKey.CustomerInfo],
+  retryOnMount: false,
+  refetchOnMount: false,
+  refetchOnReconnect: false,
+  refetchOnWindowFocus: true,
+} as const;
+
+const usePaymentsLogin = () => useSuspenseQuery(paymentsLoginOptions);
 
 export const useCustomerInfo = () => {
   const loginProps = usePaymentsLogin();
 
-  const customerInfoProps = useSuspenseQuery({
-    queryFn: payments.getCustomerInfo,
-    queryKey: [PaymentCacheKey.CustomerInfo],
-    retryOnMount: false,
-    refetchOnMount: false,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: true,
-  });
+  const customerInfoProps = useSuspenseQuery(customerInfoOptions);
 
   return {
     ...customerInfoProps,
@@ -63,27 +70,38 @@ export const useCustomerPlan = () => {
 };
 
 /**
- * Does not account for errors. Users will fall back to premium if there's an error.
- * Meant to use on specific actions that should only be available to premium users.
+ * Where the user's plan stands, without suspending: `unknown` until
+ * CustomerInfo has resolved, then `free` or `premium`. Premium-only actions
+ * and ad suppression must check for `premium` and hold back on `unknown`, so
+ * loading, offline and a RevenueCat failure never read as premium.
+ *
+ * CustomerInfo is only fetched once the login has settled (succeeded, or
+ * failed all its retries). Asking earlier returns the anonymous user's info,
+ * which would flash a paying user as free.
  */
-export const useUnsafeIsPremium = () => {
-  const plan = useCustomerPlan();
-  return plan.data?.userPlan !== UserPlan.Free;
+export const usePlanStatus = (): PlanStatus => {
+  const login = useQuery(paymentsLoginOptions);
+  const customerInfo = useQuery({
+    ...customerInfoOptions,
+    enabled: login.isSuccess || login.isError,
+  });
+
+  return payments.getPlanStatusFromCustomerInfo(customerInfo.data);
 };
 
-/**
- * Does not account for errors. Users will fall back to premium if there's an error.
- * Meant to use on specific actions that should only be available to premium users.
- */
-export const getUnsafeIsPremium = () => {
-  const customerInfoQueryData = queryClient.getQueryData<CustomerInfo>([
-    PaymentCacheKey.CustomerInfo,
-  ]);
+/** Same answer as `usePlanStatus`, read straight from the cache (sagas). */
+export const getPlanStatus = (): PlanStatus =>
+  payments.getPlanStatusFromCustomerInfo(
+    queryClient.getQueryData<CustomerInfo | null>([
+      PaymentCacheKey.CustomerInfo,
+    ]),
+  );
 
-  const plan = payments.getPlan(customerInfoQueryData);
+/** True only for a confirmed premium plan. Unknown and free are both false. */
+export const useIsPremium = () => usePlanStatus() === "premium";
 
-  return plan?.userPlan !== UserPlan.Free;
-};
+/** True only for a confirmed premium plan. Unknown and free are both false. */
+export const getIsPremium = () => getPlanStatus() === "premium";
 
 export const useOfferings = () => {
   return useSuspenseQuery({

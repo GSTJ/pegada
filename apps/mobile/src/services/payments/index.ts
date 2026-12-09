@@ -97,11 +97,12 @@ const logIn = async () => {
 
     return userData;
   } catch (error) {
-    // RevenueCat login can fail in CI/preview builds with placeholder API keys,
-    // or for transient backend issues. Swallow the error so the rest of the app
-    // (swipe, messages, profile) stays usable. Premium features will be unavailable.
+    // Rethrown on purpose. Swallowing it cached a null login for the whole
+    // session (staleTime Infinity), so the next purchase was attributed to
+    // `$RCAnonymousID:` and the webhook ignores those ids. `usePaymentsLogin`
+    // retries, and a failed run is not cached as a result.
     sendError(error);
-    return null;
+    throw error;
   }
 };
 
@@ -320,7 +321,14 @@ const getCustomerInfo = async (): Promise<CustomerInfo | null> => {
     return await Purchases.getCustomerInfo();
   } catch (error) {
     sendError(error);
-    return null;
+
+    // A refetch (window focus, say) that fails must not overwrite what we
+    // already know with null, or a paying user who opens the app offline reads
+    // as free. Null is only the answer when there was nothing to keep.
+    return (
+      queryClient.getQueryData<CustomerInfo>([PaymentCacheKey.CustomerInfo]) ??
+      null
+    );
   }
 };
 
@@ -494,6 +502,27 @@ const getPlan = (customerInfo?: CustomerInfo | null) => {
   };
 };
 
+/**
+ * Whether we know the user's plan.
+ * - `unknown`: nothing has resolved yet (`undefined`, no cache entry). Treated
+ *   as neither premium nor free: callers hold back rather than guess.
+ * - `free`: CustomerInfo resolved without an active premium entitlement. That
+ *   includes a resolved null (RevenueCat failed, or is unconfigured).
+ * - `premium`: an active premium entitlement. The Maestro synthetic purchase
+ *   carries one, so it reads as premium too.
+ */
+export type PlanStatus = "premium" | "free" | "unknown";
+
+const getPlanStatusFromCustomerInfo = (
+  customerInfo: CustomerInfo | null | undefined,
+): PlanStatus => {
+  if (customerInfo === undefined) return "unknown";
+
+  return getPlan(customerInfo)?.userPlan === UserPlan.Premium
+    ? "premium"
+    : "free";
+};
+
 const restorePurchases = async () => {
   if (isIosSimulator) {
     Alert.alert(
@@ -535,6 +564,7 @@ export const payments = {
   purchasePackage,
   describePurchase,
   getPlan,
+  getPlanStatusFromCustomerInfo,
   logIn,
   restorePurchases,
   logOut: Purchases.logOut,

@@ -9,14 +9,18 @@
 
 const mockSendError = jest.fn();
 const mockGetOfferings = jest.fn();
+const mockGetCustomerInfo = jest.fn();
+const mockLogIn = jest.fn();
+const mockGetQueryData = jest.fn();
 
 type Scenario = {
   apiKey: string;
   isDevice: boolean;
+  maestro?: boolean;
   os?: string;
 };
 
-const load = ({ apiKey, isDevice, os = "ios" }: Scenario) => {
+const load = ({ apiKey, isDevice, maestro = false, os = "ios" }: Scenario) => {
   let loaded: typeof import("./index") | undefined;
 
   jest.isolateModules(() => {
@@ -35,14 +39,16 @@ const load = ({ apiKey, isDevice, os = "ios" }: Scenario) => {
       default: {
         addCustomerInfoUpdateListener: jest.fn(),
         configure: jest.fn(),
+        getCustomerInfo: mockGetCustomerInfo,
         getOfferings: mockGetOfferings,
+        logIn: mockLogIn,
         logOut: jest.fn(),
         setLogLevel: jest.fn(async () => undefined),
       },
     }));
     jest.doMock<Record<string, unknown>>("@/services/config", () => ({
       config: {
-        MAESTRO_E2E: "0",
+        MAESTRO_E2E: maestro ? "1" : "0",
         REVENUE_CAT_ANDROID_API_KEY: apiKey,
         REVENUE_CAT_IOS_API_KEY: apiKey,
       },
@@ -51,13 +57,21 @@ const load = ({ apiKey, isDevice, os = "ios" }: Scenario) => {
       sendError: mockSendError,
     }));
     jest.doMock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
-      getTrcpContext: jest.fn(),
+      getTrcpContext: () => ({
+        client: { payment: { maestroGrantPremium: { mutate: jest.fn() } } },
+      }),
     }));
-    jest.doMock<Record<string, unknown>>("@/services/get-logged-user-id", () => ({
-      getLoggedUserID: jest.fn(async () => "user-1"),
-    }));
+    jest.doMock<Record<string, unknown>>(
+      "@/services/get-logged-user-id",
+      () => ({
+        getLoggedUserID: jest.fn(async () => "user-1"),
+      }),
+    );
     jest.doMock<Record<string, unknown>>("@/services/query-client", () => ({
-      queryClient: { setQueryData: jest.fn() },
+      queryClient: {
+        getQueryData: mockGetQueryData,
+        setQueryData: jest.fn(),
+      },
     }));
 
     loaded = require("./index") as typeof import("./index");
@@ -73,6 +87,9 @@ const REAL_KEY = "appl_realkey";
 beforeEach(() => {
   jest.useRealTimers();
   mockGetOfferings.mockReset();
+  mockGetCustomerInfo.mockReset();
+  mockLogIn.mockReset();
+  mockGetQueryData.mockReset();
 });
 
 describe("getOfferings on a real device", () => {
@@ -92,7 +109,9 @@ describe("getOfferings on a real device", () => {
       isDevice: true,
     });
 
-    const error = await payments.getOfferings().catch((error: unknown) => error);
+    const error = await payments
+      .getOfferings()
+      .catch((error: unknown) => error);
 
     expect(error).toBeInstanceOf(OfferingsUnavailableError);
     expect(error).toMatchObject({ reason: "empty" });
@@ -107,7 +126,9 @@ describe("getOfferings on a real device", () => {
       isDevice: true,
     });
 
-    const error = await payments.getOfferings().catch((error: unknown) => error);
+    const error = await payments
+      .getOfferings()
+      .catch((error: unknown) => error);
 
     expect(error).toBeInstanceOf(OfferingsUnavailableError);
     expect(error).toMatchObject({ cause, reason: "error" });
@@ -139,11 +160,9 @@ describe("synthetic fallbacks", () => {
 
     const offering = await payments.getOfferings();
 
-    expect(offering.availablePackages.map((it) => it.packageType)).toStrictEqual([
-      "MONTHLY",
-      "ANNUAL",
-      "WEEKLY",
-    ]);
+    expect(
+      offering.availablePackages.map((it) => it.packageType),
+    ).toStrictEqual(["MONTHLY", "ANNUAL", "WEEKLY"]);
     expect(mockGetOfferings).not.toHaveBeenCalled();
   });
 
@@ -155,5 +174,94 @@ describe("synthetic fallbacks", () => {
 
     expect(offering.identifier).toBe("default");
     expect(offering.availablePackages).toHaveLength(3);
+  });
+});
+
+const customerInfo = (active: Record<string, unknown>) =>
+  ({ entitlements: { active, all: active } }) as never;
+
+describe("getPlanStatusFromCustomerInfo", () => {
+  const { payments } = load({ apiKey: REAL_KEY, isDevice: true });
+
+  it("is unknown while nothing has resolved", () => {
+    expect(payments.getPlanStatusFromCustomerInfo(undefined)).toBe("unknown");
+  });
+
+  it("is free for a resolved null (RevenueCat failed or unconfigured)", () => {
+    expect(payments.getPlanStatusFromCustomerInfo(null)).toBe("free");
+  });
+
+  it("is free for CustomerInfo with no active entitlement", () => {
+    expect(payments.getPlanStatusFromCustomerInfo(customerInfo({}))).toBe(
+      "free",
+    );
+  });
+
+  it("is free when only an unrelated entitlement is active", () => {
+    expect(
+      payments.getPlanStatusFromCustomerInfo(
+        customerInfo({ other: { isActive: true } }),
+      ),
+    ).toBe("free");
+  });
+
+  it("is premium for an active premium entitlement", () => {
+    expect(
+      payments.getPlanStatusFromCustomerInfo(
+        customerInfo({ premium: { isActive: true } }),
+      ),
+    ).toBe("premium");
+  });
+
+  it("reads the Maestro synthetic purchase as premium", async () => {
+    const stub = load({ apiKey: "ci-stub", isDevice: true, maestro: true });
+
+    // The stub key alone is not a purchase: nothing granted, nothing premium.
+    await expect(stub.payments.getCustomerInfo()).resolves.toBeNull();
+
+    const purchased = await stub.payments.purchasePackage({
+      product: { identifier: "premium_yearly" },
+    } as never);
+
+    expect(
+      stub.payments.getPlanStatusFromCustomerInfo(purchased?.customerInfo),
+    ).toBe("premium");
+    // ...and it sticks, so a focus refetch does not drop back to free.
+    expect(
+      stub.payments.getPlanStatusFromCustomerInfo(
+        await stub.payments.getCustomerInfo(),
+      ),
+    ).toBe("premium");
+  });
+});
+
+describe("getCustomerInfo", () => {
+  it("keeps the cached CustomerInfo when a refetch fails", async () => {
+    const cached = customerInfo({ premium: { isActive: true } });
+    mockGetCustomerInfo.mockRejectedValue(new Error("offline"));
+    mockGetQueryData.mockReturnValue(cached);
+    const { payments } = load({ apiKey: REAL_KEY, isDevice: true });
+
+    await expect(payments.getCustomerInfo()).resolves.toBe(cached);
+    expect(mockSendError).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves null when it fails with nothing cached", async () => {
+    mockGetCustomerInfo.mockRejectedValue(new Error("offline"));
+    mockGetQueryData.mockReturnValue(undefined);
+    const { payments } = load({ apiKey: REAL_KEY, isDevice: true });
+
+    await expect(payments.getCustomerInfo()).resolves.toBeNull();
+  });
+});
+
+describe("logIn", () => {
+  it("rethrows a RevenueCat failure so it is retried, not cached", async () => {
+    const failure = new Error("login failed");
+    mockLogIn.mockRejectedValue(failure);
+    const { payments } = load({ apiKey: REAL_KEY, isDevice: true });
+
+    await expect(payments.logIn()).rejects.toBe(failure);
+    expect(mockSendError).toHaveBeenCalledWith(failure);
   });
 });
