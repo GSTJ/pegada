@@ -34,6 +34,13 @@
         "title": "🐶 {{name}} tem likes esperando 🩷",
         "body": "Alguém está torcendo pra você curtir de volta"
       }
+    },
+    "trialReminder": {
+      "title": "Seu teste do Premium termina em 2 dias",
+      "body": "A cobrança de {{price}} acontece se você não cancelar nos Ajustes.",
+      "bodyNoPrice": "A cobrança do Premium acontece se você não cancelar nos Ajustes.",
+      "bodyPlay": "A cobrança de {{price}} acontece se você não cancelar no Google Play.",
+      "bodyPlayNoPrice": "A cobrança do Premium acontece se você não cancelar no Google Play."
     }
   }
 }

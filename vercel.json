@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/reengagement",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/trial-reminder",
+      "schedule": "0 */6 * * *"
     }
   ],
   "functions": {
