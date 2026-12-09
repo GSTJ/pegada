@@ -92,7 +92,8 @@ export const styles = StyleSheet.create((theme) => ({
     borderBottomLeftRadius: theme.radii.round,
   },
   heroImage: {
-    height: 120,
+    // Short enough that the plan cards clear the sticky footer on first paint.
+    height: 88,
     borderTopLeftRadius: theme.radii.xl,
     borderBottomRightRadius: theme.radii.xl,
   },

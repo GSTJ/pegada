@@ -476,6 +476,8 @@ const UpgradeWall: React.FC = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           gap: theme.spacing[5],
+          // The footer floats over the scroll, so its height is reserved here
+          // and the last row can always scroll clear of it.
           paddingBottom: footerHeight + theme.spacing[4],
           paddingTop: theme.spacing[3] + headerHeight,
         }}
@@ -506,8 +508,9 @@ const UpgradeWall: React.FC = () => {
           </Subtitle>
         </View>
 
-        <ComparisonTable trigger={paywallTrigger} />
-
+        {/* The plan choice comes before the comparison, so it is on screen
+            above the sticky footer on first paint. The billed price, the
+            trial line, the renewal terms and Restore all live in the footer. */}
         <PlanPackages
           disabled={locked}
           selectedPackage={selectedOffering}
@@ -517,6 +520,8 @@ const UpgradeWall: React.FC = () => {
         {product && trialDays !== null ? (
           <TrialTimeline price={product.priceString} trialDays={trialDays} />
         ) : null}
+
+        <ComparisonTable trigger={paywallTrigger} />
       </ScrollView>
 
       <Header
