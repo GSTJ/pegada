@@ -2,8 +2,8 @@
 const NEAREST_PAST_KM = 25;
 
 export type DistanceBannerState =
-  | { kind: "nearest"; km: number; city: string }
-  | { kind: "beyond"; km: number; radiusKm: number };
+  | { kind: "nearest"; distanceKm: number; city: string }
+  | { kind: "beyond"; distanceKm: number; radiusKm: number };
 
 /**
  * What the banner above the deck should say, or null when it should not be
@@ -19,8 +19,9 @@ export type DistanceBannerState =
  * server measured the supply as sparse. Anything else just says how far this
  * dog is, which is true of every card.
  *
- * The distance is the top card's own, rounded, so the number on the banner is
- * the number the card is at.
+ * The distance is the top card's own, in kilometers and unrounded: the unit
+ * and the rounding belong to the display (`formatBannerDistance`), which can
+ * be miles, so rounding here would round twice.
  */
 export const getDistanceBanner = ({
   city,
@@ -41,11 +42,9 @@ export const getDistanceBanner = ({
     return null;
   }
 
-  const km = Math.max(1, Math.round(distance));
-
   if (city && reason === "sparse" && distance > NEAREST_PAST_KM) {
-    return { kind: "nearest", km, city };
+    return { kind: "nearest", distanceKm: distance, city };
   }
 
-  return { kind: "beyond", km, radiusKm: preferredRadiusKm };
+  return { kind: "beyond", distanceKm: distance, radiusKm: preferredRadiusKm };
 };

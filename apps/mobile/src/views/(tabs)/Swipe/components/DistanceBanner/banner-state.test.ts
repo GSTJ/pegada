@@ -9,7 +9,7 @@ describe("getDistanceBanner", () => {
         preferredRadiusKm: 25,
         reason: "sparse",
       }),
-    ).toStrictEqual({ kind: "nearest", km: 48, city: "Ribeirão Preto" });
+    ).toStrictEqual({ kind: "nearest", distanceKm: 48.2, city: "Ribeirão Preto" });
   });
 
   it("only states the distance when the supply is not sparse", () => {
@@ -21,7 +21,7 @@ describe("getDistanceBanner", () => {
           preferredRadiusKm: 25,
           reason,
         }),
-      ).toStrictEqual({ kind: "beyond", km: 48, radiusKm: 25 });
+      ).toStrictEqual({ kind: "beyond", distanceKm: 48.2, radiusKm: 25 });
     }
   });
 
@@ -33,7 +33,7 @@ describe("getDistanceBanner", () => {
         preferredRadiusKm: 10,
         reason: "sparse",
       }),
-    ).toStrictEqual({ kind: "beyond", km: 20, radiusKm: 10 });
+    ).toStrictEqual({ kind: "beyond", distanceKm: 20, radiusKm: 10 });
   });
 
   it("falls back to the distance alone without a city", () => {
@@ -44,10 +44,10 @@ describe("getDistanceBanner", () => {
         preferredRadiusKm: 25,
         reason: "sparse",
       }),
-    ).toStrictEqual({ kind: "beyond", km: 48, radiusKm: 25 });
+    ).toStrictEqual({ kind: "beyond", distanceKm: 48.2, radiusKm: 25 });
     expect(
       getDistanceBanner({ city: "", distance: 90, preferredRadiusKm: 25 }),
-    ).toStrictEqual({ kind: "beyond", km: 90, radiusKm: 25 });
+    ).toStrictEqual({ kind: "beyond", distanceKm: 90, radiusKm: 25 });
   });
 
   it("stays away from cards inside the radius, edge included", () => {
@@ -75,9 +75,9 @@ describe("getDistanceBanner", () => {
     ).toBeNull();
   });
 
-  it("never rounds a far card down to zero", () => {
+  it("hands the card's own distance over unrounded", () => {
     expect(
       getDistanceBanner({ city: null, distance: 0.4, preferredRadiusKm: 0.2 }),
-    ).toStrictEqual({ kind: "beyond", km: 1, radiusKm: 0.2 });
+    ).toStrictEqual({ kind: "beyond", distanceKm: 0.4, radiusKm: 0.2 });
   });
 });

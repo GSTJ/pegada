@@ -36,12 +36,15 @@ export interface VisitingCardProps extends React.ComponentProps<
   dog: SwipeDog;
   shouldShowPersonalInfo?: boolean;
   startImageIndex?: number;
+  /** The deck's distance banner already says how far this dog is. */
+  hideDistance?: boolean;
 }
 
 const VisitingCard: React.FC<VisitingCardProps> = ({
   dog,
   shouldShowPersonalInfo = true,
   startImageIndex = START_IMAGE_INDEX,
+  hideDistance = false,
   ...props
 }) => {
   const { images = [] } = dog;
@@ -120,7 +123,7 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
         ]}
       />
       <View style={styles.upperPart}>
-        <Distance dog={dog} />
+        <Distance dog={dog} hidden={hideDistance} />
         <Pagination pages={images.length} currentPage={currentImage} />
         <View style={styles.carouselContainer}>
           <Pressable style={styles.previousImage} onPress={gotoPreviousImage} />

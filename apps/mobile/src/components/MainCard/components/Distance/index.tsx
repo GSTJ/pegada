@@ -11,6 +11,8 @@ import { Container, DistanceText, styles } from "./styles";
 
 type DistanceProps = {
   dog: SwipeDog;
+  /** Keeps the slot, so nothing under it moves, but draws no chip. */
+  hidden?: boolean;
 };
 
 // TODO: Use i18n properly
@@ -35,10 +37,10 @@ const formatDistance = (distance: number, locale: string) => {
   );
 };
 
-const Distance: React.FC<DistanceProps> = ({ dog }) => {
+const Distance: React.FC<DistanceProps> = ({ dog, hidden = false }) => {
   const [_t, i18n] = useTranslation();
 
-  if (dog.distance === null || dog.distance === undefined) {
+  if (hidden || dog.distance === null || dog.distance === undefined) {
     return (
       <Container style={styles.container}>
         <View />
