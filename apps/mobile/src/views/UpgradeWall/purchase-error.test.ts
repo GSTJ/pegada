@@ -1,4 +1,4 @@
-import { mapPurchaseError } from "./purchase-error";
+import { isReceiptInUseError, mapPurchaseError } from "./purchase-error";
 
 const withCode = (code: unknown) => ({ code, message: "boom" });
 
@@ -9,6 +9,7 @@ describe("mapPurchaseError", () => {
     ["6", "already_owned"],
     ["7", "already_owned"],
     ["10", "network"],
+    ["15", "in_progress"],
     ["35", "network"],
     ["3", "not_allowed"],
     ["2", "store_problem"],
@@ -42,5 +43,25 @@ describe("mapPurchaseError", () => {
     expect(mapPurchaseError(undefined)).toBe("unknown");
     expect(mapPurchaseError({ code: { nested: true } })).toBe("unknown");
     expect(mapPurchaseError({ userCancelled: false })).toBe("unknown");
+  });
+});
+
+it("reads a PurchaseNotActiveError as not_active", () => {
+  const error = new Error("charged, not active");
+  error.name = "PurchaseNotActiveError";
+
+  expect(mapPurchaseError(error)).toBe("not_active");
+});
+
+describe("isReceiptInUseError", () => {
+  it("is true for RevenueCat code 7, string or number", () => {
+    expect(isReceiptInUseError(withCode("7"))).toBe(true);
+    expect(isReceiptInUseError(withCode(7))).toBe(true);
+  });
+
+  it("is false for anything else", () => {
+    expect(isReceiptInUseError(withCode("6"))).toBe(false);
+    expect(isReceiptInUseError(null)).toBe(false);
+    expect(isReceiptInUseError(new Error("x"))).toBe(false);
   });
 });

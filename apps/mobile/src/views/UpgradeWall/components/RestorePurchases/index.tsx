@@ -1,6 +1,7 @@
 import type { CustomerInfo } from "react-native-purchases";
 
 import * as React from "react";
+import { useEffect } from "react";
 import { ActivityIndicator, Alert } from "react-native";
 
 import { isDevice } from "expo-device";
@@ -12,11 +13,12 @@ import { useUnistyles } from "react-native-unistyles";
 
 import { PressableArea } from "@/components/pressable-area";
 import { Text } from "@/components/text";
+import { usePremiumActivation } from "@/hooks/use-premium-activation";
 import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { payments } from "@/services/payments";
 import { describeRestoreResult } from "@/views/UpgradeWall/components/RestorePurchases/restore-result";
-import { confirmPremium } from "@/views/UpgradeWall/use-confirm-premium";
+import { isReceiptInUseError } from "@/views/UpgradeWall/purchase-error";
 
 type RestorePurchasesProps = {
   /** Locks the link while a purchase is in flight. */
@@ -26,17 +28,25 @@ type RestorePurchasesProps = {
    * the paywall can mark itself as exited and not report a dismissal for it.
    */
   onRestored?: () => void;
+  /**
+   * Reports whether a restore is running, so the paywall can lock Close and the
+   * buy button while it does. A restore that closes the screen under a live
+   * purchase would be worse than a stuck button.
+   */
+  onPendingChange?: (pending: boolean) => void;
   /** `header` is the compact link, `footer` the quiet one in the legal footer. */
   variant?: "footer" | "header";
 };
 
 const RestorePurchases: React.FC<RestorePurchasesProps> = ({
   disabled,
+  onPendingChange,
   onRestored,
   variant = "header",
 }) => {
   const { t } = useTranslation();
   const { theme } = useUnistyles();
+  const { activate } = usePremiumActivation();
 
   const restore = useMutation<CustomerInfo | null>({
     mutationFn: payments.restorePurchases,
@@ -44,6 +54,17 @@ const RestorePurchases: React.FC<RestorePurchasesProps> = ({
       analytics.track({ event_type: "RestorePurchases" });
     },
     onError: (err) => {
+      // The receipt belongs to another Pegada account. Retrying never helps,
+      // so say what is actually going on.
+      if (isReceiptInUseError(err)) {
+        Alert.alert(
+          t("plans.restorePurchases.otherAccountTitle"),
+          t("plans.restorePurchases.otherAccountMessage"),
+        );
+
+        return;
+      }
+
       sendError(err);
 
       // If it's a simulator, an error is expected
@@ -70,7 +91,7 @@ const RestorePurchases: React.FC<RestorePurchasesProps> = ({
 
       onRestored?.();
       analytics.track({ event_type: "Restore Purchases Success" });
-      confirmPremium("restore").catch(sendError);
+      activate("restore").catch(sendError);
 
       // Close once, whether the alert is confirmed or dismissed.
       let closed = false;
@@ -88,6 +109,15 @@ const RestorePurchases: React.FC<RestorePurchasesProps> = ({
       );
     },
   });
+
+  const { isPending } = restore;
+
+  useEffect(() => {
+    onPendingChange?.(isPending);
+  }, [isPending, onPendingChange]);
+
+  // A restore cut short by the screen closing must not leave the paywall locked.
+  useEffect(() => () => onPendingChange?.(false), [onPendingChange]);
 
   return (
     <PressableArea

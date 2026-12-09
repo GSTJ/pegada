@@ -362,7 +362,9 @@
       "restoredMessage": "Que bom te ver de volta. O Premium está ativo nesta conta.",
       "emptyTitle": "Nenhuma compra encontrada",
       "emptyMessage": "Não encontramos uma assinatura ativa nesta conta Apple ou Google.",
-      "errorMessage": "Não conseguimos restaurar suas compras. Confira sua conexão e tente de novo."
+      "errorMessage": "Não conseguimos restaurar suas compras. Confira sua conexão e tente de novo.",
+      "otherAccountTitle": "Essa assinatura é de outra conta da Pegada",
+      "otherAccountMessage": "Ela está ligada a outra conta da Pegada. Entre com a conta que você usou para assinar."
     },
     "upgradeWall": {
       "yourDog": "o seu doguinho",
@@ -442,6 +444,8 @@
       "retry": "Tentar de novo",
       "notAllowedTitle": "Compras desativadas",
       "notAllowedMessage": "As compras estão bloqueadas neste aparelho. Confira o Tempo de Uso ou as configurações do aparelho e tente de novo.",
+      "notActiveTitle": "Pagamento recebido",
+      "notActiveMessage": "Estamos ativando o Premium. Pode levar alguns segundos para aparecer.",
       "cancel": "Cancelar"
     },
     "purchaseSuccess": {

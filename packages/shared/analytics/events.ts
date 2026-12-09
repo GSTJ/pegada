@@ -495,7 +495,7 @@ export type MobileEventProperties = {
     source?: "maestro_mock" | "store";
     trial?: boolean | null;
     trigger?: PaywallTrigger;
-    type: "cancel" | "error" | "pending" | "start" | "success";
+    type: "cancel" | "error" | "not_active" | "pending" | "start" | "success";
   };
 };
 

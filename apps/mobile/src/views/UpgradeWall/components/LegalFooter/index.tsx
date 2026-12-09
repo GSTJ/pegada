@@ -15,6 +15,8 @@ type LegalFooterProps = {
   /** Locks Restore while a purchase is in flight. */
   disabled?: boolean;
   onRestored?: () => void;
+  /** Passed to Restore: lets the paywall lock itself while a restore runs. */
+  onPendingChange?: (pending: boolean) => void;
   /** The billing period as a suffix such as "/yr", or "" when unknown. */
   periodSuffix: string;
   /** The renewal price, formatted by the store. Empty while no plan is picked. */
@@ -30,6 +32,7 @@ type LegalFooterProps = {
  */
 export const LegalFooter: React.FC<LegalFooterProps> = ({
   disabled,
+  onPendingChange,
   onRestored,
   periodSuffix,
   price,
@@ -95,6 +98,7 @@ export const LegalFooter: React.FC<LegalFooterProps> = ({
         </PressableArea>
         <RestorePurchases
           disabled={disabled}
+          onPendingChange={onPendingChange}
           onRestored={onRestored}
           variant="footer"
         />
@@ -114,7 +118,11 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: theme.spacing[4],
+    // Wraps instead of overflowing: the pt-BR labels do not fit one row on an
+    // SE-width screen.
+    flexWrap: "wrap",
+    columnGap: theme.spacing[4],
+    rowGap: theme.spacing[2],
   },
   link: {
     textDecorationLine: "underline",

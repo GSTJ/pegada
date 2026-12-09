@@ -19,11 +19,13 @@ import {
 } from "@/components/BottomAction/styles";
 import { Button } from "@/components/Button";
 import { api } from "@/contexts/trpc-provider";
+import { usePremiumActivation } from "@/hooks/use-premium-activation";
 import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { haptics } from "@/services/haptics";
 import { PaymentCacheKey, payments } from "@/services/payments";
 import { hasActivePremium } from "@/services/payments/premium";
+import { queryClient } from "@/services/query-client";
 import { ComparisonTable } from "@/views/UpgradeWall/components/ComparisonTable";
 import { LegalFooter } from "@/views/UpgradeWall/components/LegalFooter";
 import PlanPackages from "@/views/UpgradeWall/components/PlanPackages";
@@ -35,13 +37,20 @@ import {
   getUpgradeProperties,
   resolvePaywallTrigger,
 } from "@/views/UpgradeWall/paywall-analytics";
-import { getCopyKeys, getCopyOverride } from "@/views/UpgradeWall/paywall-copy";
+import {
+  getCopyKeys,
+  getCopyOverride,
+  interpolateCopy,
+} from "@/views/UpgradeWall/paywall-copy";
 import {
   getPurchaseLabels,
   getTrialDays,
 } from "@/views/UpgradeWall/paywall-cta";
-import { mapPurchaseError } from "@/views/UpgradeWall/purchase-error";
-import { confirmPremium } from "@/views/UpgradeWall/use-confirm-premium";
+import {
+  isReceiptInUseError,
+  mapPurchaseError,
+} from "@/views/UpgradeWall/purchase-error";
+import { holdSuccessOverlay } from "@/views/UpgradeWall/success-hold";
 import {
   getCachedIntroEligibility,
   useIntroEligibility,
@@ -80,14 +89,12 @@ const usePeriodSuffix = (pkg: PurchasesPackage | null | undefined) => {
   return `/${t(key, params)}`;
 };
 
-/** How long the success state holds the screen before it closes. */
-const SUCCESS_OVERLAY_MS = 1500;
-
 const UpgradeWall: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useUnistyles();
   const router = useRouter();
   const { i18n, t } = useTranslation();
+  const { activate } = usePremiumActivation();
 
   // Every caller passes its own reason (see the three `router.push` sites), so
   // conversion can be read per entry point rather than as one blended number.
@@ -163,7 +170,7 @@ const UpgradeWall: React.FC = () => {
   // it. The product's price list alone would say true for someone who already
   // used theirs.
   const upgradeProperties = (pkg: PurchasesPackage | null | undefined) => {
-    const properties = upgradeProperties(pkg);
+    const properties = getUpgradeProperties(pkg, paywallTrigger);
 
     return pkg
       ? {
@@ -175,17 +182,28 @@ const UpgradeWall: React.FC = () => {
       : properties;
   };
 
-  // The success overlay holds the screen for a beat, then closes it.
+  // The success overlay holds the screen until the server's first answer is in
+  // (never less than a beat, never more than ~3.5s), then closes it. The
+  // activation behind it keeps polling after the screen is gone.
   const [showSuccess, setShowSuccess] = useState(false);
+  const activationRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     if (!showSuccess) return;
 
-    const timer = setTimeout(() => {
-      router.back();
-    }, SUCCESS_OVERLAY_MS);
+    let cancelled = false;
+    const hold = holdSuccessOverlay(activationRef.current);
 
-    return () => clearTimeout(timer);
+    hold.done
+      .then(() => {
+        if (!cancelled) router.back();
+      })
+      .catch(sendError);
+
+    return () => {
+      cancelled = true;
+      hold.cancel();
+    };
   }, [router, showSuccess]);
 
   // Runs for a purchase and for an already-owned product that restored into
@@ -198,25 +216,79 @@ const UpgradeWall: React.FC = () => {
     hasExited.current = true;
     haptics.success();
 
-    analytics.track({
-      event_type: "Upgrade",
-      event_properties: {
-        ...upgradeProperties(latestOffering.current),
-        type: "success",
-        // Says whether the money was real. A sandbox receipt and the grant
-        // the Maestro flows hand themselves both land here otherwise
-        // indistinguishable from an App Store charge, and only the charge
-        // produces a RevenueCat webhook event on the server.
-        ...payments.describePurchase(customerInfo),
-      },
-    });
+    if (source === "restore") {
+      // A restore is not a sale. Counting it as `Upgrade success` would book
+      // revenue that already exists, so it reads as a restore instead.
+      analytics.track({ event_type: "Restore Purchases Success" });
+    } else {
+      analytics.track({
+        event_type: "Upgrade",
+        event_properties: {
+          ...upgradeProperties(latestOffering.current),
+          type: "success",
+          // Says whether the money was real. A sandbox receipt and the grant
+          // the Maestro flows hand themselves both land here otherwise
+          // indistinguishable from an App Store charge, and only the charge
+          // produces a RevenueCat webhook event on the server.
+          ...payments.describePurchase(customerInfo),
+        },
+      });
+    }
 
-    confirmPremium(source).catch(sendError);
+    activationRef.current = activate(source).catch(sendError);
     setShowSuccess(true);
   };
 
+  // The store charged but RevenueCat has no active entitlement yet. The money
+  // is real, so this is not an error: ask the server and RevenueCat once more,
+  // and close the paywall if either says Premium is on.
+  const handleNotActive = async (pkg: PurchasesPackage) => {
+    analytics.track({
+      event_type: "Upgrade",
+      event_properties: { ...upgradeProperties(pkg), type: "not_active" },
+    });
+
+    Alert.alert(
+      t("plans.purchaseErrors.notActiveTitle"),
+      t("plans.purchaseErrors.notActiveMessage"),
+    );
+
+    try {
+      const [activation, customerInfo] = await Promise.all([
+        activate("purchase"),
+        payments.getCustomerInfo().then((info) => {
+          if (info) {
+            queryClient.setQueryData([PaymentCacheKey.CustomerInfo], info);
+          }
+
+          return info;
+        }),
+      ]);
+
+      if (activation.confirmed || hasActivePremium(customerInfo)) {
+        hasExited.current = true;
+        haptics.success();
+        activationRef.current = Promise.resolve();
+        setShowSuccess(true);
+      }
+    } catch (error) {
+      sendError(error);
+    }
+  };
+
+  // One purchase at a time: a second tap before the store sheet is up would
+  // start a second purchase. The mutation's own `isPending` lags a render.
+  const purchaseInFlight = useRef(false);
+
   const purchasePackage = useMutation({
     mutationFn: payments.purchasePackage,
+    onSettled: (_data, error) => {
+      // A second purchase refused as already in progress leaves the first one
+      // live, so its guard stays up until that one settles.
+      if (error && mapPurchaseError(error) === "in_progress") return;
+
+      purchaseInFlight.current = false;
+    },
     onMutate: () => {
       analytics.track({
         event_type: "Upgrade",
@@ -232,6 +304,16 @@ const UpgradeWall: React.FC = () => {
     onError: async (e, pkg) => {
       const kind = mapPurchaseError(e);
       const properties = upgradeProperties(pkg);
+
+      // The store is already handling a purchase from an earlier tap. Nothing
+      // went wrong, and the first one will report back by itself.
+      if (kind === "in_progress") return;
+
+      if (kind === "not_active") {
+        sendError(e);
+
+        return handleNotActive(pkg);
+      }
 
       if (kind === "cancelled") {
         return analytics.track({
@@ -265,6 +347,17 @@ const UpgradeWall: React.FC = () => {
           }
         } catch (restoreError) {
           sendError(restoreError);
+
+          // The receipt is tied to a different Pegada account. Restoring again
+          // will not change that, so say it instead of a vague error.
+          if (isReceiptInUseError(restoreError)) {
+            haptics.error();
+
+            return Alert.alert(
+              t("plans.restorePurchases.otherAccountTitle"),
+              t("plans.restorePurchases.otherAccountMessage"),
+            );
+          }
         }
       }
 
@@ -287,7 +380,10 @@ const UpgradeWall: React.FC = () => {
           [
             { style: "cancel", text: t("plans.purchaseErrors.cancel") },
             {
-              onPress: () => purchasePackage.mutate(pkg),
+              onPress: () => {
+                purchaseInFlight.current = true;
+                purchasePackage.mutate(pkg);
+              },
               text: t("plans.purchaseErrors.retry"),
             },
           ],
@@ -308,7 +404,8 @@ const UpgradeWall: React.FC = () => {
   // Plans, Restore and Close all stand still while the store sheet is up and
   // while the success overlay shows. Closing mid-purchase would unmount the
   // screen and the success path would never run.
-  const locked = purchasePackage.isPending || showSuccess;
+  const [restorePending, setRestorePending] = useState(false);
+  const locked = purchasePackage.isPending || showSuccess || restorePending;
 
   const [footerHeight, setFooterHeight] = useState(0);
 
@@ -332,8 +429,12 @@ const UpgradeWall: React.FC = () => {
     paywallTrigger,
     i18n.language,
   );
-  const headline = copyOverride.headline ?? t(copyKeys.headline, copyParams);
-  const subtitle = copyOverride.subtitle ?? t(copyKeys.subtitle, copyParams);
+  const headline =
+    interpolateCopy(copyOverride.headline, copyParams) ??
+    t(copyKeys.headline, copyParams);
+  const subtitle =
+    interpolateCopy(copyOverride.subtitle, copyParams) ??
+    t(copyKeys.subtitle, copyParams);
 
   const product = selectedOffering?.product;
   const trialDays = product
@@ -455,7 +556,10 @@ const UpgradeWall: React.FC = () => {
         <Button
           testID="upgrade-wall-purchase-cta"
           onPress={() => {
-            if (selectedOffering) purchasePackage.mutate(selectedOffering);
+            if (!selectedOffering || purchaseInFlight.current) return;
+
+            purchaseInFlight.current = true;
+            purchasePackage.mutate(selectedOffering);
           }}
           disabled={!selectedOffering || locked}
           // Only a purchase in flight spins. With no plans (still loading, or
@@ -468,6 +572,7 @@ const UpgradeWall: React.FC = () => {
         </Button>
         <LegalFooter
           disabled={locked}
+          onPendingChange={setRestorePending}
           onRestored={() => {
             hasExited.current = true;
           }}

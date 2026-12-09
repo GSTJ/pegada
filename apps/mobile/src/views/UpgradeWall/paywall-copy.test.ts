@@ -1,4 +1,9 @@
-import { getCopyBucket, getCopyKeys, getCopyOverride } from "./paywall-copy";
+import {
+  getCopyBucket,
+  getCopyKeys,
+  getCopyOverride,
+  interpolateCopy,
+} from "./paywall-copy";
 
 describe("getCopyBucket", () => {
   it.each([
@@ -109,5 +114,21 @@ describe("the shipped copy", () => {
       expect(typeof read(catalogue, keys.headline)).toBe("string");
       expect(typeof read(catalogue, keys.subtitle)).toBe("string");
     }
+  });
+});
+
+describe("interpolateCopy", () => {
+  it("fills the same params the i18n copy gets", () => {
+    expect(
+      interpolateCopy("Get more matches for {{name}}", { name: "Rex" }),
+    ).toBe("Get more matches for Rex");
+    expect(interpolateCopy("{{ name }} and {{name}}", { name: "Rex" })).toBe(
+      "Rex and Rex",
+    );
+  });
+
+  it("leaves unknown placeholders alone and passes undefined through", () => {
+    expect(interpolateCopy("Hi {{other}}", { name: "Rex" })).toBe("Hi {{other}}");
+    expect(interpolateCopy(undefined, { name: "Rex" })).toBeUndefined();
   });
 });

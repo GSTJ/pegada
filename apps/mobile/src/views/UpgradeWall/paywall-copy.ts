@@ -92,3 +92,16 @@ export const getCopyOverride = (
     subtitle: asText(Reflect.get(entry, "subtitle")),
   };
 };
+
+/**
+ * Fills `{{name}}` style placeholders in an offering's copy override, so the
+ * remote words get the same params the shipped i18n copy does. An unknown
+ * placeholder stays as written rather than turning into "undefined".
+ */
+export const interpolateCopy = (
+  text: string | undefined,
+  params: Record<string, string>,
+): string | undefined =>
+  text?.replaceAll(/{{\s*(\w+)\s*}}/g, (match, key: string) =>
+    Object.hasOwn(params, key) ? (params[key] ?? match) : match,
+  );

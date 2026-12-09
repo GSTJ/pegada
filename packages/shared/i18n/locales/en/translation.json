@@ -327,7 +327,9 @@
       "restoredMessage": "Welcome back. Premium is on for this account.",
       "emptyTitle": "No purchases found",
       "emptyMessage": "We couldn't find an active subscription for this Apple ID or Google account.",
-      "errorMessage": "We couldn't restore your purchases. Check your connection and try again."
+      "errorMessage": "We couldn't restore your purchases. Check your connection and try again.",
+      "otherAccountTitle": "This subscription belongs to another Pegada account",
+      "otherAccountMessage": "It's tied to a different Pegada account. Sign in with the account you subscribed with to use it."
     },
     "upgradeWall": {
       "yourDog": "your dog",
@@ -407,6 +409,8 @@
       "retry": "Try again",
       "notAllowedTitle": "Purchases are turned off",
       "notAllowedMessage": "Purchases are restricted on this device. Check your Screen Time or device settings and try again.",
+      "notActiveTitle": "Payment received",
+      "notActiveMessage": "We're activating Premium now. It can take a few seconds to show up.",
       "cancel": "Cancel"
     },
     "purchaseSuccess": {

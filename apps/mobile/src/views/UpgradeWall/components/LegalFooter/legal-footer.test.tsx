@@ -18,6 +18,17 @@ jest.mock<Record<string, unknown>>("react-native", () => {
       createElement("div", null, children),
   };
 });
+jest.mock<Record<string, unknown>>("react-native-unistyles", () => ({
+  StyleSheet: {
+    create: (
+      styles: Record<string, unknown> | ((theme: unknown) => unknown),
+    ) =>
+      typeof styles === "function"
+        ? styles({ spacing: new Proxy({}, { get: () => 0 }) })
+        : styles,
+  },
+  useUnistyles: () => ({ theme: { dark: false, spacing: {} } }),
+}));
 jest.mock<Record<string, unknown>>("@/components/text", () => {
   const { createElement } = require("react");
 

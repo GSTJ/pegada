@@ -596,7 +596,7 @@ const getIntroEligibility = async (pkg: PurchasesPackage): Promise<boolean> => {
   const { product } = pkg;
 
   if (Platform.OS === "android") {
-    return product.defaultOption?.freeTrialPhase != null;
+    return product.defaultOption?.freePhase != null;
   }
 
   // No intro offer on the product, nothing to be eligible for.
