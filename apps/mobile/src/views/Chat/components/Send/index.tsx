@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { PostHogMaskView } from "posthog-react-native";
 import { useTranslation } from "react-i18next";
 
 import { useKeyboardAwareSafeAreaInsets } from "@/hooks/use-keyboard-aware-safe-area-insets";
@@ -33,18 +34,20 @@ const Send = () => {
         },
       ]}
     >
-      <Input
-        testID="chat-input"
-        value={message}
-        onChangeText={setMessage}
-        onSubmitEditing={handleSubmit}
-        returnKeyType="send"
-        autoCapitalize="none"
-        enablesReturnKeyAutomatically
-        blurOnSubmit={false}
-        placeholder={t("send.placeholder")}
-        style={styles.input}
-      />
+      <PostHogMaskView>
+        <Input
+          testID="chat-input"
+          value={message}
+          onChangeText={setMessage}
+          onSubmitEditing={handleSubmit}
+          returnKeyType="send"
+          autoCapitalize="none"
+          enablesReturnKeyAutomatically
+          blurOnSubmit={false}
+          placeholder={t("send.placeholder")}
+          style={styles.input}
+        />
+      </PostHogMaskView>
     </Container>
   );
 };

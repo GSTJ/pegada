@@ -1,6 +1,6 @@
 import type { SwipeDog } from "@/store/reducers/dogs/swipe";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as React from "react";
 import { Pressable, View } from "react-native";
 
@@ -16,9 +16,11 @@ import {
 
 import { PressableArea } from "@/components/pressable-area";
 import { getTrcpContext } from "@/contexts/trcp-context";
+import { analytics } from "@/services/analytics";
 import { haptics } from "@/services/haptics";
 import { SceneName } from "@/types/scene-name";
 
+import { createPhotoBrowseTracker } from "./photo-browse-tracker";
 import Distance from "./components/Distance";
 import Pagination from "./components/Pagination";
 import PersonalInfo from "./components/PersonalInfo";
@@ -47,6 +49,15 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
   const { images = [] } = dog;
   const [currentImage, setCurrentImage] = useState(startImageIndex);
   const router = useRouter();
+  // One tracker for the life of this card, so each photo index reports once.
+  const browseTracker = useRef(
+    createPhotoBrowseTracker(startImageIndex, (index) =>
+      analytics.track({
+        event_type: "Card Photo Browsed",
+        event_properties: { index },
+      }),
+    ),
+  );
   const reduceMotion = useReducedMotion();
 
   const tilt = useSharedValue(0);
@@ -62,6 +73,7 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
       params: {
         id: dog.id,
         currentImageIndex: currentImage,
+        source: "deck",
       },
     });
   };
@@ -80,7 +92,10 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
     // Not ideal to be here, but improves UX a little - just a quick fix
     if (images.length <= 1 && shouldShowPersonalInfo) return openUserProfile();
 
-    if (currentImage !== 0) return setCurrentImage((index) => index - 1);
+    if (currentImage !== 0) {
+      browseTracker.current(currentImage - 1);
+      return setCurrentImage((index) => index - 1);
+    }
 
     showPhotoEdge(-EDGE_TILT);
   };
@@ -91,6 +106,7 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
     if (images.length <= 1 && shouldShowPersonalInfo) return openUserProfile();
 
     if (currentImage + 1 < images.length) {
+      browseTracker.current(currentImage + 1);
       return setCurrentImage((index) => index + 1);
     }
     showPhotoEdge(EDGE_TILT);
