@@ -1,6 +1,7 @@
 import prisma from "@pegada/database";
 import { breedData } from "@pegada/database/fixtures/breed-data";
 import { generateFakeUserWithDog } from "@pegada/database/fixtures/generate-fake-user-with-dog";
+import { Language } from "@pegada/shared/i18n/types/types";
 import { Prisma } from "@prisma/client";
 
 import * as reengagementCadence from "./reengagement-cadence";
@@ -15,6 +16,7 @@ import {
   selectNewDogsNearbyCandidates,
   selectUnansweredMatchCandidates,
 } from "./reengagement-service";
+import { TranslationService } from "./translation-service";
 
 jest.mock("../shared/observability", () => ({
   observability: {
@@ -421,6 +423,42 @@ describe("selectNewDogsNearbyCandidates", () => {
     expect(candidates[0]?.dedupeKey).toContain(`:${user.id}:3d:`);
   });
 
+  it("writes the nudge in the owner's own language", async () => {
+    const english = await seedInactiveOwnerWithNewDogs(3);
+    await prisma.user.update({
+      where: { id: english.user.id },
+      data: { language: Language.EnUs, country: "Brasil" },
+    });
+
+    const [candidate] = await selectNewDogsNearbyCandidates(NOW);
+
+    expect(candidate?.title).toBe(
+      TranslationService.translate(
+        "server:notification.reengagement.newDogsNearby.title",
+        { lng: Language.EnUs, amount: 3 },
+      ),
+    );
+    expect(candidate?.title).toContain("new dogs near you");
+    expect(candidate?.body).toBe("Come see who just arrived 👀");
+  });
+
+  it("reads a Brazilian owner with no language on file as pt-BR", async () => {
+    const { user } = await seedInactiveOwnerWithNewDogs(3);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { language: null, country: "Brasil" },
+    });
+
+    const [candidate] = await selectNewDogsNearbyCandidates(NOW);
+
+    expect(candidate?.title).toBe(
+      TranslationService.translate(
+        "server:notification.reengagement.newDogsNearby.title",
+        { lng: Language.PtBr, amount: 3 },
+      ),
+    );
+  });
+
   it("stays quiet when fewer than three new dogs arrived", async () => {
     await seedInactiveOwnerWithNewDogs(2);
 
@@ -598,6 +636,36 @@ describe("selectLikesWaitingCandidates", () => {
       url: "swipe",
       dedupeKey: `${REENGAGEMENT_KINDS.LIKES_WAITING}:${user.id}:${interest.id}`,
     });
+  });
+
+  it("writes the nudge in the owner's own language", async () => {
+    const { user, liked } = await seedWaitingLike(30);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { language: Language.EnUs, country: "Brasil" },
+    });
+
+    const [candidate] = await selectLikesWaitingCandidates(NOW);
+
+    expect(candidate?.title).toBe(`🐶 ${liked.name} has likes waiting 🩷`);
+    expect(candidate?.body).toBe("Someone is hoping you like them back");
+  });
+
+  it("reads an owner with no language and no country on file as pt-BR", async () => {
+    const { user, liked } = await seedWaitingLike(30);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { language: null, country: null },
+    });
+
+    const [candidate] = await selectLikesWaitingCandidates(NOW);
+
+    expect(candidate?.title).toBe(
+      TranslationService.translate(
+        "server:notification.reengagement.likesWaiting.title",
+        { lng: Language.PtBr, name: liked.name },
+      ),
+    );
   });
 
   it("skips a like that is still fresh", async () => {

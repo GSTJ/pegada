@@ -27,6 +27,12 @@ describe("resolveRecipientLanguage", () => {
     );
   });
 
+  it("does not read the English spelling of Brazil as Portuguese", () => {
+    expect(
+      resolveRecipientLanguage({ language: null, country: "Brazil" }, "en-US"),
+    ).toBe(Language.EnUs);
+  });
+
   it("falls back to the sender's language for an unknown recipient", () => {
     expect(
       resolveRecipientLanguage({ language: null, country: null }, "pt-BR"),

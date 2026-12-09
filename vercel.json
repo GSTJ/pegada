@@ -7,7 +7,7 @@
     },
     {
       "path": "/api/cron/trial-reminder",
-      "schedule": "0 */6 * * *"
+      "schedule": "0 * * * *"
     }
   ],
   "functions": {

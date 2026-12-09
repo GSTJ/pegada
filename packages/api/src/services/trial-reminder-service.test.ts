@@ -6,6 +6,8 @@ import { TranslationService } from "./translation-service";
 import {
   claimTrialReminder,
   formatPrice,
+  isDaytimeFor,
+  releaseTrialReminder,
   selectTrialReminderCandidates,
   TrialReminderService,
 } from "./trial-reminder-service";
@@ -35,9 +37,12 @@ const enqueuePushNotification = jest.mocked(
   PushNotificationService.enqueuePushNotification,
 );
 
-const NOW = new Date("2026-12-09T12:00:00.000Z");
+// 12:00 in America/Sao_Paulo, the clock a user without coordinates is read on.
+const NOW = new Date("2026-12-09T15:00:00.000Z");
 const PUSH_TOKEN = "ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]";
 const PRODUCT_ID = "pegada_premium_annual";
+const NO_PRICE_EN =
+  "You'll be charged for Premium when it ends unless you cancel before then, in Settings > Subscriptions.";
 
 const hoursFromNow = (hours: number) =>
   new Date(NOW.getTime() + hours * 60 * 60 * 1000);
@@ -55,6 +60,8 @@ type EventInput = {
   environment?: string;
   productId?: string | null;
   purchasedAt?: Date;
+  countryCode?: string;
+  raw?: Record<string, unknown>;
 };
 
 const seedEvent = (userId: string | null, input: EventInput = {}) => {
@@ -76,7 +83,7 @@ const seedEvent = (userId: string | null, input: EventInput = {}) => {
           ? hoursFromNow(48)
           : input.expirationAt,
       environment: input.environment ?? "PRODUCTION",
-      raw: {},
+      raw: input.raw ?? { country_code: input.countryCode ?? "BR" },
       createdAt: input.createdAt ?? hoursFromNow(-120),
     },
   });
@@ -92,19 +99,28 @@ const seedUser = (overrides: Record<string, unknown> = {}) =>
     },
   });
 
-/** A real paid purchase of the same product, which is where the price comes from. */
+/**
+ * A real paid first purchase of the same product, which is where the price
+ * comes from. A year long by default, which is what the annual product is.
+ */
 const seedPaidPrice = (
   price: number,
   currency = "BRL",
   environment = "PRODUCTION",
-) =>
-  seedEvent(null, {
+  { days = 365, ...rest }: EventInput & { days?: number } = {},
+) => {
+  const purchasedAt = hoursFromNow(-24 * 30);
+
+  return seedEvent(null, {
     periodType: "NORMAL",
     price,
     currency,
     environment,
-    expirationAt: hoursFromNow(24 * 300),
+    purchasedAt,
+    expirationAt: new Date(purchasedAt.getTime() + days * 24 * 60 * 60 * 1000),
+    ...rest,
   });
+};
 
 beforeEach(async () => {
   enqueuePushNotification.mockClear();
@@ -147,6 +163,7 @@ describe("selectTrialReminderCandidates", () => {
       candidates: 0,
       sent: 0,
       alreadySent: 0,
+      deferred: 0,
       failed: 0,
     });
     expect(enqueuePushNotification).not.toHaveBeenCalled();
@@ -283,6 +300,7 @@ describe("claimTrialReminder", () => {
       where: { id: trial.id },
     });
     expect(stored?.raw).toStrictEqual({
+      country_code: "BR",
       trialReminderSentAt: NOW.toISOString(),
     });
   });
@@ -334,6 +352,7 @@ describe("TrialReminderService.run", () => {
       candidates: 1,
       sent: 1,
       alreadySent: 0,
+      deferred: 0,
       failed: 0,
     });
     expect(second.sent).toBe(0);
@@ -368,8 +387,9 @@ describe("TrialReminderService.run", () => {
 
     await TrialReminderService.run(NOW);
 
-    const price = formatPrice(199.9, "BRL", Language.PtBr);
-    expect(price).toMatch(/199,90/);
+    const amount = formatPrice(199.9, "BRL", Language.PtBr);
+    expect(amount).toMatch(/199,90/);
+    const price = `${amount}/ano`;
     expect(enqueuePushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         title: copy("server:notification.trialReminder.title", Language.PtBr),
@@ -387,12 +407,12 @@ describe("TrialReminderService.run", () => {
 
     await TrialReminderService.run(NOW);
 
-    const price = formatPrice(199.9, "BRL", Language.EnUs);
-    expect(price).toMatch(/199\.90/);
+    const amount = formatPrice(199.9, "BRL", Language.EnUs);
+    expect(amount).toMatch(/199\.90/);
     expect(enqueuePushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Your Premium trial ends in 2 days",
-        body: `You'll be charged ${price} unless you cancel in Settings.`,
+        body: `You'll be charged ${amount}/year when it ends unless you cancel before then, in Settings > Subscriptions.`,
       }),
     );
   });
@@ -406,7 +426,7 @@ describe("TrialReminderService.run", () => {
 
     expect(enqueuePushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: expect.stringContaining("cancel in Google Play."),
+        body: expect.stringContaining("cancel before then, in Google Play > Subscriptions."),
       }),
     );
   });
@@ -419,7 +439,7 @@ describe("TrialReminderService.run", () => {
 
     expect(enqueuePushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: "You'll be charged for Premium unless you cancel in Settings.",
+        body: NO_PRICE_EN,
       }),
     );
   });
@@ -439,7 +459,7 @@ describe("TrialReminderService.run", () => {
 
     expect(enqueuePushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: "You'll be charged for Premium unless you cancel in Settings.",
+        body: NO_PRICE_EN,
       }),
     );
   });
@@ -455,6 +475,223 @@ describe("TrialReminderService.run", () => {
         title: "Seu teste do Premium termina em 2 dias",
       }),
     );
+  });
+});
+
+describe("price lookup", () => {
+  const sentBody = () =>
+    enqueuePushNotification.mock.calls[0]?.[0]?.body as string;
+
+  it("states a monthly period after the price, in the user's language", async () => {
+    await seedPaidPrice(29.9, "BRL", "PRODUCTION", { days: 30 });
+    const user = await seedUser({ language: Language.PtBr });
+    await seedEvent(user.id);
+
+    await TrialReminderService.run(NOW);
+
+    expect(sentBody()).toContain(
+      `${formatPrice(29.9, "BRL", Language.PtBr)}/mês`,
+    );
+  });
+
+  it("leaves the price out when the period is not a month or a year", async () => {
+    await seedPaidPrice(9.9, "BRL", "PRODUCTION", { days: 7 });
+    const user = await seedUser({ language: Language.EnUs });
+    await seedEvent(user.id);
+
+    await TrialReminderService.run(NOW);
+
+    expect(sentBody()).toBe(NO_PRICE_EN);
+  });
+
+  it("does not read a price from a renewal, which can carry a grandfathered amount", async () => {
+    await seedPaidPrice(49.9, "BRL", "PRODUCTION", { type: "RENEWAL" });
+    const user = await seedUser({ language: Language.EnUs });
+    await seedEvent(user.id);
+
+    await TrialReminderService.run(NOW);
+
+    expect(sentBody()).toBe(NO_PRICE_EN);
+  });
+
+  it("only reads a price from the same storefront country as the trial", async () => {
+    await seedPaidPrice(199.9, "BRL", "PRODUCTION", { countryCode: "PT" });
+    const user = await seedUser({ language: Language.EnUs });
+    await seedEvent(user.id, { countryCode: "BR" });
+
+    await TrialReminderService.run(NOW);
+
+    expect(sentBody()).toBe(NO_PRICE_EN);
+  });
+
+  it("prices the plan the user switched to, not the trial's", async () => {
+    const annual = "pegada_premium_annual";
+    const monthly = "pegada_premium_monthly";
+    await seedPaidPrice(199.9, "BRL", "PRODUCTION", { productId: annual });
+    await seedPaidPrice(29.9, "BRL", "PRODUCTION", {
+      productId: monthly,
+      days: 30,
+    });
+    const user = await seedUser({ language: Language.EnUs });
+    await seedEvent(user.id, { productId: annual });
+    await seedEvent(user.id, {
+      type: "PRODUCT_CHANGE",
+      createdAt: hoursFromNow(-24),
+      periodType: "TRIAL",
+      productId: annual,
+      raw: { country_code: "BR", new_product_id: monthly },
+    });
+
+    await TrialReminderService.run(NOW);
+
+    expect(sentBody()).toContain(
+      `${formatPrice(29.9, "BRL", Language.EnUs)}/month`,
+    );
+    expect(sentBody()).not.toContain("199");
+  });
+
+  it("falls back to the no price copy when the plan change names no product", async () => {
+    await seedPaidPrice(199.9, "BRL");
+    const user = await seedUser({ language: Language.EnUs });
+    await seedEvent(user.id);
+    await seedEvent(user.id, {
+      type: "PRODUCT_CHANGE",
+      createdAt: hoursFromNow(-24),
+      raw: { country_code: "BR", new_product_id: null },
+    });
+
+    await TrialReminderService.run(NOW);
+
+    expect(sentBody()).toBe(NO_PRICE_EN);
+  });
+
+  it("falls back to the no price copy when nobody has paid for the new plan yet", async () => {
+    await seedPaidPrice(199.9, "BRL");
+    const user = await seedUser({ language: Language.EnUs });
+    await seedEvent(user.id);
+    await seedEvent(user.id, {
+      type: "PRODUCT_CHANGE",
+      createdAt: hoursFromNow(-24),
+      raw: { country_code: "BR", new_product_id: "pegada_premium_weekly" },
+    });
+
+    await TrialReminderService.run(NOW);
+
+    expect(sentBody()).toBe(NO_PRICE_EN);
+  });
+});
+
+describe("selection filters in the query", () => {
+  it("leaves out a trial that was already reminded", async () => {
+    const user = await seedUser();
+    const trial = await seedEvent(user.id);
+    await claimTrialReminder(trial.id, NOW);
+
+    await expect(selectTrialReminderCandidates(NOW)).resolves.toStrictEqual([]);
+  });
+
+  it("does not let reminded or cancelled trials use up the row cap", async () => {
+    const [reminded, cancelled, waiting] = await Promise.all([
+      seedUser(),
+      seedUser(),
+      seedUser(),
+    ]);
+    const done = await seedEvent(reminded.id, { expirationAt: hoursFromNow(37) });
+    await claimTrialReminder(done.id, NOW);
+    await seedEvent(cancelled.id, { expirationAt: hoursFromNow(37) });
+    await seedEvent(cancelled.id, {
+      type: "CANCELLATION",
+      createdAt: hoursFromNow(-1),
+    });
+    await seedEvent(waiting.id, { expirationAt: hoursFromNow(59) });
+
+    // The two earlier-ending trials are ahead of this one in the ordering and
+    // would take both slots of a cap of two if they were filtered afterwards.
+    const candidates = await selectTrialReminderCandidates(NOW, 1);
+
+    expect(candidates.map(({ userId }) => userId)).toStrictEqual([waiting.id]);
+  });
+});
+
+describe("quiet hours", () => {
+  it("claims and sends nothing outside the user's daytime, then sends once it is daytime", async () => {
+    // Longitude 0 reads the local hour straight off UTC.
+    const user = await seedUser({ longitude: 0 });
+    const trial = await seedEvent(user.id, { expirationAt: hoursFromNow(40) });
+
+    const night = new Date("2026-12-09T03:00:00.000Z");
+    const quiet = await TrialReminderService.run(night);
+
+    expect(quiet).toStrictEqual({
+      candidates: 1,
+      sent: 0,
+      alreadySent: 0,
+      deferred: 1,
+      failed: 0,
+    });
+    expect(enqueuePushNotification).not.toHaveBeenCalled();
+    const unclaimed = await prisma.subscriptionEvent.findUnique({
+      where: { id: trial.id },
+    });
+    expect(unclaimed?.raw).not.toHaveProperty("trialReminderSentAt");
+
+    const day = new Date("2026-12-09T15:00:00.000Z");
+    const loud = await TrialReminderService.run(day);
+
+    expect(loud.sent).toBe(1);
+    expect(enqueuePushNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [9, false],
+    [10, true],
+    [20, true],
+    [21, false],
+  ])("local hour %i is daytime: %s", (hour, expected) => {
+    const at = new Date(Date.UTC(2026, 11, 9, hour));
+
+    expect(isDaytimeFor(0, at)).toBe(expected);
+  });
+
+  it("reads users without coordinates on America/Sao_Paulo time", () => {
+    expect(isDaytimeFor(null, new Date("2026-12-09T13:00:00.000Z"))).toBe(true);
+    expect(isDaytimeFor(null, new Date("2026-12-09T03:00:00.000Z"))).toBe(
+      false,
+    );
+  });
+});
+
+describe("a failed hand off to the push queue", () => {
+  it("gives the claim back, counts the failure and sends on the next run", async () => {
+    const user = await seedUser();
+    const trial = await seedEvent(user.id);
+    enqueuePushNotification.mockRejectedValueOnce(new Error("queue is down"));
+
+    const failed = await TrialReminderService.run(NOW);
+
+    expect(failed).toMatchObject({ candidates: 1, sent: 0, failed: 1 });
+    const stored = await prisma.subscriptionEvent.findUnique({
+      where: { id: trial.id },
+    });
+    expect(stored?.raw).toStrictEqual({ country_code: "BR" });
+
+    const retried = await TrialReminderService.run(hoursFromNow(1));
+
+    expect(retried).toMatchObject({ sent: 1, failed: 0 });
+    expect(enqueuePushNotification).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases only the claim it took", async () => {
+    const user = await seedUser();
+    const trial = await seedEvent(user.id);
+    await claimTrialReminder(trial.id, NOW);
+
+    await releaseTrialReminder(trial.id, hoursFromNow(1));
+
+    const stored = await prisma.subscriptionEvent.findUnique({
+      where: { id: trial.id },
+    });
+    expect(stored?.raw).toHaveProperty("trialReminderSentAt");
   });
 });
 

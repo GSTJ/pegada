@@ -5,8 +5,10 @@
 ALTER TABLE "User" ADD COLUMN "language" TEXT;
 
 -- Users located in Brazil get pt-BR. The geocoder stores the country as
--- display text in the phone's language, hence the spellings. Anyone else stays
--- null until the app syncs their real language.
+-- display text in the phone's language, and a Portuguese phone writes it
+-- "Brasil" (an English phone writes "Brazil", and that user most likely reads
+-- English, so they are left for the app to sync). Anyone else stays null until
+-- the app syncs their real language.
 UPDATE "User"
 SET "language" = 'pt-BR'
-WHERE lower(trim("country")) IN ('br', 'brazil', 'brasil');
+WHERE lower(trim("country")) IN ('br', 'brasil');

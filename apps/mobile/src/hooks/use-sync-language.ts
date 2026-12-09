@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { AppState } from "react-native";
 
 import i18n from "@/i18n";
 import { getTrcpContext } from "@/contexts/trcp-context";
@@ -12,7 +13,9 @@ import { createLanguageSync } from "@/services/sync-language";
  * Mounted inside the signed-in group: the mutation needs a session, and a
  * signed-out device has no user row to write to. The language can change while
  * the app is open (the profile picker), hence the listener on top of the mount
- * call.
+ * call. A send that failed (offline at launch, a 5xx) is forgotten by the sync,
+ * so coming back to the foreground asks again instead of waiting for the next
+ * mount, which on a device that stays in memory can be days away.
  */
 export const useSyncLanguage = () => {
   useEffect(() => {
@@ -27,8 +30,13 @@ export const useSyncLanguage = () => {
     const onLanguageChanged = (language: string) => sync(language);
     i18n.on("languageChanged", onLanguageChanged);
 
+    const appState = AppState.addEventListener("change", (status) => {
+      if (status === "active") sync(i18n.resolvedLanguage ?? i18n.language);
+    });
+
     return () => {
       i18n.off("languageChanged", onLanguageChanged);
+      appState.remove();
     };
   }, []);
 };

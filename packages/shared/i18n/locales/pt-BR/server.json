@@ -37,10 +37,12 @@
     },
     "trialReminder": {
       "title": "Seu teste do Premium termina em 2 dias",
-      "body": "A cobrança de {{price}} acontece se você não cancelar nos Ajustes.",
-      "bodyNoPrice": "A cobrança do Premium acontece se você não cancelar nos Ajustes.",
-      "bodyPlay": "A cobrança de {{price}} acontece se você não cancelar no Google Play.",
-      "bodyPlayNoPrice": "A cobrança do Premium acontece se você não cancelar no Google Play."
+      "body": "A cobrança de {{price}} acontece quando o teste acabar, a não ser que você cancele antes, em Ajustes > Assinaturas.",
+      "bodyNoPrice": "A cobrança do Premium acontece quando o teste acabar, a não ser que você cancele antes, em Ajustes > Assinaturas.",
+      "bodyPlay": "A cobrança de {{price}} acontece quando o teste acabar, a não ser que você cancele antes, no Google Play > Assinaturas.",
+      "bodyPlayNoPrice": "A cobrança do Premium acontece quando o teste acabar, a não ser que você cancele antes, no Google Play > Assinaturas.",
+      "perMonth": "{{price}}/mês",
+      "perYear": "{{price}}/ano"
     }
   }
 }

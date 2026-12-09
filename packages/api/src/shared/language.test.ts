@@ -25,11 +25,11 @@ describe("toSupportedLanguage", () => {
 });
 
 describe("isBrazil", () => {
-  it.each(["BR", "br", "Brazil", "brasil", " Brasil "])("accepts %s", (value) => {
+  it.each(["BR", "br", "brasil", " Brasil "])("accepts %s", (value) => {
     expect(isBrazil(value)).toBe(true);
   });
 
-  it.each(["United States", "Portugal", "", null, undefined])(
+  it.each(["Brazil", "United States", "Portugal", "", null, undefined])(
     "rejects %p",
     (value) => {
       expect(isBrazil(value)).toBe(false);

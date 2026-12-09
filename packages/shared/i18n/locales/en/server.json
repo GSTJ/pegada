@@ -37,10 +37,12 @@
     },
     "trialReminder": {
       "title": "Your Premium trial ends in 2 days",
-      "body": "You'll be charged {{price}} unless you cancel in Settings.",
-      "bodyNoPrice": "You'll be charged for Premium unless you cancel in Settings.",
-      "bodyPlay": "You'll be charged {{price}} unless you cancel in Google Play.",
-      "bodyPlayNoPrice": "You'll be charged for Premium unless you cancel in Google Play."
+      "body": "You'll be charged {{price}} when it ends unless you cancel before then, in Settings > Subscriptions.",
+      "bodyNoPrice": "You'll be charged for Premium when it ends unless you cancel before then, in Settings > Subscriptions.",
+      "bodyPlay": "You'll be charged {{price}} when it ends unless you cancel before then, in Google Play > Subscriptions.",
+      "bodyPlayNoPrice": "You'll be charged for Premium when it ends unless you cancel before then, in Google Play > Subscriptions.",
+      "perMonth": "{{price}}/month",
+      "perYear": "{{price}}/year"
     }
   }
 }

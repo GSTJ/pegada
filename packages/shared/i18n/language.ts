@@ -34,10 +34,12 @@ export const toSupportedLanguage = (
 
 /**
  * The geocoder stores the country as display text in the phone's language, so
- * Brazil shows up as "Brazil", "Brasil" or the bare ISO code. The backfill
- * migration matches the same spellings.
+ * Brazil shows up as "Brasil" on a Portuguese phone or as the bare ISO code.
+ * "Brazil" is left out on purpose: that spelling comes from an English phone,
+ * and its owner most likely reads English. The backfill migration matches the
+ * same two spellings.
  */
-const BRAZIL_SPELLINGS = new Set(["br", "brazil", "brasil"]);
+const BRAZIL_SPELLINGS = new Set(["br", "brasil"]);
 
 export const isBrazil = (country: string | null | undefined) =>
   typeof country === "string" &&
