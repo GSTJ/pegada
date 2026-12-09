@@ -67,8 +67,8 @@ tags:
 # equivalent post-login Swipe capture in flows 21 / 22 (which run in
 # en-US light theme), giving us a robust hash-diff assertion in CI.
 
-# --- Profile tab (rightmost on bottom tab bar) ----------------------------
-# Person icon at the rightmost slot. The tab bar has 3 icons evenly
+# --- Profile tab (last on the bottom tab bar) -----------------------------
+# Person icon at the last slot. The tab bar has 4 icons, selected by testID.
 - tapOn:
     id: "tab-profile"
 - waitForAnimationToEnd:

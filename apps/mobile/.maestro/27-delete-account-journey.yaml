@@ -33,7 +33,7 @@ tags:
 # (no Bella match, no large dog header chrome). Verified empirically
 # triggered the LOGOUT dialog, not Delete account.
 #
-#   - Profile tab              : 83%, 95%
+#   - Profile tab              : id "tab-profile"
 #   - Settings scroll gesture  : swipe 50%,80% -> 50%,30% duration 500ms
 #   - Logout row (scrolled)    : 50%, 68% (was 62% on test@pegada.app)
 #   - Delete account (scrolled): 50%, 75% (just below Logout)
