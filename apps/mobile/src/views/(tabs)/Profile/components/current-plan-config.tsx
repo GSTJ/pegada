@@ -97,7 +97,7 @@ export const CurrentPlanConfig = () => {
             <Config.Description>{t(`plans.${userPlan}`)}</Config.Description>
           ) : null}
           {isFree ? (
-            <Config.Description testID="profile-plan-benefit">
+            <Config.Description testID="profile-plan-benefit" numberOfLines={3}>
               {t("profile.plan.freeBenefit")}
             </Config.Description>
           ) : null}
