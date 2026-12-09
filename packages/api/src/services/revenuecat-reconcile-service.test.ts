@@ -90,8 +90,8 @@ describe("RevenueCatReconcileService", () => {
       synced: 2,
       failed: 0,
     });
-    expect(sync.mock.calls.map(([id]) => id).toSorted()).toStrictEqual(
-      [recentlyLapsed.id, dueSoon.id].toSorted(),
+    expect(sync.mock.calls.map(([id]) => id).sort()).toStrictEqual(
+      [recentlyLapsed.id, dueSoon.id].sort(),
     );
   });
 

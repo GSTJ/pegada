@@ -1,5 +1,5 @@
-import PaymentService from "../services/payment-service";
 import { sendError } from "../errors/errors";
+import PaymentService from "../services/payment-service";
 
 /**
  * Runs one authenticated RevenueCat delivery and says what to answer.

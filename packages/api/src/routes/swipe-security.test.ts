@@ -10,8 +10,8 @@ import { Gender, PlanType } from "@prisma/client";
 
 import { appRouter } from "../root";
 import { DogService } from "../services/dog-service";
-import { PushNotificationService } from "../services/push-notification-service";
 import PaymentService from "../services/payment-service";
+import { PushNotificationService } from "../services/push-notification-service";
 import { SwipeService } from "../services/swipe-service";
 import { config } from "../shared/config";
 import { createInnerTRPCContext } from "../trpc";

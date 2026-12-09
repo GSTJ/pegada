@@ -112,7 +112,9 @@ type OrderedUpdate = {
 };
 
 type RejectionReason =
-  "missing_entitlements" | "no_premium_entitlement" | "invalid_timestamp";
+  | "missing_entitlements"
+  | "no_premium_entitlement"
+  | "invalid_timestamp";
 
 /**
  * Holds the catalogue's copy of the RevenueCat unions to the real ones.
@@ -408,6 +410,33 @@ class PaymentService {
       });
     }
 
+    return this.applyGrant({
+      userID,
+      type,
+      eventAtMs,
+      expirationAtMs,
+      subscription,
+    });
+  }
+
+  /**
+   * A purchase, renewal or other granting event, once it is known to be newer
+   * than anything already applied. Split from `handleRevenueCatEvent` only to
+   * keep each readable; nothing about the order of the checks changed.
+   */
+  private async applyGrant({
+    userID,
+    type,
+    eventAtMs,
+    expirationAtMs,
+    subscription,
+  }: {
+    userID: string;
+    type: string;
+    eventAtMs: number;
+    expirationAtMs: number | null;
+    subscription: SubscriptionLifecycleEvent;
+  }) {
     const entitlements = readEntitlements(subscription);
 
     if (!entitlements) {
