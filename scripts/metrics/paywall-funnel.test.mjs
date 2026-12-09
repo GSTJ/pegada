@@ -30,7 +30,9 @@ test("the paywall funnel joins viewed, started, succeeded and dismissed per trig
     table,
     /\| profile_plan \| 90 \| 9 \| 0 \| 0 \| 10\.0% \| 0\.0% \| 0\.0% \|/,
   );
-  assert.ok(table.indexOf("| like_limit |") < table.indexOf("| profile_plan |"));
+  assert.ok(
+    table.indexOf("| like_limit |") < table.indexOf("| profile_plan |"),
+  );
 });
 
 test("a trigger with no views says - instead of dividing by zero", () => {
