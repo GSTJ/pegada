@@ -97,8 +97,10 @@ export type SwipeKind = "like" | "maybe" | "pass";
 /** Why the paywall was shown. The whole point of the paywall instrumentation. */
 export type PaywallTrigger =
   | "like_limit"
+  | "new_match"
   | "other"
   | "profile_plan"
+  | "remove_ads"
   | "swipe_back";
 
 /** What a complaint is about. A dog card, or the account behind it. */

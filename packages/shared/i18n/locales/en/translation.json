@@ -12,6 +12,10 @@
     "ready": "Likes are back!",
     "channelName": "Like limit countdown"
   },
+  "ads": {
+    "newMatchUpsell": "Matches come faster when you're seen first",
+    "removeAds": "Remove ads with Premium"
+  },
   "appReview": {
     "areYouLikingTheAppModal": {
       "description": "We would love to know your opinion!",

@@ -48,6 +48,27 @@ jest.mock<Record<string, unknown>>("react-native", () => ({
   Platform: { select: (options: { ios: string }) => options.ios },
 }));
 
+type MockConsent = {
+  canRequestAds: boolean;
+  requestNonPersonalizedAdsOnly: boolean;
+};
+
+const mockConsent: {
+  value: MockConsent;
+  gather: jest.Mock<Promise<MockConsent>, []>;
+} = {
+  value: { canRequestAds: true, requestNonPersonalizedAdsOnly: false },
+  gather: jest.fn(() => Promise.resolve(mockConsent.value)),
+};
+
+jest.mock<Record<string, unknown>>("./consent", () => ({
+  gatherAdConsent: () => mockConsent.gather(),
+}));
+
+const mockCreateForAdRequest = jest.fn(
+  (_id: string, _options: unknown) => mockAd,
+);
+
 jest.mock<Record<string, unknown>>("react-native-google-mobile-ads", () => ({
   AdEventType: {
     CLICKED: "clicked",
@@ -56,7 +77,10 @@ jest.mock<Record<string, unknown>>("react-native-google-mobile-ads", () => ({
     LOADED: "loaded",
     OPENED: "opened",
   },
-  InterstitialAd: { createForAdRequest: () => mockAd },
+  InterstitialAd: {
+    createForAdRequest: (id: string, options: unknown) =>
+      mockCreateForAdRequest(id, options),
+  },
   TestIds: { INTERSTITIAL: "test-interstitial" },
 }));
 
@@ -112,6 +136,14 @@ beforeEach(() => {
   mockAd.loaded = false;
   mockConfig.ENV = "development";
   mockConfig.MAESTRO_E2E = "0";
+  mockConsent.value = {
+    canRequestAds: true,
+    requestNonPersonalizedAdsOnly: false,
+  };
+  mockConsent.gather.mockClear();
+  mockCreateForAdRequest.mockClear();
+  mockAd.load.mockClear();
+  mockAd.show.mockClear();
   jest.useRealTimers();
 });
 
@@ -128,7 +160,7 @@ describe("safeLoadAndShow", () => {
 
     jest.advanceTimersByTime(AD_LOAD_TIMEOUT_MS);
 
-    await expect(pending).resolves.toBeUndefined();
+    await expect(pending).resolves.toBe(false);
     // The caller navigates instead of waiting; nothing was shown.
     expect(mockAd.show).not.toHaveBeenCalled();
   });
@@ -140,7 +172,7 @@ describe("safeLoadAndShow", () => {
     await flush();
     mockAd.emit("loaded");
 
-    await pending;
+    await expect(pending).resolves.toBe(true);
 
     expect(mockAd.show).toHaveBeenCalled();
   });
@@ -150,8 +182,11 @@ describe("safeLoadAndShow", () => {
 
     const { safeLoadAndShow, interstitial } = createForAdRequestTracked(AD_IDS);
 
-    await expect(safeLoadAndShow()).resolves.toBeUndefined();
-    expect(interstitial).not.toBe(mockAd);
+    await expect(safeLoadAndShow()).resolves.toBe(false);
+    interstitial.load();
+    await flush();
+
+    expect(mockCreateForAdRequest).not.toHaveBeenCalled();
     expect(mockAd.show).not.toHaveBeenCalled();
   });
 
@@ -161,7 +196,83 @@ describe("safeLoadAndShow", () => {
 
     const { interstitial } = createForAdRequestTracked(AD_IDS);
 
-    expect(interstitial).toBe(mockAd);
+    interstitial.load();
+    await flush();
+
+    expect(mockCreateForAdRequest).toHaveBeenCalledTimes(1);
+    expect(mockAd.load).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("consent gating", () => {
+  it("makes no ad request until consent has answered", async () => {
+    let answer: (value: MockConsent) => void = () => {};
+    mockConsent.gather.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+
+    const { interstitial } = createForAdRequestTracked(AD_IDS);
+
+    interstitial.load();
+    await flush();
+
+    // The UMP form is still up: no InterstitialAd, so no request.
+    expect(mockCreateForAdRequest).not.toHaveBeenCalled();
+    expect(mockAd.load).not.toHaveBeenCalled();
+
+    answer({ canRequestAds: true, requestNonPersonalizedAdsOnly: false });
+    await flush();
+
+    expect(mockCreateForAdRequest).toHaveBeenCalledTimes(1);
+    expect(mockAd.load).toHaveBeenCalledTimes(1);
+  });
+
+  it("never requests or shows an ad when consent says no", async () => {
+    mockConsent.value = {
+      canRequestAds: false,
+      requestNonPersonalizedAdsOnly: true,
+    };
+
+    const { interstitial, safeLoadAndShow } = createForAdRequestTracked(AD_IDS);
+
+    interstitial.load();
+
+    await expect(safeLoadAndShow()).resolves.toBe(false);
+    expect(mockCreateForAdRequest).not.toHaveBeenCalled();
+    expect(mockAd.show).not.toHaveBeenCalled();
+  });
+
+  it("passes the consent result on as requestNonPersonalizedAdsOnly", async () => {
+    mockConsent.value = {
+      canRequestAds: true,
+      requestNonPersonalizedAdsOnly: true,
+    };
+
+    const { interstitial } = createForAdRequestTracked(AD_IDS);
+
+    interstitial.load();
+    await flush();
+
+    expect(mockCreateForAdRequest).toHaveBeenCalledWith(
+      "ios-unit",
+      expect.objectContaining({ requestNonPersonalizedAdsOnly: true }),
+    );
+  });
+
+  it("builds the ad once however many times it is asked", async () => {
+    const { interstitial, safeLoadAndShow } = createForAdRequestTracked(AD_IDS);
+
+    interstitial.load();
+    interstitial.load();
+    const pending = safeLoadAndShow();
+
+    await flush();
+    mockAd.emit("loaded");
+    await pending;
+
+    expect(mockCreateForAdRequest).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -170,7 +281,7 @@ describe("the ad request slot", () => {
     const slot = createAdRequestSlot();
     const create = jest.fn(() => ({
       interstitial: { load: () => {} },
-      safeLoadAndShow: async () => {},
+      safeLoadAndShow: async () => false,
     }));
 
     // Two renders of the same screen. Before this existed,
@@ -188,7 +299,7 @@ describe("the ad request slot", () => {
     const slot = createAdRequestSlot();
     const create = jest.fn(() => ({
       interstitial: { load: () => {} },
-      safeLoadAndShow: async () => {},
+      safeLoadAndShow: async () => false,
     }));
 
     const free = slot("false|ios|android|dog", create);

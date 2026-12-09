@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Platform } from "react-native";
 
 import {
@@ -12,6 +12,8 @@ import { analytics } from "@/services/analytics";
 import { isMaestroE2EBuild } from "@/services/e2e";
 import { sendError } from "@/services/error-tracking";
 
+import { gatherAdConsent } from "./consent";
+
 const DEFAULT_AD_KEYWORDS = ["dog", "animals", "pets", "puppies"];
 
 /**
@@ -19,8 +21,8 @@ const DEFAULT_AD_KEYWORDS = ["dog", "animals", "pets", "puppies"];
  * it.
  *
  * Callers `await safeLoadAndShow()` and then navigate, so this wait is the
- * user's wait: on NewMatch, both "Send a Message" and "Keep Swiping" sit
- * behind it. AdMob answers a request that cannot be filled with an ERROR
+ * user's wait: on NewMatch, "Keep Swiping" sits behind it ("Send a Message"
+ * never waits on an ad). AdMob answers a request that cannot be filled with an ERROR
  * event, but a request that never gets an answer at all — no fill in a slow
  * region, a network that accepted the connection and went quiet — produces
  * neither LOADED nor ERROR, and the promise below never settles. The button
@@ -52,8 +54,33 @@ const withTimeout = async <T>(promise: Promise<T>, ms: number) => {
 /** What every suppressed path returns: present, inert, resolves immediately. */
 const noInterstitial = () => ({
   interstitial: { load: () => {} },
-  safeLoadAndShow: async () => {},
+  safeLoadAndShow: () => Promise.resolve(false),
 });
+
+const waitForEvent = (ad: InterstitialAd, type: AdEventType) => {
+  return new Promise((resolve, reject) => {
+    ad.addAdEventListener(type, resolve);
+    ad.addAdEventListener(AdEventType.ERROR, reject);
+  });
+};
+
+const trackAdEvents = (ad: InterstitialAd) => {
+  const trackEventTypes = [
+    AdEventType.LOADED,
+    AdEventType.OPENED,
+    AdEventType.CLOSED,
+    AdEventType.CLICKED,
+  ];
+
+  for (const eventType of trackEventTypes) {
+    ad.addAdEventListener(eventType, () => {
+      analytics.track({
+        event_type: "Advertisement",
+        event_properties: { action: eventType, type: "Interstitial" },
+      });
+    });
+  }
+};
 
 export const createForAdRequestTracked = (
   interstitialAdIds: { ios: string; android: string },
@@ -62,7 +89,8 @@ export const createForAdRequestTracked = (
   interstitial: {
     load: () => void;
   };
-  safeLoadAndShow: () => Promise<void>;
+  /** Resolves true when an ad was put on screen and has been closed. */
+  safeLoadAndShow: () => Promise<boolean>;
 } => {
   // A full-screen interstitial in an E2E build eats every tap aimed at the
   // screen behind it for as long as it is up, and it appears on a schedule
@@ -76,74 +104,107 @@ export const createForAdRequestTracked = (
 
   const adId = __DEV__ ? TestIds.INTERSTITIAL : (interstitialAdId ?? "");
 
-  const interstitial = InterstitialAd.createForAdRequest(adId, {
-    requestNonPersonalizedAdsOnly: false,
-    keywords,
-  });
+  /**
+   * The ad object only exists once consent has answered: no `InterstitialAd`
+   * is built, and so no ad request is made, for a user who has not agreed to
+   * one. Built at most once per request object.
+   */
+  const build = async () => {
+    const consent = await gatherAdConsent();
 
-  const waitForEvent = (type: AdEventType) => {
-    return new Promise((resolve, reject) => {
-      interstitial.addAdEventListener(type, resolve);
-      interstitial.addAdEventListener(AdEventType.ERROR, reject);
+    if (!consent.canRequestAds) return undefined;
+
+    const ad = InterstitialAd.createForAdRequest(adId, {
+      requestNonPersonalizedAdsOnly: consent.requestNonPersonalizedAdsOnly,
+      keywords,
     });
+
+    trackAdEvents(ad);
+
+    const loadedPromise = waitForEvent(ad, AdEventType.LOADED);
+
+    // Used to catch errors before the AD is loaded
+    const removeErrorListener = ad.addAdEventListener(
+      AdEventType.ERROR,
+      sendError,
+    );
+
+    ad.load();
+
+    return { ad, loadedPromise, removeErrorListener };
   };
 
-  const trackAdEvents = () => {
-    const trackEventTypes = [
-      AdEventType.LOADED,
-      AdEventType.OPENED,
-      AdEventType.CLOSED,
-      AdEventType.CLICKED,
-    ];
+  let building: ReturnType<typeof build> | undefined;
 
-    for (const eventType of trackEventTypes) {
-      interstitial.addAdEventListener(eventType, () => {
-        analytics.track({
-          event_type: "Advertisement",
-          event_properties: { action: eventType, type: "Interstitial" },
-        });
-      });
-    }
+  const start = () => {
+    building ??= build();
+
+    return building;
   };
 
-  trackAdEvents();
+  const load = () => {
+    start().catch(sendError);
+  };
 
-  const adLoadedPromise = waitForEvent(AdEventType.LOADED);
+  /** Consent, then the ad request, then the LOADED event. */
+  const prepare = async () => {
+    const ready = await start();
 
-  // Used to catch errors before the AD is loaded
-  const removeErrorListener = interstitial.addAdEventListener(
-    AdEventType.ERROR,
-    sendError,
-  );
+    if (!ready) return undefined;
+
+    // Remove the error listener so we don't send errors twice
+    ready.removeErrorListener();
+
+    if (!ready.ad.loaded) await ready.loadedPromise;
+
+    return ready;
+  };
 
   const safeLoadAndShow = async () => {
+    let ad: InterstitialAd | undefined;
+
     try {
-      // Remove the error listener so we don't send errors twice
-      removeErrorListener();
+      const preparing = prepare();
 
       // Bounded: the caller navigates once this resolves, so an ad that never
       // loads and never errors would leave the button dead forever. Timing out
-      // means no ad this time, not no navigation.
-      const loaded =
-        interstitial.loaded ||
-        (await withTimeout(adLoadedPromise, AD_LOAD_TIMEOUT_MS)) !== TIMED_OUT;
+      // means no ad this time, not no navigation. One budget covers consent,
+      // the request and the load: a user still answering the consent form is
+      // simply not shown an ad on this exit.
+      preparing.catch(() => undefined);
 
-      if (!loaded) return;
+      const ready = await withTimeout(preparing, AD_LOAD_TIMEOUT_MS);
 
-      const adClosedPromise = waitForEvent(AdEventType.CLOSED);
+      if (ready === TIMED_OUT) {
+        building
+          ?.then((it) => it?.ad.removeAllListeners())
+          .catch(() => undefined);
 
-      await interstitial.show();
+        return false;
+      }
+
+      if (!ready) return false;
+
+      ({ ad } = ready);
+
+      const adClosedPromise = waitForEvent(ad, AdEventType.CLOSED);
+
+      await ad.show();
 
       await adClosedPromise;
+
+      return true;
     } catch (error) {
       sendError(error);
+
+      return false;
     } finally {
-      interstitial.removeAllListeners();
+      ad?.removeAllListeners();
     }
   };
 
   return {
-    interstitial,
+    interstitial: { load },
     safeLoadAndShow,
   };
 };
@@ -183,22 +244,21 @@ export const useForAdRequestTracked: typeof createForAdRequestTracked = (
   keywords = DEFAULT_AD_KEYWORDS,
 ) => {
   // Premium users never see an ad. Part of the key rather than an early
-  // return, so upgrading mid-session swaps the inert object in.
+  // return, so upgrading mid-session swaps the inert object in. An unknown
+  // plan reads as premium here too: no ad until we know the user is free.
   const isPremium = useUnsafeIsPremium();
 
   const slot = useRef(createAdRequestSlot()).current;
 
-  const result = slot(
+  // Not loaded here. Whether this screen is going to show an ad at all is the
+  // caller's call (see ./frequency), and a request, or a consent form, for an
+  // ad that is never shown is cost with no return. The caller calls
+  // `interstitial.load()` when one is due.
+  return slot(
     `${isPremium}|${interstitialAdIds.ios}|${interstitialAdIds.android}|${keywords.join(",")}`,
     () =>
       isPremium
         ? noInterstitial()
         : createForAdRequestTracked(interstitialAdIds, keywords),
   );
-
-  useEffect(() => {
-    result.interstitial.load();
-  }, [result]);
-
-  return result;
 };
