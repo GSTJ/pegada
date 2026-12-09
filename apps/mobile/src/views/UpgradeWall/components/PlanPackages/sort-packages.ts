@@ -35,3 +35,38 @@ export const sortPlanPackages = <T extends SortablePlanPackage>(
 
     return b.product.price - a.product.price;
   });
+
+/**
+ * Package types kept out of the main list once the offering has a yearly or a
+ * monthly plan. The weekly plan is the one people mistake for the price of the
+ * subscription, and a lifetime or custom package is not part of the
+ * subscription ladder at all.
+ */
+const COLLAPSIBLE_PACKAGE_TYPES = new Set(["WEEKLY", "LIFETIME", "CUSTOM"]);
+
+const PRIMARY_PACKAGE_TYPES = new Set(["ANNUAL", "MONTHLY"]);
+
+/**
+ * Splits a sorted list into the plans shown up front and the ones behind a
+ * "More plans" toggle. With no yearly or monthly plan to lead with, everything
+ * stays up front: hiding the only plan on offer would leave an empty paywall.
+ * Order inside each side is the order of the list handed in.
+ */
+export const partitionPlanPackages = <T extends { packageType: string }>(
+  packages: readonly T[],
+): { more: T[]; primary: T[] } => {
+  const hasLeadPlan = packages.some((pkg) =>
+    PRIMARY_PACKAGE_TYPES.has(pkg.packageType),
+  );
+
+  if (!hasLeadPlan) return { more: [], primary: [...packages] };
+
+  return {
+    more: packages.filter((pkg) =>
+      COLLAPSIBLE_PACKAGE_TYPES.has(pkg.packageType),
+    ),
+    primary: packages.filter(
+      (pkg) => !COLLAPSIBLE_PACKAGE_TYPES.has(pkg.packageType),
+    ),
+  };
+};

@@ -24,6 +24,7 @@ import Filters from "@/assets/images/Filters.svg";
 import Paperwork from "@/assets/images/Paperwork.svg";
 import SignOut from "@/assets/images/SignOut.svg";
 import Divider from "@/components/divider";
+import { NetworkBoundary } from "@/components/NetworkBoundary";
 import { Text } from "@/components/text";
 import { useWarmUpBrowser } from "@/hooks/use-warm-up-browser";
 import { analytics } from "@/services/analytics";
@@ -244,7 +245,12 @@ const Profile = () => {
             ]}
           >
             <LocationConfig />
-            <CurrentPlanConfig />
+            {/* A plan row that fails drops out quietly rather than taking the
+                whole Profile screen to the root error screen. `null` would
+                fall through to the default spinner, hence the fragment. */}
+            <NetworkBoundary errorFallback={() => null} suspenseFallback={<></>}>
+              <CurrentPlanConfig />
+            </NetworkBoundary>
 
             <Config.Root
               testID="profile-open-preferences"

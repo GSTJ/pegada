@@ -5,7 +5,7 @@ import { useUnistyles } from "react-native-unistyles";
 import { useDispatch, useSelector } from "react-redux";
 
 import SwipeBackArrow from "@/assets/images/SwipeBackArrow.svg";
-import { useUnsafeIsPremium } from "@/hooks/use-payments";
+import { usePlanStatus } from "@/hooks/use-payments";
 import { analytics } from "@/services/analytics";
 import { Actions } from "@/store/reducers";
 import { getLastCardId } from "@/store/selectors";
@@ -18,7 +18,9 @@ const SwipeBackButton = () => {
   const lastCardId = useSelector(getLastCardId);
   const { theme } = useUnistyles();
 
-  const isPremium = useUnsafeIsPremium();
+  // `unknown` (CustomerInfo still resolving) disables the button, so a free
+  // user cannot rewind in the gap before we know they are free.
+  const planStatus = usePlanStatus();
   const router = useRouter();
 
   const canGoBack = Boolean(lastCardId);
@@ -26,10 +28,12 @@ const SwipeBackButton = () => {
   if (!canGoBack) return null;
 
   const handleGoBack = () => {
+    if (planStatus === "unknown") return;
+
     analytics.track({ event_type: "Swipe Back" });
 
     // Free users can't swipe back
-    if (!isPremium) {
+    if (planStatus === "free") {
       return router.push({
         pathname: SceneName.UpgradeWall,
         params: { trigger: "swipe_back" },
@@ -46,7 +50,7 @@ const SwipeBackButton = () => {
       style={styles.container}
     >
       <GoBack
-        disabled={!canGoBack}
+        disabled={!canGoBack || planStatus === "unknown"}
         onPress={handleGoBack}
         style={styles.goBack}
       >

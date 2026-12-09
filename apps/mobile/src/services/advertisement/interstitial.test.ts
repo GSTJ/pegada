@@ -61,7 +61,7 @@ jest.mock<Record<string, unknown>>("react-native-google-mobile-ads", () => ({
 }));
 
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  useUnsafeIsPremium: () => false,
+  usePlanStatus: () => "free",
 }));
 
 jest.mock<Record<string, unknown>>("@/services/analytics", () => ({
@@ -82,6 +82,7 @@ import {
   AD_LOAD_TIMEOUT_MS,
   createAdRequestSlot,
   createForAdRequestTracked,
+  selectAdRequest,
 } from "./interstitial";
 
 const AD_IDS = { android: "android-unit", ios: "ios-unit" };
@@ -196,5 +197,55 @@ describe("the ad request slot", () => {
 
     expect(create).toHaveBeenCalledTimes(2);
     expect(premium).not.toBe(free);
+  });
+});
+
+describe("selectAdRequest", () => {
+  const keywords = ["dog"];
+
+  it("builds a real interstitial only for a confirmed free user", () => {
+    const request = selectAdRequest(
+      createAdRequestSlot(),
+      "free",
+      AD_IDS,
+      keywords,
+    );
+
+    expect(request.interstitial).toBe(mockAd);
+  });
+
+  it.each(["unknown", "premium"] as const)(
+    "gives a %s user the inert object, with no ad request made",
+    async (status) => {
+      const request = selectAdRequest(
+        createAdRequestSlot(),
+        status,
+        AD_IDS,
+        keywords,
+      );
+
+      expect(request.interstitial).not.toBe(mockAd);
+      await expect(request.safeLoadAndShow()).resolves.toBeUndefined();
+      expect(mockAd.show).not.toHaveBeenCalled();
+    },
+  );
+
+  it("swaps in the real interstitial when unknown resolves to free", () => {
+    const slot = createAdRequestSlot();
+
+    const whileUnknown = selectAdRequest(slot, "unknown", AD_IDS, keywords);
+    const afterResolve = selectAdRequest(slot, "free", AD_IDS, keywords);
+
+    expect(whileUnknown.interstitial).not.toBe(mockAd);
+    expect(afterResolve.interstitial).toBe(mockAd);
+  });
+
+  it("swaps the real interstitial out after an upgrade", () => {
+    const slot = createAdRequestSlot();
+
+    selectAdRequest(slot, "free", AD_IDS, keywords);
+    const afterUpgrade = selectAdRequest(slot, "premium", AD_IDS, keywords);
+
+    expect(afterUpgrade.interstitial).not.toBe(mockAd);
   });
 });

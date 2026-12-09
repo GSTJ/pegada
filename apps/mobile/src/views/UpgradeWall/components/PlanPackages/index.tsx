@@ -1,46 +1,34 @@
 import type { PurchasesPackage } from "react-native-purchases";
 
-import { useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import * as React from "react";
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
-import * as Device from "expo-device";
-import { useRouter } from "expo-router";
-
+import { QueryErrorResetBoundary } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { magicToast } from "react-native-magic-toast";
 
+import { PressableArea } from "@/components/pressable-area";
+import { Text } from "@/components/text";
 import { useOfferings } from "@/hooks/use-payments";
 import { styles as planPackagesStyles } from "@/views/UpgradeWall/components/PlanPackages/styles";
 
+import { OfferingsErrorBoundary } from "./offerings-error-boundary";
 import { PlanCard } from "./plan-card";
 import { getYearlySavingPercent } from "./saving-percent";
-import { sortPlanPackages } from "./sort-packages";
+import { partitionPlanPackages, sortPlanPackages } from "./sort-packages";
 
 type OfferingsProps = {
   selectedPackage: PurchasesPackage | null | undefined;
   setSelectedPackage: (pkg: PurchasesPackage) => void;
 };
 
-const PlanPackages: React.FC<OfferingsProps> = ({
+const PlanList: React.FC<OfferingsProps> = ({
   selectedPackage,
   setSelectedPackage,
 }) => {
-  const router = useRouter();
-  const { data: offeringsData, isError } = useOfferings();
+  const { data: offeringsData } = useOfferings();
   const { t } = useTranslation();
-
-  useEffect(() => {
-    if (isError) {
-      magicToast.alert(
-        Device.isDevice
-          ? t("plans.errors.fetchingOfferingsDevice")
-          : t("plans.errors.fetchingOfferings"),
-      );
-
-      router.back();
-    }
-  }, [isError, router, t]);
+  const [showMorePlans, setShowMorePlans] = useState(false);
 
   const packageList = offeringsData
     ? sortPlanPackages(offeringsData.availablePackages)
@@ -54,10 +42,6 @@ const PlanPackages: React.FC<OfferingsProps> = ({
     offeringsData?.monthly ??
     packageList.find((pkg) => pkg.packageType === "MONTHLY");
 
-  const weeklyPackage =
-    offeringsData?.weekly ??
-    packageList.find((pkg) => pkg.packageType === "WEEKLY");
-
   // Yearly first: preselect the annual package when the offering has one, and
   // otherwise fall back to the first row in the list.
   // Both are stable references from the offerings query, so the effect below
@@ -70,16 +54,25 @@ const PlanPackages: React.FC<OfferingsProps> = ({
     }
   }, [defaultPackage, selectedPackage, setSelectedPackage]);
 
-  // What a year of paying as you go would cost against the yearly price.
+  // What a year of monthly charges would cost against the yearly price.
   const yearlySavingPercent = getYearlySavingPercent({
     monthlyPrice: monthlyPackage?.product.price,
-    weeklyPrice: weeklyPackage?.product.price,
     yearlyPrice: annualPackage?.product.price,
   });
 
+  // Weekly (and lifetime or custom packages) wait behind "More plans" when
+  // there is a yearly or monthly plan to lead with. A plan that is already
+  // selected is never left hidden, or the CTA would buy something off screen.
+  const { more, primary } = partitionPlanPackages(packageList);
+  const selectedIsHidden = more.some(
+    (pkg) => pkg.identifier === selectedPackage?.identifier,
+  );
+  const moreIsOpen = showMorePlans || selectedIsHidden;
+  const visiblePackages = moreIsOpen ? [...primary, ...more] : primary;
+
   return (
     <View style={planPackagesStyles.container}>
-      {packageList.map((planPackage) => (
+      {visiblePackages.map((planPackage) => (
         <PlanCard
           key={planPackage.identifier}
           selected={selectedPackage?.identifier === planPackage.identifier}
@@ -92,8 +85,37 @@ const PlanPackages: React.FC<OfferingsProps> = ({
           }
         />
       ))}
+      {more.length > 0 && !moreIsOpen ? (
+        <PressableArea
+          testID="upgrade-wall-more-plans"
+          accessibilityRole="button"
+          onPress={() => setShowMorePlans(true)}
+          style={planPackagesStyles.moreToggle}
+        >
+          <Text color="primary" fontSize="sm" fontWeight="semibold">
+            {t("plans.card.morePlans")}
+          </Text>
+        </PressableArea>
+      ) : null}
     </View>
   );
 };
+
+/**
+ * `useOfferings` suspends and throws, so the list sits behind its own
+ * Suspense and error boundary. A failed fetch (no current offering, a store
+ * error, a timeout) lands on a retry state with the close button still usable.
+ */
+const PlanPackages: React.FC<OfferingsProps> = (props) => (
+  <QueryErrorResetBoundary>
+    {({ reset }) => (
+      <OfferingsErrorBoundary onReset={reset}>
+        <Suspense fallback={<ActivityIndicator />}>
+          <PlanList {...props} />
+        </Suspense>
+      </OfferingsErrorBoundary>
+    )}
+  </QueryErrorResetBoundary>
+);
 
 export default PlanPackages;
