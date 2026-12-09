@@ -69,7 +69,10 @@ test("the property query asks PostHog which keys the payload had", () => {
     "Swipe",
     "New Match",
   ]);
-  assert.match(query, /arrayJoin\(JSONExtractKeys\(properties\)\) AS key/);
+  assert.match(query, /arrayJoin\(JSONExtractKeys\(event_properties\)\) AS key/);
+  // HogQL only permits the whole property document as a selected column.
+  assert.match(query, /FROM \(\n  SELECT event, properties AS event_properties/);
+  assert.doesNotMatch(query, /JSONExtractKeys\(properties\)/);
   assert.match(query, /event IN \('Swipe', 'New Match'\)/);
   assert.match(query, /GROUP BY event, key/);
 });

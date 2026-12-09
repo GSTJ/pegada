@@ -144,9 +144,9 @@ export function buildEventSplitQuery(window) {
 /**
  * One row per property key per funnel event, with how many events carried it.
  *
- * `JSONExtractKeys` is the only way to ask PostHog what keys an event actually
- * has: dot access needs the key name up front, which is the thing being looked
- * for. Divided by the event's total from {@link buildEventTotalsQuery}, the
+ * Select the property document in a subquery before extracting its keys.
+ * HogQL rejects functions on the whole events.properties column directly.
+ * Divided by the event's total from {@link buildEventTotalsQuery}, the
  * count is also the answer to "what share is missing this key", so the audit
  * does not need a second query listing keys it already expects.
  *
@@ -157,11 +157,14 @@ export function buildPropertyKeysQuery(window, events) {
   return [
     "SELECT",
     "  event,",
-    "  arrayJoin(JSONExtractKeys(properties)) AS key,",
+    "  arrayJoin(JSONExtractKeys(event_properties)) AS key,",
     "  count() AS total",
-    "FROM events",
-    `WHERE ${windowFilter(window)}`,
-    `  AND event IN (${events.map(quote).join(", ")})`,
+    "FROM (",
+    "  SELECT event, properties AS event_properties",
+    "  FROM events",
+    `  WHERE ${windowFilter(window)}`,
+    `    AND event IN (${events.map(quote).join(", ")})`,
+    ")",
     "GROUP BY event, key",
     "ORDER BY event, key",
     `LIMIT ${MAX_ROWS}`,
