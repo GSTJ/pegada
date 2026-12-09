@@ -136,7 +136,10 @@ export const getIsPremium = () => getPlanStatus() === "premium";
  * shows.
  */
 export const shouldRetryOfferings = (failureCount: number, error: unknown) => {
-  if (error instanceof OfferingsUnavailableError && error.reason === "timeout") {
+  if (
+    error instanceof OfferingsUnavailableError &&
+    error.reason === "timeout"
+  ) {
     return false;
   }
 

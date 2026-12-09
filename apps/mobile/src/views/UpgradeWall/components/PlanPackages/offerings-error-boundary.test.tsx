@@ -54,7 +54,11 @@ jest.mock<Record<string, unknown>>("@/components/Button", () => {
     }) => {
       mockButtonPress.current = onPress;
 
-      return createElement("button", { "data-testid": testID }, children);
+      return createElement(
+        "button",
+        { type: "button", "data-testid": testID },
+        children,
+      );
     },
   };
 });
@@ -73,6 +77,7 @@ jest.mock<Record<string, unknown>>("@/services/payments", () => ({
 
     constructor(reason: string) {
       super(`Offerings unavailable: ${reason}`);
+      this.name = "OfferingsUnavailableError";
       this.reason = reason;
     }
   },
@@ -111,7 +116,10 @@ describe("OfferingsErrorBoundary", () => {
     mockButtonPress.current?.();
 
     expect(onReset).toHaveBeenCalledTimes(1);
-    expect(setState).toHaveBeenCalledWith({ error: undefined, hasError: false });
+    expect(setState).toHaveBeenCalledWith({
+      error: undefined,
+      hasError: false,
+    });
   });
 
   it("hands the custom fallback the same retry", () => {
@@ -135,7 +143,10 @@ describe("OfferingsErrorBoundary", () => {
     retry?.();
 
     expect(onReset).toHaveBeenCalledTimes(1);
-    expect(setState).toHaveBeenCalledWith({ error: undefined, hasError: false });
+    expect(setState).toHaveBeenCalledWith({
+      error: undefined,
+      hasError: false,
+    });
   });
 
   it("renders its children while nothing has thrown", () => {

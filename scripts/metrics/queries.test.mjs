@@ -671,13 +671,19 @@ test("a breakdown can count only one stage of an event", () => {
 
   const query = buildBreakdownQuery(buildWindows(NOW), started);
   assert.match(query, /AND event = 'Upgrade'/);
-  assert.match(query, /AND ifNull\(toString\(properties\.type\), ''\) = 'start'/);
+  assert.match(
+    query,
+    /AND ifNull\(toString\(properties\.type\), ''\) = 'start'/,
+  );
 
   const success = buildBreakdownQuery(
     buildWindows(NOW),
     breakdownById("upgrade_success_trigger"),
   );
-  assert.match(success, /AND ifNull\(toString\(properties\.type\), ''\) = 'success'/);
+  assert.match(
+    success,
+    /AND ifNull\(toString\(properties\.type\), ''\) = 'success'/,
+  );
 
   // A breakdown with no `where` stays exactly as it was.
   assert.doesNotMatch(
@@ -725,7 +731,10 @@ test("the succeeded step leaves out sandbox and Maestro mock purchases", () => {
     breakdownById("upgrade_success_trigger"),
   );
 
-  assert.match(query, /AND ifNull\(toString\(properties\.source\), ''\) = 'store'/);
+  assert.match(
+    query,
+    /AND ifNull\(toString\(properties\.source\), ''\) = 'store'/,
+  );
   assert.match(
     query,
     /AND ifNull\(toString\(properties\.is_sandbox\), ''\) != 'true'/,

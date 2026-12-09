@@ -9,7 +9,11 @@ import type { FC } from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 
 const mockQueryClient = new QueryClient();
 
@@ -69,7 +73,6 @@ jest.mock<Record<string, unknown>>("@/services/query-client", () => ({
   },
 }));
 
-import { useQuery } from "@tanstack/react-query";
 import Purchases from "react-native-purchases";
 
 import {
@@ -133,8 +136,29 @@ const mockUseQuery = jest.mocked(useQuery);
 const loginKey = [PaymentCacheKey.CustomerLogin];
 const customerInfoKey = [PaymentCacheKey.CustomerInfo];
 
-/** Runs the real `payments.logIn` against a Purchases that rejects it. */
+const actualUseQuery = jest.requireActual<
+  typeof import("@tanstack/react-query")
+>("@tanstack/react-query").useQuery;
+
+afterEach(() => {
+  mockUseQuery.mockImplementation(actualUseQuery);
+});
+
+/**
+ * Runs the real `payments.logIn` against a Purchases that rejects it.
+ *
+ * A failed login query that is mounted again retries (`retryOnMount`), and a
+ * server render of it reads as pending while it does. What these tests are
+ * about is the login that has already used up its retries, so the retry on
+ * mount is switched off for that one query while they run.
+ */
 const failLogin = async () => {
+  mockUseQuery.mockImplementation(((options: { queryKey: unknown[] }) =>
+    actualUseQuery(
+      options.queryKey[0] === PaymentCacheKey.CustomerLogin
+        ? { ...options, retryOnMount: false }
+        : options,
+    )) as never);
   mockLogIn.mockRejectedValue(new Error("network down"));
 
   await mockQueryClient
@@ -206,10 +230,10 @@ describe("useCustomerInfo when the RevenueCat login fails", () => {
 describe("usePlanStatus gating on the login settling", () => {
   /** The `enabled` flag the CustomerInfo query was last asked with. */
   const customerInfoEnabled = () => {
-    const call = mockUseQuery.mock.calls
+    const call = [...mockUseQuery.mock.calls]
+      .reverse()
       .map(([options]) => options as { enabled?: boolean; queryKey: unknown[] })
-      .filter((options) => options.queryKey[0] === PaymentCacheKey.CustomerInfo)
-      .at(-1);
+      .find((options) => options.queryKey[0] === PaymentCacheKey.CustomerInfo);
 
     return call?.enabled;
   };
@@ -247,9 +271,9 @@ describe("shouldRetryOfferings", () => {
   });
 
   it("never retries a timeout, so the error state shows after about 10s", () => {
-    expect(shouldRetryOfferings(0, new OfferingsUnavailableError("timeout"))).toBe(
-      false,
-    );
+    expect(
+      shouldRetryOfferings(0, new OfferingsUnavailableError("timeout")),
+    ).toBe(false);
   });
 
   it("retries an unexpected error once", () => {

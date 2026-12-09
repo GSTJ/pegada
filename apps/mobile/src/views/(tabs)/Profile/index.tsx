@@ -46,6 +46,11 @@ import { settingsScroll, styles } from "./styles";
 import { deleteAccount } from "./utils/delete-account";
 import { handleLogout } from "./utils/handle-logout";
 
+// A fragment on purpose: `null` would fall through to the boundary's default
+// spinner, and this row should show nothing while it loads.
+// oxlint-disable-next-line react/jsx-no-useless-fragment -- see above.
+const EMPTY_FALLBACK = <></>;
+
 const openTermsOfUse = () => {
   analytics.track({ event_type: "Open Terms Of Use" });
   openWebBrowser(t("links.termsOfUse")).catch(sendError);
@@ -248,7 +253,10 @@ const Profile = () => {
             {/* A plan row that fails drops out quietly rather than taking the
                 whole Profile screen to the root error screen. `null` would
                 fall through to the default spinner, hence the fragment. */}
-            <NetworkBoundary errorFallback={() => null} suspenseFallback={<></>}>
+            <NetworkBoundary
+              errorFallback={() => null}
+              suspenseFallback={EMPTY_FALLBACK}
+            >
               <CurrentPlanConfig />
             </NetworkBoundary>
 
