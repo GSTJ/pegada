@@ -99,8 +99,12 @@ export const selectTrialReminderCandidates = async (
   now: Date,
   limit = MAX_TRIAL_REMINDERS_PER_RUN,
 ): Promise<TrialReminderCandidate[]> => {
-  const windowStart = new Date(now.getTime() + TRIAL_REMINDER_MIN_HOURS * HOUR_MS);
-  const windowEnd = new Date(now.getTime() + TRIAL_REMINDER_MAX_HOURS * HOUR_MS);
+  const windowStart = new Date(
+    now.getTime() + TRIAL_REMINDER_MIN_HOURS * HOUR_MS,
+  );
+  const windowEnd = new Date(
+    now.getTime() + TRIAL_REMINDER_MAX_HOURS * HOUR_MS,
+  );
 
   const rows = await prisma.$queryRaw<TrialRow[]>`
     SELECT
