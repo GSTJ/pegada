@@ -303,8 +303,6 @@
   "plans": {
     "FREE": "Free",
     "PREMIUM": "Premium",
-    "day": "day",
-    "week": "week",
     "M": "mo",
     "Y": "yr",
     "D": "day",
@@ -347,6 +345,15 @@
         "M": "{{value}} mo",
         "Y": "{{value}} yrs"
       }
+    },
+    "card": {
+      "bestValue": "Best value",
+      "billedYearly": "billed {{price}}/yr",
+      "morePlans": "More plans",
+      "trialDays_one": "{{count}} day free",
+      "trialDays_other": "{{count}} days free",
+      "trialMonths_one": "{{count}} month free",
+      "trialMonths_other": "{{count}} months free"
     }
   },
   "links": {

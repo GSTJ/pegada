@@ -13,13 +13,18 @@ import {
   Price,
   styles as planPackagesStyles,
 } from "@/views/UpgradeWall/components/PlanPackages/styles";
-import { getPeriodDetails, getPeriodLabelKey } from "./plan-card-model";
+
+import {
+  getPlanCardPricing,
+  getTrialLabelKey,
+  getTrialLength,
+} from "./plan-card-model";
 
 type PlanCardProps = {
   selected: boolean;
   onPress: () => void;
   planPackage: PurchasesPackage;
-  /** Percent saved against paying monthly. Hidden when undefined. */
+  /** Percent saved against paying as you go. Hidden when undefined. */
   savingPercent?: number;
 };
 
@@ -32,43 +37,18 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   const { t } = useTranslation();
   const { product } = pkg;
 
-  // Both amounts come from the store's own formatter (`priceString` and
-  // `pricePerMonthString`), the same source as the price line under the plan
-  // list, so the card and that line always show one currency symbol and one
-  // decimal format. Reformatting `product.price` locally would follow the
-  // device locale instead of the storefront and the two would disagree.
-  const {
-    priceString,
-    pricePerMonthString,
-    subscriptionPeriod: period,
-    identifier,
-  } = product;
+  // Every amount is a string the store formatted (`priceString`,
+  // `pricePerWeekString`, `pricePerMonthString`), so the card, the price line
+  // under the list and the purchase sheet agree on currency symbol and decimal
+  // format. Reformatting `product.price` locally would follow the device locale
+  // instead of the storefront and they would disagree.
+  const pricing = getPlanCardPricing(pkg.packageType, product);
 
-  // Null for an empty or unexpected period. The card then shows the bare
-  // store price with no suffix, and no per-period total.
-  const periodDetails = getPeriodDetails(period);
-  const periodLabel = periodDetails
-    ? (() => {
-        const { key, params } = getPeriodLabelKey(periodDetails);
-        return t(key, params);
-      })()
-    : null;
+  const trial = getTrialLength(product.introPrice);
 
-  const totalPriceLabel = periodLabel
-    ? `${priceString}/${periodLabel}`
-    : priceString;
-
-  // `pricePerMonthString` is null for one-off products, where the total is the
-  // only amount we can show.
-  const pricePerMonthLabel =
-    periodDetails && pricePerMonthString
-      ? `${pricePerMonthString}/${t("plans.M")}`
-      : null;
-
-  // A single month already reads as "X/mo", so the total would just repeat it.
-  const showTotalPrice =
-    periodDetails !== null &&
-    !(periodDetails.periodUnit === "M" && periodDetails.periodValue === 1);
+  // The annual plan is the one we want picked: it gets the ribbon and a little
+  // more room than the rest.
+  const isBestValue = pkg.packageType === "ANNUAL";
 
   // Keyed off the package type, not the product id: on Google Play a
   // RevenueCat product identifier is `subscriptionId:basePlanId`, so matching
@@ -84,7 +64,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
         return t("plans.weekly");
     }
 
-    switch (identifier) {
+    switch (product.identifier) {
       case "premium_monthly":
         return t("plans.monthly");
       case "premium_yearly":
@@ -93,43 +73,74 @@ export const PlanCard: React.FC<PlanCardProps> = ({
         return product.title;
     }
   })();
-  planPackagesStyles.useVariants({ selected });
+
+  planPackagesStyles.useVariants({ featured: isBestValue, selected });
 
   return (
     <PlanContainer
-      testID={`upgrade-wall-plan-${identifier}`}
+      testID={`upgrade-wall-plan-${product.identifier}`}
       onPress={onPress}
       style={planPackagesStyles.planContainer}
       accessible
     >
       <Checkbox selected={selected} />
       <View style={planPackagesStyles.flex}>
-        <Text fontSize="sm" fontWeight="semibold">
-          {translatedPlanName}
-        </Text>
+        <View style={planPackagesStyles.nameRow}>
+          <Text fontSize="sm" fontWeight="semibold">
+            {translatedPlanName}
+          </Text>
+          {trial ? (
+            <View
+              testID={`upgrade-wall-trial-${product.identifier}`}
+              style={planPackagesStyles.trialBadge}
+            >
+              <Text fontSize="xs" fontWeight="semibold" color="primary">
+                {t(getTrialLabelKey(trial), { count: trial.count })}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Price
           color="subtitle"
           fontSize="md"
           fontWeight="semibold"
           style={planPackagesStyles.price}
         >
-          {pricePerMonthLabel ?? totalPriceLabel}
-          {pricePerMonthLabel && showTotalPrice ? (
-            <Text color="subtitle" fontSize="md">
-              {` (${totalPriceLabel})`}
-            </Text>
-          ) : null}
+          {pricing.price}
+          {pricing.suffix
+            ? `/${t(pricing.suffix.key, pricing.suffix.params)}`
+            : null}
         </Price>
+        {pricing.billed ? (
+          <Text color="subtitle" fontSize="sm">
+            {t(pricing.billed.key, pricing.billed.params)}
+          </Text>
+        ) : null}
       </View>
-      {savingPercent ? (
-        <View style={planPackagesStyles.percentContainer}>
-          <PercentText
-            fontSize="sm"
-            fontWeight="semibold"
-            style={planPackagesStyles.percentText}
-          >
-            {t("plans.save", { percent: savingPercent })}
-          </PercentText>
+      {isBestValue || savingPercent ? (
+        <View style={planPackagesStyles.badgeRow}>
+          {isBestValue ? (
+            <View style={planPackagesStyles.percentContainer}>
+              <PercentText
+                fontSize="sm"
+                fontWeight="semibold"
+                style={planPackagesStyles.percentText}
+              >
+                {t("plans.card.bestValue")}
+              </PercentText>
+            </View>
+          ) : null}
+          {savingPercent ? (
+            <View style={planPackagesStyles.percentContainer}>
+              <PercentText
+                fontSize="sm"
+                fontWeight="semibold"
+                style={planPackagesStyles.percentText}
+              >
+                {t("plans.save", { percent: savingPercent })}
+              </PercentText>
+            </View>
+          ) : null}
         </View>
       ) : null}
     </PlanContainer>

@@ -1,37 +1,37 @@
 const MONTHS_IN_A_YEAR = 12;
 const WEEKS_IN_A_YEAR = 52;
 
-/**
- * What a year of paying as you go costs. Monthly wins when the offering has
- * both, because it is the plan a buyer is most likely weighing the year up
- * against.
- */
-const getPayAsYouGoYear = (
-  monthlyPrice: number | undefined,
-  weeklyPrice: number | undefined,
-) => {
-  if (monthlyPrice !== undefined) return monthlyPrice * MONTHS_IN_A_YEAR;
-  if (weeklyPrice !== undefined) return weeklyPrice * WEEKS_IN_A_YEAR;
-
-  return undefined;
-};
-
 type YearlySavingPrices = {
-  /** Preferred comparison base: what a year of monthly charges would cost. */
+  /** What a year of monthly charges would cost against. */
   monthlyPrice: number | undefined;
-  /** Fallback base for offerings that ship yearly and weekly but no monthly. */
+  /** What a year of weekly charges would cost against. */
   weeklyPrice: number | undefined;
   yearlyPrice: number | undefined;
 };
 
+/** Rounded down so the badge never promises more than the plans deliver. */
+const percentSaved = (
+  payAsYouGoYear: number | undefined,
+  yearlyPrice: number,
+) => {
+  if (payAsYouGoYear === undefined || payAsYouGoYear <= 0) return;
+
+  const percent = Math.floor(
+    ((payAsYouGoYear - yearlyPrice) / payAsYouGoYear) * 100,
+  );
+
+  return percent > 0 ? percent : undefined;
+};
+
 /**
  * Percent saved by paying a year up front instead of paying as you go.
- * The monthly plan is the comparison base whenever the offering has one, and
- * the weekly plan stands in when it does not, so the badge still appears on a
- * yearly plus weekly ladder.
- * Rounded down so the badge never promises more than the plans deliver.
+ * Compared against a year of monthly charges (x12) and a year of weekly
+ * charges (x52), and the larger saving that holds is the one shown, since both
+ * are plans the buyer can really pick. An offering with only one of the two
+ * compares against that one.
  * Returns undefined when there is no base price, no yearly price, or the
- * yearly plan is not actually cheaper, in which case no badge should be shown.
+ * yearly plan is not actually cheaper than any base, in which case no badge
+ * should be shown.
  */
 export const getYearlySavingPercent = ({
   monthlyPrice,
@@ -40,13 +40,16 @@ export const getYearlySavingPercent = ({
 }: YearlySavingPrices) => {
   if (yearlyPrice === undefined) return;
 
-  const payAsYouGoYear = getPayAsYouGoYear(monthlyPrice, weeklyPrice);
+  const savings = [
+    percentSaved(
+      monthlyPrice === undefined ? undefined : monthlyPrice * MONTHS_IN_A_YEAR,
+      yearlyPrice,
+    ),
+    percentSaved(
+      weeklyPrice === undefined ? undefined : weeklyPrice * WEEKS_IN_A_YEAR,
+      yearlyPrice,
+    ),
+  ].filter((percent): percent is number => percent !== undefined);
 
-  if (payAsYouGoYear === undefined || payAsYouGoYear <= 0) return;
-
-  const percent = Math.floor(
-    ((payAsYouGoYear - yearlyPrice) / payAsYouGoYear) * 100,
-  );
-
-  return percent > 0 ? percent : undefined;
+  return savings.length > 0 ? Math.max(...savings) : undefined;
 };

@@ -42,3 +42,151 @@ export const getPeriodLabelKey = ({
         key: `plans.period.multiple.${periodUnit}`,
         params: { value: periodValue },
       } as const);
+
+/** The keys the card passes to `t`, spelled out so a typo fails to compile. */
+type PlanLabelKey =
+  | "plans.card.billedYearly"
+  | "plans.D"
+  | "plans.M"
+  | "plans.W"
+  | "plans.Y"
+  | "plans.period.multiple.D"
+  | "plans.period.multiple.M"
+  | "plans.period.multiple.W"
+  | "plans.period.multiple.Y";
+
+type I18nLabel = {
+  key: PlanLabelKey;
+  params: { price?: string; value?: number };
+};
+
+/** The slice of a RevenueCat product the card prices itself from. */
+export type PlanCardProduct = {
+  introPrice?: {
+    cycles?: number | null;
+    periodNumberOfUnits?: number | null;
+    periodUnit?: string | null;
+    price: number;
+  } | null;
+  price: number;
+  pricePerMonthString?: string | null;
+  pricePerWeekString?: string | null;
+  priceString: string;
+  subscriptionPeriod?: string | null;
+};
+
+export type PlanCardPricing = {
+  /** The amount in the headline, exactly as the store formatted it. */
+  price: string;
+  /** What follows the amount ("/wk"), null when the period is unknown. */
+  suffix: I18nLabel | null;
+  /** The second line, "billed $39.99/yr", for a plan quoted per week. */
+  billed: I18nLabel | null;
+};
+
+/**
+ * What the headline of a plan card says, for each kind of plan.
+ *
+ * - Annual leads with the per-week price, so it sits against the weekly and
+ *   monthly plans on one scale, with the real charge on a second line. If the
+ *   store gave no per-week string it falls back to the per-month price.
+ * - Monthly reads "/mo" and weekly "/wk", each as the amount actually charged,
+ *   with no conversion into another period.
+ * - Anything else shows its own price and billing period.
+ *
+ * Every amount is a string the store formatted, so currency symbol and decimal
+ * format always match the storefront. Nothing here does arithmetic on prices.
+ */
+export const getPlanCardPricing = (
+  packageType: string,
+  product: PlanCardProduct,
+): PlanCardPricing => {
+  const period = getPeriodDetails(product.subscriptionPeriod);
+
+  switch (packageType) {
+    case "ANNUAL": {
+      const billed: I18nLabel = {
+        key: "plans.card.billedYearly",
+        params: { price: product.priceString },
+      };
+
+      if (product.pricePerWeekString) {
+        return {
+          billed,
+          price: product.pricePerWeekString,
+          suffix: { key: "plans.W", params: {} },
+        };
+      }
+
+      if (product.pricePerMonthString) {
+        return {
+          billed,
+          price: product.pricePerMonthString,
+          suffix: { key: "plans.M", params: {} },
+        };
+      }
+
+      return { billed: null, price: product.priceString, suffix: null };
+    }
+    case "MONTHLY":
+      return {
+        billed: null,
+        price: product.priceString,
+        suffix: { key: "plans.M", params: {} },
+      };
+    case "WEEKLY":
+      return {
+        billed: null,
+        price: product.priceString,
+        suffix: { key: "plans.W", params: {} },
+      };
+    default:
+      return {
+        billed: null,
+        price: product.priceString,
+        suffix: period ? getPeriodLabelKey(period) : null,
+      };
+  }
+};
+
+export type TrialLength =
+  | { count: number; unit: "days" }
+  | { count: number; unit: "months" };
+
+/**
+ * How long the free trial is, or null when there is none.
+ *
+ * Only a zero-priced intro offer is a free trial: a discounted intro price is
+ * not free and must not be sold as it. Day and week units become days; a month
+ * stays a month, since converting it to 30 days would be wrong for most of
+ * them. Anything the store did not describe cleanly gives no badge rather than
+ * a guess.
+ */
+export const getTrialLength = (
+  introPrice: PlanCardProduct["introPrice"],
+): TrialLength | null => {
+  if (!introPrice || introPrice.price !== 0) return null;
+
+  const units = Math.trunc(Number(introPrice.periodNumberOfUnits));
+  const cycles = Math.trunc(Number(introPrice.cycles ?? 1));
+
+  if (!Number.isFinite(units) || units < 1) return null;
+  if (!Number.isFinite(cycles) || cycles < 1) return null;
+
+  const total = units * cycles;
+
+  switch (introPrice.periodUnit) {
+    case "DAY":
+      return { count: total, unit: "days" };
+    case "WEEK":
+      return { count: total * 7, unit: "days" };
+    case "MONTH":
+      return { count: total, unit: "months" };
+    default:
+      return null;
+  }
+};
+
+/** The i18n key for a trial badge. Plural forms are `_one` and `_other`. */
+export const getTrialLabelKey = ({ unit }: TrialLength) =>
+  unit === "days" ? "plans.card.trialDays" : "plans.card.trialMonths";

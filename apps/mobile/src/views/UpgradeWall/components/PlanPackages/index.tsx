@@ -1,18 +1,21 @@
 import type { PurchasesPackage } from "react-native-purchases";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import * as React from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { QueryErrorResetBoundary } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
+import { PressableArea } from "@/components/pressable-area";
+import { Text } from "@/components/text";
 import { useOfferings } from "@/hooks/use-payments";
 import { styles as planPackagesStyles } from "@/views/UpgradeWall/components/PlanPackages/styles";
 
 import { OfferingsErrorBoundary } from "./offerings-error-boundary";
 import { PlanCard } from "./plan-card";
 import { getYearlySavingPercent } from "./saving-percent";
-import { sortPlanPackages } from "./sort-packages";
+import { partitionPlanPackages, sortPlanPackages } from "./sort-packages";
 
 type OfferingsProps = {
   selectedPackage: PurchasesPackage | null | undefined;
@@ -24,6 +27,8 @@ const PlanList: React.FC<OfferingsProps> = ({
   setSelectedPackage,
 }) => {
   const { data: offeringsData } = useOfferings();
+  const { t } = useTranslation();
+  const [showMorePlans, setShowMorePlans] = useState(false);
 
   const packageList = offeringsData
     ? sortPlanPackages(offeringsData.availablePackages)
@@ -60,9 +65,19 @@ const PlanList: React.FC<OfferingsProps> = ({
     yearlyPrice: annualPackage?.product.price,
   });
 
+  // Weekly (and lifetime or custom packages) wait behind "More plans" when
+  // there is a yearly or monthly plan to lead with. A plan that is already
+  // selected is never left hidden, or the CTA would buy something off screen.
+  const { more, primary } = partitionPlanPackages(packageList);
+  const selectedIsHidden = more.some(
+    (pkg) => pkg.identifier === selectedPackage?.identifier,
+  );
+  const moreIsOpen = showMorePlans || selectedIsHidden;
+  const visiblePackages = moreIsOpen ? [...primary, ...more] : primary;
+
   return (
     <View style={planPackagesStyles.container}>
-      {packageList.map((planPackage) => (
+      {visiblePackages.map((planPackage) => (
         <PlanCard
           key={planPackage.identifier}
           selected={selectedPackage?.identifier === planPackage.identifier}
@@ -75,6 +90,18 @@ const PlanList: React.FC<OfferingsProps> = ({
           }
         />
       ))}
+      {more.length > 0 && !moreIsOpen ? (
+        <PressableArea
+          testID="upgrade-wall-more-plans"
+          accessibilityRole="button"
+          onPress={() => setShowMorePlans(true)}
+          style={planPackagesStyles.moreToggle}
+        >
+          <Text color="primary" fontSize="sm" fontWeight="semibold">
+            {t("plans.card.morePlans")}
+          </Text>
+        </PressableArea>
+      ) : null}
     </View>
   );
 };

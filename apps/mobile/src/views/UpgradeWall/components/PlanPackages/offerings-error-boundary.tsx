@@ -1,4 +1,5 @@
 import type { OfferingsFailureReason } from "@pegada/shared/analytics/events";
+
 import type { ErrorInfo, ReactNode } from "react";
 
 import { useEffect } from "react";

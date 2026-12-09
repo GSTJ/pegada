@@ -338,12 +338,10 @@
   "plans": {
     "FREE": "Gratuito",
     "PREMIUM": "Premium",
-    "day": "dia",
-    "week": "semana",
     "M": "mês",
     "Y": "ano",
     "D": "dia",
-    "W": "semana",
+    "W": "sem",
     "monthly": "Mensal",
     "yearly": "Anual",
     "weekly": "Semanal",
@@ -382,6 +380,15 @@
         "M": "{{value}} meses",
         "Y": "{{value}} anos"
       }
+    },
+    "card": {
+      "bestValue": "Melhor custo-benefício",
+      "billedYearly": "cobrado {{price}}/ano",
+      "morePlans": "Mais planos",
+      "trialDays_one": "{{count}} dia grátis",
+      "trialDays_other": "{{count}} dias grátis",
+      "trialMonths_one": "{{count}} mês grátis",
+      "trialMonths_other": "{{count}} meses grátis"
     }
   },
   "networkBoundary": {
