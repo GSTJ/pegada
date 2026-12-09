@@ -83,7 +83,6 @@ export const CurrentPlanConfig = () => {
         testID={testID}
         disabled={plan.isLoading || !isActionable}
         onPress={isActionable ? handlePress : undefined}
-        style={isFree ? styles.highlightedRow : undefined}
       >
         <Premium width={22} height={22} fill={theme.colors.text} />
         <Config.Container>
@@ -93,13 +92,17 @@ export const CurrentPlanConfig = () => {
               <StyledLoading inverse style={styles.styledLoading} />
             </View>
           ) : null}
-          {userPlan ? (
-            <Config.Description>{t(`plans.${userPlan}`)}</Config.Description>
-          ) : null}
+          {/* Free reads like every other row: one line under the title, with
+              the offer as a small pink aside instead of a tinted card. */}
           {isFree ? (
-            <Config.Description testID="profile-plan-benefit" numberOfLines={3}>
-              {t("profile.plan.freeBenefit")}
+            <Config.Description testID="profile-plan-benefit" numberOfLines={1}>
+              {t(`plans.${userPlan}`)}
+              <Config.Description color="primary" fontWeight="semibold">
+                {` · ${t("profile.plan.upgradeToPremium")}`}
+              </Config.Description>
             </Config.Description>
+          ) : userPlan ? (
+            <Config.Description>{t(`plans.${userPlan}`)}</Config.Description>
           ) : null}
           {hasDate(status) ? (
             <Config.Description testID="profile-plan-status">
@@ -112,16 +115,11 @@ export const CurrentPlanConfig = () => {
             </Config.Description>
           ) : null}
         </Config.Container>
-        {plan.isLoading ? null : (
-          <Config.Description
-            color={isFree ? "primary" : undefined}
-            fontWeight={isFree ? "semibold" : undefined}
-            style={{ transform: [{ translateY: -2 }] }}
-          >
-            {isFree && t("profile.plan.upgradeToPremium")}
-            {plan.isError ? t("profile.plan.clickToRetry") : null}
+        {plan.isError ? (
+          <Config.Description style={{ transform: [{ translateY: -2 }] }}>
+            {t("profile.plan.clickToRetry")}
           </Config.Description>
-        )}
+        ) : null}
         {isActionable ? <Config.Arrow /> : null}
       </Config.Root>
       {userPlan === UserPlan.Premium ? (
@@ -141,16 +139,6 @@ export const CurrentPlanConfig = () => {
 };
 
 const styles = StyleSheet.create((theme) => ({
-  // The one row that asks for something: a tinted card, so the upgrade reads
-  // as an offer rather than as one more setting.
-  highlightedRow: {
-    marginTop: theme.spacing[1],
-    marginRight: theme.spacing[3],
-    marginBottom: theme.spacing[1],
-    marginLeft: theme.spacing[3],
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.secondary,
-  },
   planLoading: {
     width: 18,
     height: 18,

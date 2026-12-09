@@ -186,11 +186,11 @@ describe("the plan row", () => {
     expect(html).toContain("9 dez 2026");
   });
 
-  it("offers the upgrade, with one benefit line, to a free user", () => {
+  it("offers the upgrade on the plan's own line, to a free user", () => {
     const html = render({ userPlan: "FREE" });
 
+    expect(html).toContain("plans.FREE");
     expect(html).toContain("profile.plan.upgradeToPremium");
-    expect(html).toContain("profile.plan.freeBenefit");
     expect(html).not.toContain("profile-manage-subscription");
 
     mockPresses.get("profile-current-plan-upgrade")?.();

@@ -13,7 +13,7 @@
     "channelName": "Like limit countdown"
   },
   "ads": {
-    "newMatchUpsell": "Matches come faster when you're seen first",
+    "newMatchUpsell": "Get seen first with Premium",
     "removeAds": "Remove ads with Premium"
   },
   "appReview": {
@@ -379,8 +379,7 @@
       "currentPlan": "Current Plan",
       "errorLoading": "Error loading plan details",
       "clickToRetry": "Click to Retry",
-      "upgradeToPremium": "Upgrade to Premium",
-      "freeBenefit": "Go Premium for unlimited likes and no ads",
+      "upgradeToPremium": "See Premium",
       "renews": "Renews on {{date}}",
       "ends": "Ends on {{date}}",
       "trialEnds": "Trial ends {{date}}",

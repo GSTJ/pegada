@@ -13,7 +13,7 @@
     "channelName": "Contagem do limite de curtidas"
   },
   "ads": {
-    "newMatchUpsell": "Os matches chegam mais rápido quando você aparece primeiro",
+    "newMatchUpsell": "Apareça primeiro com o Premium",
     "removeAds": "Tire os anúncios com o Premium"
   },
   "appReview": {
@@ -339,8 +339,7 @@
       "currentPlan": "Plano atual",
       "errorLoading": "Erro ao carregar o plano",
       "clickToRetry": "Tente novamente",
-      "upgradeToPremium": "Assinar Premium",
-      "freeBenefit": "Assine o Premium para curtidas ilimitadas e sem anúncios",
+      "upgradeToPremium": "Conheça o Premium",
       "renews": "Renova em {{date}}",
       "ends": "Termina em {{date}}",
       "trialEnds": "Seu teste grátis termina em {{date}}",
