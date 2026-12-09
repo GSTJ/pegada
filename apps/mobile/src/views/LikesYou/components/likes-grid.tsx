@@ -1,4 +1,5 @@
 import type { LikedDog } from "../use-likes-received";
+
 import type { AccessibilityActionEvent } from "react-native";
 
 import * as React from "react";
@@ -56,9 +57,7 @@ const LikeCard = ({
     { name: LIKE_ACTION, label: t("likesYou.likeBack", { name: firstName }) },
     { name: PASS_ACTION, label: t("likesYou.pass", { name: firstName }) },
   ];
-  const onAccessibilityAction = ({
-    nativeEvent,
-  }: AccessibilityActionEvent) => {
+  const onAccessibilityAction = ({ nativeEvent }: AccessibilityActionEvent) => {
     if (busy) return;
 
     if (nativeEvent.actionName === LIKE_ACTION) onAnswer(dog, Swipe.Like);

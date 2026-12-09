@@ -63,18 +63,13 @@ const PASS = "NOT_INTERESTED" as never;
 /** Everything the screen can see happen, in the order it happened. */
 const trackNavigation = () => {
   const calls: string[] = [];
-  jest.mocked(router.back).mockImplementation(() => {
-    calls.push("back");
-  });
-  jest.mocked(router.push).mockImplementation(() => {
-    calls.push("push");
-  });
+  const record = (name: string) => () => {
+    calls.push(name);
+  };
+  jest.mocked(router.back).mockImplementation(record("back"));
+  jest.mocked(router.push).mockImplementation(record("push"));
   return calls;
 };
-
-beforeEach(() => {
-  jest.clearAllMocks();
-});
 
 describe("answering from the Likes tab", () => {
   it("takes the dog off the list, the badge and the deck", async () => {

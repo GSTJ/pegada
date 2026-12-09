@@ -27,6 +27,9 @@ export const startUnlockRetries = (
     if (delay === undefined) return;
 
     timer = setTimeout(async () => {
+      // The server may have let go while this was waiting its turn.
+      if (cancelled || !stillLocked()) return;
+
       try {
         await refetch();
       } catch {

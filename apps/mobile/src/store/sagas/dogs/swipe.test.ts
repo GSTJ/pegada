@@ -1,3 +1,4 @@
+import { produce } from "immer";
 import { runSaga } from "redux-saga";
 
 import rootReducer, { Actions } from "@/store/reducers";
@@ -53,10 +54,6 @@ const run = (swipeType: Swipe) =>
     Actions.dogs.swipe.request({ id: "target", swipeType }),
   ).toPromise();
 
-beforeEach(() => {
-  jest.clearAllMocks();
-});
-
 test("refreshes the Likes tab after a swipe that went through", async () => {
   mockMutate.mockResolvedValue({});
 
@@ -77,12 +74,13 @@ test("leaves the Likes tab alone when the swipe failed", async () => {
 
 const dog = (id: string) => ({ id }) as never;
 
-const withDeck = (ids: string[], lastCardId?: string) => {
-  const initial = rootReducer(undefined, { type: "init" });
-  initial.dogs.request.data = ids.map(dog);
-  initial.dogs.config.lastCardId = lastCardId;
-  return initial;
-};
+// Copied rather than edited in place: the reducer's initial state is one shared
+// object, and a test that writes to it leaks into the next.
+const withDeck = (ids: string[], lastCardId?: string) =>
+  produce(rootReducer(undefined, { type: "init" }), (draft) => {
+    draft.dogs.request.data = ids.map(dog);
+    draft.dogs.config.lastCardId = lastCardId;
+  });
 
 test("removeCard takes a dog off the deck by id", () => {
   const next = rootReducer(
