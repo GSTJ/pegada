@@ -105,7 +105,7 @@ jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
 }));
 
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  useUnsafeIsPremium: () => mockIsPremium,
+  usePlanStatus: () => (mockIsPremium ? "premium" : "free"),
 }));
 
 jest.mock<Record<string, unknown>>("@/services/analytics", () => ({

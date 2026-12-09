@@ -35,7 +35,7 @@ jest.mock<Record<string, unknown>>("react-redux", () => ({
 }));
 
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  useUnsafeIsPremium: () => mockIsPremium,
+  usePlanStatus: () => (mockIsPremium ? "premium" : "free"),
 }));
 
 jest.mock<Record<string, unknown>>("@/components/text", () => {

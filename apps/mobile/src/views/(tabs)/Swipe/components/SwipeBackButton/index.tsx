@@ -10,7 +10,7 @@ import { useDispatch, useSelector } from "react-redux";
 
 import SwipeBackArrow from "@/assets/images/SwipeBackArrow.svg";
 import { api } from "@/contexts/trpc-provider";
-import { useUnsafeIsPremium } from "@/hooks/use-payments";
+import { usePlanStatus } from "@/hooks/use-payments";
 import { analytics } from "@/services/analytics";
 import { Actions } from "@/store/reducers";
 import { getLastCardId, getPendingSwipeId } from "@/store/selectors";
@@ -37,7 +37,9 @@ const SwipeBackButton = () => {
   // the same frame.
   const inFlight = useRef(false);
 
-  const isPremium = useUnsafeIsPremium();
+  // `unknown` (CustomerInfo still resolving) disables the button, so a free
+  // user cannot rewind in the gap before we know they are free.
+  const planStatus = usePlanStatus();
   const router = useRouter();
 
   const openPaywall = () =>
@@ -94,7 +96,7 @@ const SwipeBackButton = () => {
     analytics.track({ event_type: "Swipe Back" });
 
     // Free users can't swipe back
-    if (!isPremium) return openPaywall();
+    if (planStatus === "free") return openPaywall();
 
     if (inFlight.current || swipeIsPending || !lastCardId) return;
     inFlight.current = true;
@@ -111,7 +113,12 @@ const SwipeBackButton = () => {
       style={styles.container}
     >
       <GoBack
-        disabled={!canGoBack || swipeIsPending || undoSwipe.isPending}
+        disabled={
+          !canGoBack ||
+          planStatus === "unknown" ||
+          swipeIsPending ||
+          undoSwipe.isPending
+        }
         onPress={handleGoBack}
         style={styles.goBack}
       >
