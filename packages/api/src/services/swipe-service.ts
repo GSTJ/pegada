@@ -15,6 +15,7 @@ import { subDays } from "date-fns/subDays";
 
 import { sendError } from "../errors/errors";
 import { config } from "../shared/config";
+import { getEffectivePlan } from "./effective-plan";
 import MatchService from "./match-service";
 import { PushNotificationService } from "./push-notification-service";
 import { TranslationService } from "./translation-service";
@@ -81,7 +82,7 @@ export class SwipeService {
   }) {
     const user = await db.user.findFirst({
       where: { id: userId, deletedAt: null },
-      select: { plan: true },
+      select: { plan: true, premiumUntil: true },
     });
 
     if (!user) throw new AccountBlockedError();
@@ -92,8 +93,10 @@ export class SwipeService {
     // reaches this line on the next deploy.
     const likeLimit = config.FREE_DAILY_LIKE_LIMIT;
 
-    // Only apply daily swipe limit to free users
-    if (user.plan !== PlanType.FREE) {
+    // Only apply daily swipe limit to free users. The effective plan, not the
+    // raw one: a PREMIUM row whose paid-through date is long past is a missed
+    // EXPIRATION webhook, and it should not stay unlimited forever.
+    if (getEffectivePlan(user) !== PlanType.FREE) {
       return { likeLimit, remainingSwipes: Infinity };
     }
 

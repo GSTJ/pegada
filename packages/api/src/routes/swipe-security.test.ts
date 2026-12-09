@@ -6,7 +6,7 @@ import {
   DogUnavailableError,
   DogProfileRequiredError,
 } from "@pegada/shared/errors/errors";
-import { Gender } from "@prisma/client";
+import { Gender, PlanType } from "@prisma/client";
 
 import { appRouter } from "../root";
 import { DogService } from "../services/dog-service";
@@ -367,6 +367,38 @@ describe("the configured free like limit", () => {
     await expect(
       new SwipeService({}).getRemainingDailyLikes({ userId: user.id }),
     ).resolves.toMatchObject({ likeLimit: 25, remainingSwipes: 25 });
+  });
+});
+
+describe("the free like limit for a lapsed premium row", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  const quotaFor = async (premiumUntil: Date | null) => {
+    const { user } = await generateFakeUserWithDog();
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { plan: PlanType.PREMIUM, premiumUntil },
+    });
+
+    return new SwipeService({}).getRemainingDailyLikes({ userId: user.id });
+  };
+
+  it("applies the free limit when premiumUntil is five days past", async () => {
+    const quota = await quotaFor(new Date(Date.now() - 5 * DAY));
+
+    expect(quota.remainingSwipes).toBe(quota.likeLimit);
+  });
+
+  it("stays unlimited inside the three day grace buffer", async () => {
+    const quota = await quotaFor(new Date(Date.now() - DAY));
+
+    expect(quota.remainingSwipes).toBe(Infinity);
+  });
+
+  it("stays unlimited for a PREMIUM row with no premiumUntil", async () => {
+    const quota = await quotaFor(null);
+
+    expect(quota.remainingSwipes).toBe(Infinity);
   });
 });
 

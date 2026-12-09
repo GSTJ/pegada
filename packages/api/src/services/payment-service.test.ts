@@ -2,6 +2,9 @@ const mockCaptureEvent = jest.fn();
 const mockUpdateUserById = jest.fn();
 const mockTransaction = jest.fn();
 const mockFindUniqueOrThrow = jest.fn();
+const mockFindUnique = jest.fn();
+const mockExecuteRaw = jest.fn();
+const mockRecord = jest.fn();
 
 jest.mock("../shared/analytics", () => ({
   captureEvent: (...args: unknown[]) => mockCaptureEvent(...args),
@@ -22,7 +25,19 @@ jest.mock("@pegada/database", () => ({
     $transaction: (...args: unknown[]) => mockTransaction(...args),
     user: {
       findUniqueOrThrow: (...args: unknown[]) => mockFindUniqueOrThrow(...args),
+      findUnique: (...args: unknown[]) => mockFindUnique(...args),
     },
+    $executeRaw: (...args: unknown[]) => mockExecuteRaw(...args),
+  },
+}));
+
+// The log is what tells a first delivery from a retry. Real behaviour, against
+// a real database, is covered in `payment-service-webhook.test.ts`; here it is
+// a dial.
+jest.mock("./subscription-event-service", () => ({
+  ...jest.requireActual("./subscription-event-service"),
+  SubscriptionEventService: {
+    record: (...args: unknown[]) => mockRecord(...args),
   },
 }));
 
@@ -107,8 +122,42 @@ const buildEvent = (overrides: EventFixture) =>
 
 const service = new PaymentService();
 
+const EVENT_AT_MS = Date.UTC(2026, 5, 1);
+
+/** Every `Subscription Event` capture, leaving out the rejection rows. */
+const capturedSubscriptionEvents = () =>
+  mockCaptureEvent.mock.calls.filter(
+    (call) => call[1] === "Subscription Event",
+  );
+
+const capturedRejections = () =>
+  mockCaptureEvent.mock.calls
+    .filter((call) => call[1] === "Subscription Webhook Rejected")
+    .map((call) => call[2].reason);
+
+/** The raw ordered `UPDATE` behind a plan change, as text plus its bindings. */
+const writes = () =>
+  mockExecuteRaw.mock.calls.map(
+    ([sql]: [{ sql: string; values: unknown[] }]) => ({
+      text: sql.sql.replaceAll(/\s+/g, " "),
+      values: sql.values,
+    }),
+  );
+
+const writeAt = (index: number) => {
+  const write = writes()[index];
+  if (!write) throw new Error(`No plan write at index ${index}`);
+
+  return write;
+};
+
 beforeEach(() => {
-  mockTransaction.mockResolvedValue([]);
+  mockTransaction.mockImplementation((operations: Promise<unknown>[]) =>
+    Promise.all(operations),
+  );
+  mockRecord.mockResolvedValue("new");
+  mockExecuteRaw.mockResolvedValue(1);
+  mockFindUnique.mockResolvedValue({ planEventAt: null });
 });
 
 describe("PaymentService.handleRevenueCatEvent", () => {
@@ -121,9 +170,9 @@ describe("PaymentService.handleRevenueCatEvent", () => {
       await service.handleRevenueCatEvent({ event: buildEvent({ type }) });
     }
 
-    expect(mockCaptureEvent).toHaveBeenCalledTimes(EVERY_EVENT_TYPE.length);
+    expect(capturedSubscriptionEvents()).toHaveLength(EVERY_EVENT_TYPE.length);
 
-    const capturedTypes = mockCaptureEvent.mock.calls.map(
+    const capturedTypes = capturedSubscriptionEvents().map(
       (call) => call[2].type,
     );
     expect(capturedTypes).toEqual(EVERY_EVENT_TYPE);
@@ -199,38 +248,75 @@ describe("PaymentService.handleRevenueCatEvent", () => {
     );
   });
 
-  describe("plan mutations, which this change must not touch", () => {
-    it("does not downgrade on CANCELLATION", async () => {
-      // A cancellation is a promise to leave at the end of the period. The
-      // entitlement is still paid for until EXPIRATION says otherwise.
-      await service.handleRevenueCatEvent({
-        event: buildEvent({ type: "CANCELLATION" }),
-      });
+  describe("granting premium", () => {
+    const grantingTypes = [
+      "INITIAL_PURCHASE",
+      "RENEWAL",
+      "UNCANCELLATION",
+      "PRODUCT_CHANGE",
+      "NON_RENEWING_PURCHASE",
+    ] as const;
 
-      expect(mockUpdateUserById).not.toHaveBeenCalled();
-    });
+    it.each(grantingTypes)(
+      "grants PREMIUM on %s with the premium entitlement",
+      async (type) => {
+        await service.handleRevenueCatEvent({
+          event: buildEvent({
+            type,
+            entitlement_ids: ["premium"],
+            event_timestamp_ms: EVENT_AT_MS,
+          }),
+        });
 
-    it("downgrades on EXPIRATION", async () => {
-      await service.handleRevenueCatEvent({
-        event: buildEvent({ type: "EXPIRATION" }),
-      });
+        expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
+        expect(writeAt(0).values).toStrictEqual(
+          expect.arrayContaining(["PREMIUM", new Date(EVENT_AT_MS)]),
+        );
+        expect(capturedRejections()).toStrictEqual([]);
+      },
+    );
 
-      expect(mockUpdateUserById).toHaveBeenCalledWith("user-1", {
-        plan: "FREE",
-      });
-    });
-
-    it("upgrades on INITIAL_PURCHASE with the premium entitlement", async () => {
+    it("records the paid-through date the store reported", async () => {
       await service.handleRevenueCatEvent({
         event: buildEvent({
-          type: "INITIAL_PURCHASE",
+          type: "RENEWAL",
           entitlement_ids: ["premium"],
+          event_timestamp_ms: EVENT_AT_MS,
         }),
       });
 
-      expect(mockUpdateUserById).toHaveBeenCalledWith("user-1", {
-        plan: "PREMIUM",
+      const write = writeAt(0);
+      expect(write.text).toContain('"premiumUntil" =');
+      expect(write.values).toContainEqual(new Date(EXPIRES_AT_MS));
+    });
+
+    it("grants a non-renewing purchase with no paid-through date", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "NON_RENEWING_PURCHASE",
+          entitlement_ids: ["premium"],
+          expiration_at_ms: null,
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
       });
+
+      const write = writeAt(0);
+      expect(write.text).toContain('"premiumUntil" =');
+      expect(write.values).toContain(null);
+      expect(write.values).toContain("PREMIUM");
+    });
+
+    it("reads the deprecated singular entitlement_id when the list is absent", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "RENEWAL",
+          entitlement_ids: null,
+          entitlement_id: "premium",
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(writeAt(0).values).toContain("PREMIUM");
     });
 
     it("ignores anonymous purchasers", async () => {
@@ -238,12 +324,303 @@ describe("PaymentService.handleRevenueCatEvent", () => {
         event: buildEvent({
           type: "INITIAL_PURCHASE",
           app_user_id: "$RCAnonymousID:abc",
+          entitlement_ids: ["premium"],
         }),
       });
 
-      expect(mockUpdateUserById).not.toHaveBeenCalled();
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
       // Still captured: an anonymous purchase is revenue that happened.
-      expect(mockCaptureEvent).toHaveBeenCalledTimes(1);
+      expect(capturedSubscriptionEvents()).toHaveLength(1);
+    });
+  });
+
+  describe("never demoting on missing data", () => {
+    const grantingTypes = [
+      "INITIAL_PURCHASE",
+      "RENEWAL",
+      "UNCANCELLATION",
+      "PRODUCT_CHANGE",
+    ] as const;
+
+    it.each(grantingTypes)(
+      "keeps the plan on a %s with null entitlement_ids",
+      async (type) => {
+        await service.handleRevenueCatEvent({
+          event: buildEvent({
+            type,
+            entitlement_ids: null,
+            event_timestamp_ms: EVENT_AT_MS,
+          }),
+        });
+
+        expect(mockExecuteRaw).not.toHaveBeenCalled();
+        expect(mockUpdateUserById).not.toHaveBeenCalled();
+        expect(capturedRejections()).toStrictEqual(["missing_entitlements"]);
+      },
+    );
+
+    it("keeps the plan on an empty entitlement list", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "RENEWAL",
+          entitlement_ids: [],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
+      expect(capturedRejections()).toStrictEqual(["missing_entitlements"]);
+    });
+
+    it("keeps the plan when the entitlements name something other than premium", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "RENEWAL",
+          entitlement_ids: ["pro_cat"],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
+      expect(capturedRejections()).toStrictEqual(["no_premium_entitlement"]);
+    });
+
+    it("changes nothing for an event with no usable timestamp", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "EXPIRATION",
+          event_timestamp_ms: undefined,
+        }),
+      });
+
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
+      expect(capturedRejections()).toStrictEqual(["invalid_timestamp"]);
+    });
+  });
+
+  describe("lifecycle events that only record", () => {
+    it.each([
+      "CANCELLATION",
+      "BILLING_ISSUE",
+      "SUBSCRIPTION_PAUSED",
+      "TEST",
+    ] as const)("does not change the plan on %s", async (type) => {
+      // A cancellation is a promise to leave at the end of the period, a
+      // billing issue and a pause are still inside access the store has not
+      // revoked. EXPIRATION says when it really ends.
+      await service.handleRevenueCatEvent({
+        event: buildEvent({ type, entitlement_ids: ["premium"] }),
+      });
+
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
+      expect(mockTransaction).not.toHaveBeenCalled();
+      expect(mockUpdateUserById).not.toHaveBeenCalled();
+      expect(capturedSubscriptionEvents()).toHaveLength(1);
+    });
+  });
+
+  describe("ordering", () => {
+    it("only writes when the event is newer than the user's last plan event", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "RENEWAL",
+          entitlement_ids: ["premium"],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      const write = writeAt(0);
+      expect(write.text).toContain(
+        'WHERE "id" = ? AND ("planEventAt" IS NULL OR "planEventAt" < ?)',
+      );
+      expect(write.values).toContain("user-1");
+      expect(write.values.filter((v) => v instanceof Date)).toContainEqual(
+        new Date(EVENT_AT_MS),
+      );
+    });
+
+    it("treats a stale event, which matches no row, as handled", async () => {
+      mockExecuteRaw.mockResolvedValue(0);
+
+      await expect(
+        service.handleRevenueCatEvent({
+          event: buildEvent({
+            type: "EXPIRATION",
+            event_timestamp_ms: EVENT_AT_MS,
+          }),
+        }),
+      ).resolves.toBeUndefined();
+    });
+
+    it("skips a duplicate delivery whose plan change already landed", async () => {
+      mockRecord.mockResolvedValue("duplicate");
+      mockFindUnique.mockResolvedValue({ planEventAt: new Date(EVENT_AT_MS) });
+
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "INITIAL_PURCHASE",
+          entitlement_ids: ["premium"],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
+    });
+
+    it("skips a duplicate that a newer event has already moved past", async () => {
+      mockRecord.mockResolvedValue("duplicate");
+      mockFindUnique.mockResolvedValue({
+        planEventAt: new Date(EVENT_AT_MS + 5000),
+      });
+
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "EXPIRATION",
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
+    });
+
+    it("still applies a duplicate whose first attempt never reached the plan", async () => {
+      // The log row was written, then the plan write threw and RevenueCat is
+      // retrying. Skipping on the log alone would lose the purchase for good.
+      mockRecord.mockResolvedValue("duplicate");
+      mockFindUnique.mockResolvedValue({ planEventAt: null });
+
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "INITIAL_PURCHASE",
+          entitlement_ids: ["premium"],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it("applies the event when the log could not be read", async () => {
+      mockRecord.mockResolvedValue("unrecorded");
+
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "INITIAL_PURCHASE",
+          entitlement_ids: ["premium"],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("expiration", () => {
+    it("downgrades on EXPIRATION", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "EXPIRATION",
+          expiration_at_ms: null,
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      const write = writeAt(0);
+      expect(write.values).toStrictEqual([
+        "FREE",
+        new Date(EVENT_AT_MS),
+        "user-1",
+        new Date(EVENT_AT_MS),
+      ]);
+      // No expiry on the event, so no paid-through condition and no change to
+      // the date on file.
+      expect(write.text).not.toContain('"premiumUntil"');
+    });
+
+    it("will not demote a user paid through a later date than the one expiring", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "EXPIRATION",
+          expiration_at_ms: EXPIRES_AT_MS,
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      const write = writeAt(0);
+      expect(write.text).toContain(
+        'AND ("premiumUntil" IS NULL OR "premiumUntil" <= ?)',
+      );
+      expect(write.values).toContainEqual(new Date(EXPIRES_AT_MS + 60_000));
+    });
+
+    it("adds no paid-through condition when the event carries no expiry", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "EXPIRATION",
+          expiration_at_ms: null,
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(writeAt(0).text).not.toContain('"premiumUntil"');
+    });
+
+    it("ignores an anonymous expiration", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "EXPIRATION",
+          app_user_id: "$RCAnonymousID:abc",
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("transfers", () => {
+    it("moves premium from the old account to the new one", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "TRANSFER",
+          transferred_from: ["old-user", "$RCAnonymousID:abc"],
+          transferred_to: ["new-user"],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      const demotion = writeAt(0);
+      const grant = writeAt(1);
+      expect(demotion.values).toStrictEqual([
+        "FREE",
+        new Date(EVENT_AT_MS),
+        "old-user",
+        new Date(EVENT_AT_MS),
+      ]);
+      expect(demotion.text).not.toContain('"premiumUntil"');
+      // The new holder's paid-through date is cleared, not carried over.
+      expect(grant.text).toContain('"premiumUntil" =');
+      expect(grant.values).toStrictEqual([
+        "PREMIUM",
+        new Date(EVENT_AT_MS),
+        null,
+        "new-user",
+        new Date(EVENT_AT_MS),
+      ]);
+    });
+
+    it("does not demote an account that is on both sides", async () => {
+      await service.handleRevenueCatEvent({
+        event: buildEvent({
+          type: "TRANSFER",
+          transferred_from: ["same-user"],
+          transferred_to: ["same-user"],
+          event_timestamp_ms: EVENT_AT_MS,
+        }),
+      });
+
+      expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
+      expect(writeAt(0).values).toContain("PREMIUM");
     });
   });
 });
@@ -277,12 +654,7 @@ describe("PaymentService.syncFromRevenueCat", () => {
     config.REVENUECAT_SECRET_API_KEY = "sk_test_key";
     global.fetch = mockFetch as unknown as typeof fetch;
     mockFetch.mockReset();
-    mockUpdateUserById.mockReset();
     mockFindUniqueOrThrow.mockReset();
-    mockUpdateUserById.mockImplementation(
-      (_id: string, data: { plan: string; premiumUntil: Date | null }) =>
-        Promise.resolve(data),
-    );
     mockFindUniqueOrThrow.mockResolvedValue(dbUser("FREE", null));
   });
 
@@ -321,13 +693,14 @@ describe("PaymentService.syncFromRevenueCat", () => {
       }),
     );
 
+    mockFindUniqueOrThrow.mockResolvedValue(dbUser("PREMIUM", future));
+
     const result = await service.syncFromRevenueCat(userID);
 
-    expect(mockUpdateUserById).toHaveBeenCalledWith(userID, {
-      plan: "PREMIUM",
-      premiumUntil: future,
-    });
-    expect(result).toEqual({
+    expect(writeAt(0).values).toStrictEqual(
+      expect.arrayContaining(["PREMIUM", future]),
+    );
+    expect(result).toStrictEqual({
       plan: "PREMIUM",
       premiumUntil: future,
       source: "revenuecat",
@@ -339,12 +712,11 @@ describe("PaymentService.syncFromRevenueCat", () => {
       subscriberResponse({ premium: { expires_date: null } }),
     );
 
+    mockFindUniqueOrThrow.mockResolvedValue(dbUser("PREMIUM", null));
+
     const result = await service.syncFromRevenueCat(userID);
 
-    expect(mockUpdateUserById).toHaveBeenCalledWith(userID, {
-      plan: "PREMIUM",
-      premiumUntil: null,
-    });
+    expect(writeAt(0).values).toContain(null);
     expect(result).toMatchObject({ plan: "PREMIUM", premiumUntil: null });
   });
 
@@ -362,10 +734,7 @@ describe("PaymentService.syncFromRevenueCat", () => {
 
     await service.syncFromRevenueCat(userID);
 
-    expect(mockUpdateUserById).toHaveBeenCalledWith(userID, {
-      plan: "PREMIUM",
-      premiumUntil: grace,
-    });
+    expect(writeAt(0).values).toContainEqual(grace);
   });
 
   it("changes nothing for an expired entitlement, and never demotes", async () => {
@@ -378,7 +747,7 @@ describe("PaymentService.syncFromRevenueCat", () => {
 
     const result = await service.syncFromRevenueCat(userID);
 
-    expect(mockUpdateUserById).not.toHaveBeenCalled();
+    expect(mockExecuteRaw).not.toHaveBeenCalled();
     expect(result.plan).toBe("PREMIUM");
     expect(result.source).toBe("revenuecat");
   });
@@ -388,8 +757,8 @@ describe("PaymentService.syncFromRevenueCat", () => {
 
     const result = await service.syncFromRevenueCat(userID);
 
-    expect(mockUpdateUserById).not.toHaveBeenCalled();
-    expect(result).toEqual({
+    expect(mockExecuteRaw).not.toHaveBeenCalled();
+    expect(result).toStrictEqual({
       plan: "FREE",
       premiumUntil: null,
       source: "revenuecat",
@@ -403,7 +772,7 @@ describe("PaymentService.syncFromRevenueCat", () => {
 
     await service.syncFromRevenueCat(userID);
 
-    expect(mockUpdateUserById).not.toHaveBeenCalled();
+    expect(mockExecuteRaw).not.toHaveBeenCalled();
   });
 
   it("answers from the database, without fetching, when no key is set", async () => {
@@ -413,7 +782,11 @@ describe("PaymentService.syncFromRevenueCat", () => {
     const result = await service.syncFromRevenueCat(userID);
 
     expect(mockFetch).not.toHaveBeenCalled();
-    expect(result).toEqual({ plan: "FREE", premiumUntil: null, source: "db" });
+    expect(result).toStrictEqual({
+      plan: "FREE",
+      premiumUntil: null,
+      source: "db",
+    });
   });
 
   it("never queries an anonymous RevenueCat id", async () => {
@@ -447,7 +820,7 @@ describe("PaymentService.syncFromRevenueCat", () => {
       name: "RevenueCatSyncError",
       status: 503,
     });
-    expect(mockUpdateUserById).not.toHaveBeenCalled();
+    expect(mockExecuteRaw).not.toHaveBeenCalled();
   });
 
   it("throws a typed error when the request itself fails", async () => {
@@ -468,5 +841,24 @@ describe("PaymentService.syncFromRevenueCat", () => {
     await expect(service.syncFromRevenueCat(userID)).rejects.toBeInstanceOf(
       RevenueCatSyncError,
     );
+  });
+
+  it("orders the write by RevenueCat's own clock, so a newer webhook wins", async () => {
+    const requestDateMs = Date.UTC(2026, 5, 1, 12);
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          request_date_ms: requestDateMs,
+          subscriber: { entitlements: { premium: { expires_date: null } } },
+        }),
+    });
+
+    await service.syncFromRevenueCat(userID);
+
+    const write = writeAt(0);
+    expect(write.values).toContainEqual(new Date(requestDateMs));
+    expect(write.text).toContain('"planEventAt" < ?');
   });
 });
