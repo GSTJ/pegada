@@ -35,21 +35,17 @@ jobs:
       - name: 🏗 Setup Repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: 🏗 Setup PNPM
-        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
-
       - name: 🏗 Setup Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 22.x
 
-      # No `pnpm install`: the script is plain Node with no dependencies, and
-      # installing the whole monorepo to run it would cost minutes a day for
-      # nothing. `pnpm run` only needs package.json.
+      # Run Node directly: pnpm can install the workspace before running a
+      # script, including unrelated native dependencies and lifecycle hooks.
       - name: 📊 Post the readout
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
-        run: pnpm run metrics:daily ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: node scripts/metrics/daily.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
