@@ -14,8 +14,9 @@
     "count_other": "{{count}} curtidas restantes"
   },
   "distanceBanner": {
-    "beyond": "Este doguinho está a {{distance}}, além dos seus {{radius}}",
-    "nearest": "Os doguinhos mais próximos estão a {{distance}} · A Pegada está chegando em {{city}}",
+    "nearestTitle": "A Pegada está chegando em {{city}}",
+    "nearestBody": "Os doguinhos mais próximos estão a {{distance}}",
+    "pastRadius": "fora do seu raio",
     "dismiss": "Fechar"
   },
   "swipeBack": {

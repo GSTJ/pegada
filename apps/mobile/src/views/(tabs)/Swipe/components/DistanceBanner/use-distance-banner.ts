@@ -6,9 +6,9 @@ import { getDistanceBanner } from "./banner-state";
 import { useDistanceBannerDismissed } from "./dismissed-store";
 
 /**
- * The banner the deck should show right now, or null. One place decides it so
- * the banner and the card's distance chip can never disagree about whether the
- * banner is up.
+ * The "Pegada is new here" notice the deck should show right now, or null.
+ * Only the area-wide case gets a notice: a single card past the radius says so
+ * in its own distance chip.
  */
 export const useDistanceBanner = () => {
   const dismissed = useDistanceBannerDismissed();
@@ -17,10 +17,12 @@ export const useDistanceBanner = () => {
 
   if (dismissed) return null;
 
-  return getDistanceBanner({
+  const banner = getDistanceBanner({
     city: meta?.city,
     distance: topCard?.distance,
     preferredRadiusKm: meta?.preferredRadiusKm,
     reason: meta?.reason,
   });
+
+  return banner?.kind === "nearest" ? banner : null;
 };

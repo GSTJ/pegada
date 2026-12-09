@@ -47,8 +47,8 @@ export interface VisitingCardProps extends React.ComponentProps<
   startImageIndex?: number;
   /** Only the top card of the deck warms photos; every other card stays idle. */
   isTopCard?: boolean;
-  /** The deck's distance banner already says how far this dog is. */
-  hideDistance?: boolean;
+  /** Extra words for the distance chip, e.g. that the dog is past the radius. */
+  distanceNote?: string;
 }
 
 const VisitingCard: React.FC<VisitingCardProps> = ({
@@ -56,7 +56,7 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
   shouldShowPersonalInfo = true,
   startImageIndex = START_IMAGE_INDEX,
   isTopCard = false,
-  hideDistance = false,
+  distanceNote,
   ...props
 }) => {
   const { images = [] } = dog;
@@ -168,7 +168,7 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
         ]}
       />
       <View style={styles.upperPart}>
-        <Distance dog={dog} hidden={hideDistance} />
+        <Distance dog={dog} note={distanceNote} />
         <Pagination pages={images.length} currentPage={currentImage} />
         <View style={styles.carouselContainer}>
           <Pressable style={styles.previousImage} onPress={gotoPreviousImage} />

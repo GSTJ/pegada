@@ -1,6 +1,22 @@
 /** Past this, a far card is a thin city's story, not just a wide radius. */
 const NEAREST_PAST_KM = 25;
 
+/**
+ * Whether a card sits past the radius the person asked for, which only
+ * happens when their own radius ran dry and the deck widened. A card with no
+ * distance (a dog that never shared a location) is never past anything.
+ */
+export const isPastRadius = ({
+  distance,
+  preferredRadiusKm,
+}: {
+  distance: number | null | undefined;
+  preferredRadiusKm: number | null | undefined;
+}) =>
+  typeof distance === "number" &&
+  typeof preferredRadiusKm === "number" &&
+  distance > preferredRadiusKm;
+
 export type DistanceBannerState =
   | { kind: "nearest"; distanceKm: number; city: string }
   | { kind: "beyond"; distanceKm: number; radiusKm: number };
@@ -35,9 +51,9 @@ export const getDistanceBanner = ({
   reason?: "filters" | "sparse" | null;
 }): DistanceBannerState | null => {
   if (
+    !isPastRadius({ distance, preferredRadiusKm }) ||
     typeof distance !== "number" ||
-    typeof preferredRadiusKm !== "number" ||
-    distance <= preferredRadiusKm
+    typeof preferredRadiusKm !== "number"
   ) {
     return null;
   }

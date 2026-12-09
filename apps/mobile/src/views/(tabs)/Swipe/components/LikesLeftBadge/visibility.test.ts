@@ -1,17 +1,12 @@
-import {
-  isLikesLeftUrgent,
-  PILL_URGENT_AT,
-  PILL_VISIBLE_AT,
-  shouldShowLikesLeft,
-} from "./visibility";
+import { LIKES_LEFT_VISIBLE_AT, shouldShowLikesLeft } from "./visibility";
 
 describe("shouldShowLikesLeft", () => {
-  it.each([5, 4, 3, 2, 1, 0])("shows at %i likes left", (remaining) => {
+  it.each([3, 2, 1, 0])("shows at %i likes left", (remaining) => {
     expect(shouldShowLikesLeft({ isPremium: false, remaining })).toBe(true);
   });
 
-  it.each([6, 10, 25])(
-    "stays hidden at %i, which is nowhere near",
+  it.each([4, 5, 10, 25])(
+    "stays hidden at %i, which is not close enough to matter",
     (remaining) => {
       expect(shouldShowLikesLeft({ isPremium: false, remaining })).toBe(false);
     },
@@ -30,20 +25,7 @@ describe("shouldShowLikesLeft", () => {
     );
   });
 
-  it("pins the thresholds the product asked for", () => {
-    expect(PILL_VISIBLE_AT).toBe(5);
-    expect(PILL_URGENT_AT).toBe(3);
-  });
-});
-
-describe("isLikesLeftUrgent", () => {
-  it("is emphasized at 3 or fewer", () => {
-    expect([5, 4].map(isLikesLeftUrgent)).toStrictEqual([false, false]);
-    expect([3, 2, 1, 0].map(isLikesLeftUrgent)).toStrictEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+  it("pins the threshold the product asked for", () => {
+    expect(LIKES_LEFT_VISIBLE_AT).toBe(3);
   });
 });

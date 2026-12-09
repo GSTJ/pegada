@@ -4,6 +4,7 @@ import { TransparentAndroidDarkBlurView } from "@/components/blur-view";
 import { Text } from "@/components/text";
 
 const DISTANCE_TEXT_COLOR = "#fff";
+const DISTANCE_NOTE_COLOR = "rgba(255, 255, 255, 0.8)";
 
 export const styles = StyleSheet.create((theme) => ({
   container: {
@@ -31,6 +32,10 @@ export const styles = StyleSheet.create((theme) => ({
     marginBottom: theme.spacing[1],
     flexGrow: 0,
     color: DISTANCE_TEXT_COLOR,
+  },
+  /** Nested in `distanceText`: the number leads, the note reads as an aside. */
+  note: {
+    color: DISTANCE_NOTE_COLOR,
   },
 }));
 

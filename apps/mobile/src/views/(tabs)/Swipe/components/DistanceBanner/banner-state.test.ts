@@ -1,4 +1,4 @@
-import { getDistanceBanner } from "./banner-state";
+import { getDistanceBanner, isPastRadius } from "./banner-state";
 
 describe("getDistanceBanner", () => {
   it("says the area is new when the card is past 25 km and the supply is sparse", () => {
@@ -83,5 +83,20 @@ describe("getDistanceBanner", () => {
     expect(
       getDistanceBanner({ city: null, distance: 0.4, preferredRadiusKm: 0.2 }),
     ).toStrictEqual({ kind: "beyond", distanceKm: 0.4, radiusKm: 0.2 });
+  });
+});
+
+describe("isPastRadius", () => {
+  it("is true only for a card farther than the radius", () => {
+    expect(isPastRadius({ distance: 12, preferredRadiusKm: 10 })).toBe(true);
+    expect(isPastRadius({ distance: 10, preferredRadiusKm: 10 })).toBe(false);
+    expect(isPastRadius({ distance: 3, preferredRadiusKm: 10 })).toBe(false);
+  });
+
+  it("is never true without both numbers", () => {
+    expect(isPastRadius({ distance: null, preferredRadiusKm: 10 })).toBe(false);
+    expect(isPastRadius({ distance: 12, preferredRadiusKm: undefined })).toBe(
+      false,
+    );
   });
 });

@@ -23,15 +23,15 @@ type FeedbackCardProps = {
     y: SharedValue<number>;
   };
   isFirst: boolean;
-  /** Hides the card's own distance chip while the deck's banner states it. */
-  hideDistance?: boolean;
+  /** Extra words for the card's distance chip (see `MainCard`). */
+  distanceNote?: string;
 };
 
 const FeedbackCard: React.FC<FeedbackCardProps> = ({
   dog,
   translation,
   isFirst,
-  hideDistance,
+  distanceNote,
 }) => {
   const likeOpacity = useAnimatedStyle(() => {
     "worklet";
@@ -75,7 +75,7 @@ const FeedbackCard: React.FC<FeedbackCardProps> = ({
         <StyledMainCard
           dog={dog}
           isTopCard={isFirst}
-          hideDistance={hideDistance}
+          distanceNote={distanceNote}
         />
       </AbsolutePosition>
       <AbsolutePosition style={maybeOpacity}>
