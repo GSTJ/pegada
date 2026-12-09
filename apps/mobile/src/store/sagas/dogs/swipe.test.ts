@@ -1,19 +1,33 @@
 import { runSaga } from "redux-saga";
 
+import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
 import rootReducer, { Actions } from "@/store/reducers";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
-import { swipeUserRequest } from "./swipe";
+import {
+  applyLikeQuota,
+  loadRemainingLikes,
+  OFFERINGS_PREFETCH_AT,
+  swipeUserRequest,
+} from "./swipe";
 
+const mockQuery = jest.fn();
 const mockMutate = jest.fn();
 const mockInvalidateReceived = jest.fn();
 const mockInvalidateCount = jest.fn();
+let mockIsPremium = false;
+
 jest.mock<Record<string, unknown>>("expo-router", () => ({
   router: { replace: jest.fn(), push: jest.fn() },
 }));
 jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   getTrcpContext: () => ({
-    client: { swipe: { swipe: { mutate: mockMutate } } },
+    client: {
+      swipe: {
+        swipe: { mutate: mockMutate },
+        remainingLikes: { query: mockQuery },
+      },
+    },
     match: { getAll: { invalidate: jest.fn() } },
     likes: {
       received: { invalidate: mockInvalidateReceived },
@@ -22,7 +36,7 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   }),
 }));
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  getUnsafeIsPremium: async () => true,
+  getIsPremium: () => mockIsPremium,
 }));
 jest.mock<Record<string, unknown>>("@/components/LikeLimitReached", () => ({
   showLikeLimitReached: jest.fn(),
@@ -34,9 +48,12 @@ jest.mock<Record<string, unknown>>("@/services/live-status", () => ({
 jest.mock<Record<string, unknown>>("@/services/error-tracking", () => ({
   sendError: jest.fn(),
 }));
-jest.mock<Record<string, unknown>>("@/i18n", () => ({
-  t: (key: string) => key,
-}));
+jest.mock<Record<string, unknown>>(
+  "@/services/payments/prefetch-offerings",
+  () => ({
+    prefetchOfferings: jest.fn(),
+  }),
+);
 jest.mock<Record<string, unknown>>(
   "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture",
   () => ({
@@ -44,76 +61,293 @@ jest.mock<Record<string, unknown>>(
   }),
 );
 
-const state = { dogs: { config: { limit: 15 }, request: { data: [] } } };
+const mockPrefetch = jest.mocked(prefetchOfferings);
 
-const run = (swipeType: Swipe) =>
-  runSaga(
-    { dispatch: jest.fn(), getState: () => state },
-    swipeUserRequest,
-    Actions.dogs.swipe.request({ id: "target", swipeType }),
+/** Runs a saga against a real reducer so the store ends up where the app's would. */
+const run = async <Args extends unknown[]>(
+  saga: (...args: Args) => Generator,
+  ...args: Args
+) => {
+  let state = rootReducer(undefined, { type: "@@INIT" });
+  const dispatched: unknown[] = [];
+
+  await runSaga(
+    {
+      dispatch: (action: { type: string }) => {
+        dispatched.push(action);
+        state = rootReducer(state, action as Parameters<typeof rootReducer>[1]);
+      },
+      getState: () => state,
+    },
+    saga,
+    ...args,
   ).toPromise();
 
-beforeEach(() => {
-  jest.clearAllMocks();
-});
-
-test("refreshes the Likes tab after a swipe that went through", async () => {
-  mockMutate.mockResolvedValue({});
-
-  await run(Swipe.Like);
-
-  expect(mockInvalidateReceived).toHaveBeenCalledTimes(1);
-  expect(mockInvalidateCount).toHaveBeenCalledTimes(1);
-});
-
-test("leaves the Likes tab alone when the swipe failed", async () => {
-  mockMutate.mockRejectedValue(new Error("network failed"));
-
-  await run(Swipe.Dislike);
-
-  expect(mockInvalidateReceived).not.toHaveBeenCalled();
-  expect(mockInvalidateCount).not.toHaveBeenCalled();
-});
-
-const dog = (id: string) => ({ id }) as never;
-
-const withDeck = (ids: string[], lastCardId?: string) => {
-  const initial = rootReducer(undefined, { type: "init" });
-  initial.dogs.request.data = ids.map(dog);
-  initial.dogs.config.lastCardId = lastCardId;
-  return initial;
+  return { dispatched, state };
 };
 
-test("removeCard takes a dog off the deck by id", () => {
-  const next = rootReducer(
-    withDeck(["a", "b", "c"]),
-    Actions.dogs.swipe.removeCard({ id: "b" }),
-  );
-
-  expect(next.dogs.request.data.map((card) => card.id)).toStrictEqual([
-    "a",
-    "c",
-  ]);
+beforeEach(() => {
+  mockQuery.mockReset();
+  mockMutate.mockReset();
+  mockInvalidateReceived.mockReset();
+  mockInvalidateCount.mockReset();
+  mockPrefetch.mockClear();
+  mockIsPremium = false;
 });
 
-test("removeCard forgets a go-back target that was that dog", () => {
-  const next = rootReducer(
-    withDeck(["a", "b"], "b"),
-    Actions.dogs.swipe.removeCard({ id: "b" }),
+describe("applyLikeQuota", () => {
+  it("stores the count and skips the paywall prefetch while it is far off", async () => {
+    const { state } = await run(applyLikeQuota, {
+      remainingLikes: OFFERINGS_PREFETCH_AT + 1,
+    });
+
+    expect(state.dogs.config.remainingLikes).toBe(OFFERINGS_PREFETCH_AT + 1);
+    expect(mockPrefetch).not.toHaveBeenCalled();
+  });
+
+  it.each([OFFERINGS_PREFETCH_AT, 1, 0])(
+    "warms the paywall plans at %i likes left",
+    async (remainingLikes) => {
+      await run(applyLikeQuota, { remainingLikes });
+
+      expect(mockPrefetch).toHaveBeenCalledTimes(1);
+    },
   );
 
-  expect(next.dogs.config.lastCardId).toBeUndefined();
+  it("never prefetches for someone with no limit", async () => {
+    const { state } = await run(applyLikeQuota, {
+      remainingLikes: null,
+    });
+
+    expect(state.dogs.config.remainingLikes).toBeNull();
+    expect(mockPrefetch).not.toHaveBeenCalled();
+  });
+
+  it("ignores a response that says nothing about the allowance", async () => {
+    const { dispatched } = await run(applyLikeQuota, {});
+
+    expect(dispatched).toStrictEqual([]);
+    expect(mockPrefetch).not.toHaveBeenCalled();
+  });
 });
 
-test("removeCard leaves the deck alone for a dog that is not on it", () => {
-  const next = rootReducer(
-    withDeck(["a", "b"], "a"),
-    Actions.dogs.swipe.removeCard({ id: "zzz" }),
-  );
+describe("loadRemainingLikes", () => {
+  it("fills the count and prefetches once for a free user", async () => {
+    mockQuery.mockResolvedValue({ likeLimit: 10, remainingLikes: 8 });
 
-  expect(next.dogs.request.data.map((card) => card.id)).toStrictEqual([
-    "a",
-    "b",
-  ]);
-  expect(next.dogs.config.lastCardId).toBe("a");
+    const { state } = await run(loadRemainingLikes);
+
+    expect(state.dogs.config.remainingLikes).toBe(8);
+    expect(mockPrefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the pill hidden when the read fails", async () => {
+    mockQuery.mockRejectedValue(new Error("offline"));
+
+    const { state } = await run(loadRemainingLikes);
+
+    expect(state.dogs.config.remainingLikes).toBeUndefined();
+    expect(mockPrefetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("swiping", () => {
+  it("takes the count off the swipe response", async () => {
+    mockMutate.mockResolvedValue({ interest: {}, remainingLikes: 3 });
+
+    const { state } = await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "dog-1", swipeType: Swipe.Like }),
+    );
+
+    expect(state.dogs.config.remainingLikes).toBe(3);
+    expect(mockPrefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the count when the response is a pass with no allowance", async () => {
+    mockMutate.mockResolvedValue({ interest: {} });
+
+    const { dispatched } = await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "dog-1", swipeType: Swipe.Dislike }),
+    );
+
+    expect(dispatched).not.toContainEqual(
+      expect.objectContaining({ type: "REMAINING_LIKES_UPDATED" }),
+    );
+  });
+});
+
+describe("a swipe in flight", () => {
+  const swipeAction = Actions.dogs.swipe.request({
+    id: "dog-1",
+    swipeType: Swipe.Like,
+  });
+
+  /**
+   * Does what the store does for a swipe: the reducer sees the request first,
+   * then the saga runs, and the test gets to look at the state in between.
+   */
+  const startSwipe = () => {
+    let state = rootReducer(undefined, swipeAction);
+    const dispatched: { type: string }[] = [];
+
+    const task = runSaga(
+      {
+        dispatch: (action: { type: string }) => {
+          dispatched.push(action);
+          state = rootReducer(
+            state,
+            action as Parameters<typeof rootReducer>[1],
+          );
+        },
+        getState: () => state,
+      },
+      swipeUserRequest,
+      swipeAction,
+    );
+
+    return { dispatched, getState: () => state, task };
+  };
+
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+
+    return { promise, reject, resolve };
+  };
+
+  it("keeps the rewind off until the server has answered the swipe", async () => {
+    const answer = deferred<unknown>();
+    mockMutate.mockReturnValue(answer.promise);
+    const { getState, task } = startSwipe();
+
+    // Mid-flight: the back button reads this and stays disabled, so no undo
+    // can overtake the swipe it means to take back.
+    expect(getState().dogs.config.pendingSwipeId).toBe("dog-1");
+
+    answer.resolve({ interest: {}, remainingLikes: 4 });
+    await task.toPromise();
+
+    expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
+    expect(getState().dogs.config.remainingLikes).toBe(4);
+  });
+
+  it("clears the pending swipe when the request fails", async () => {
+    const answer = deferred<unknown>();
+    mockMutate.mockReturnValue(answer.promise);
+    const { getState, task } = startSwipe();
+
+    expect(getState().dogs.config.pendingSwipeId).toBe("dog-1");
+
+    answer.reject(new Error("offline"));
+    await task.toPromise();
+
+    expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
+    expect(getState().dogs.config.lastCardId).toBeUndefined();
+  });
+
+  it("asks the server for the count again when a newer swipe cancels it", async () => {
+    mockMutate.mockReturnValue(deferred<unknown>().promise);
+    const { dispatched, task } = startSwipe();
+
+    task.cancel();
+    await task.toPromise();
+
+    expect(dispatched).toContainEqual(Actions.dogs.swipe.loadRemainingLikes());
+  });
+
+  it("numbers each read of the count, the swipe's and the reload's", async () => {
+    mockMutate.mockResolvedValue({ interest: {}, remainingLikes: 2 });
+    mockQuery.mockResolvedValue({ likeLimit: 10, remainingLikes: 3 });
+
+    const swiped = await run(swipeUserRequest, swipeAction);
+    const loaded = await run(loadRemainingLikes);
+
+    const seqOf = (dispatched: unknown[]) =>
+      (
+        dispatched.find(
+          (action) =>
+            (action as { type: string }).type === "REMAINING_LIKES_UPDATED",
+        ) as { payload: { seq: number } }
+      ).payload.seq;
+
+    expect(seqOf(loaded.dispatched)).toBeGreaterThan(seqOf(swiped.dispatched));
+  });
+});
+
+describe("the Likes tab", () => {
+  it("refreshes after a swipe that went through", async () => {
+    mockMutate.mockResolvedValue({});
+
+    await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Like }),
+    );
+
+    expect(mockInvalidateReceived).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCount).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left alone when the swipe failed", async () => {
+    mockMutate.mockRejectedValue(new Error("network failed"));
+
+    await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Dislike }),
+    );
+
+    expect(mockInvalidateReceived).not.toHaveBeenCalled();
+    expect(mockInvalidateCount).not.toHaveBeenCalled();
+  });
+});
+
+describe("removeCard", () => {
+  const dog = (id: string) => ({ id }) as never;
+
+  const withDeck = (ids: string[], lastCardId?: string) => {
+    const initial = rootReducer(undefined, { type: "init" });
+    initial.dogs.request.data = ids.map(dog);
+    initial.dogs.config.lastCardId = lastCardId;
+
+    return initial;
+  };
+
+  it("takes a dog off the deck by id", () => {
+    const next = rootReducer(
+      withDeck(["a", "b", "c"]),
+      Actions.dogs.swipe.removeCard({ id: "b" }),
+    );
+
+    expect(next.dogs.request.data.map((card) => card.id)).toStrictEqual([
+      "a",
+      "c",
+    ]);
+  });
+
+  it("forgets a go-back target that was that dog", () => {
+    const next = rootReducer(
+      withDeck(["a", "b"], "b"),
+      Actions.dogs.swipe.removeCard({ id: "b" }),
+    );
+
+    expect(next.dogs.config.lastCardId).toBeUndefined();
+  });
+
+  it("leaves the deck alone for a dog that is not on it", () => {
+    const next = rootReducer(
+      withDeck(["a", "b"], "a"),
+      Actions.dogs.swipe.removeCard({ id: "zzz" }),
+    );
+
+    expect(next.dogs.request.data.map((card) => card.id)).toStrictEqual([
+      "a",
+      "b",
+    ]);
+    expect(next.dogs.config.lastCardId).toBe("a");
+  });
 });

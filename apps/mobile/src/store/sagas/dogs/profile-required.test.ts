@@ -18,7 +18,7 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   getTrcpContext: () => ({
     client: {
       swipe: {
-        all: { query: mockQuery },
+        deck: { query: mockQuery },
         swipe: { mutate: mockMutate },
       },
     },
@@ -31,6 +31,12 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
   getIsPremium: async () => true,
 }));
+jest.mock<Record<string, unknown>>(
+  "@/services/payments/prefetch-offerings",
+  () => ({
+    prefetchOfferings: jest.fn(),
+  }),
+);
 jest.mock<Record<string, unknown>>("@/components/LikeLimitReached", () => ({
   showLikeLimitReached: jest.fn(),
 }));

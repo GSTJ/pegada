@@ -8,7 +8,15 @@ import {
   LikeLimitReachedError,
 } from "@pegada/shared/errors/errors";
 import { isBefore } from "date-fns/isBefore";
-import { all, call, fork, put, select, takeLatest } from "redux-saga/effects";
+import {
+  all,
+  call,
+  cancelled,
+  fork,
+  put,
+  select,
+  takeLatest,
+} from "redux-saga/effects";
 
 import { showLikeLimitReached } from "@/components/LikeLimitReached";
 import { getTrcpContext } from "@/contexts/trcp-context";
@@ -19,15 +27,70 @@ import {
   endLikeLimitLiveStatus,
   startLikeLimitLiveStatus,
 } from "@/services/live-status";
+import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
 import { Actions } from "@/store/reducers";
-import { SwipeAction } from "@/store/reducers/dogs/swipe";
+import { nextQuotaSeq, SwipeAction } from "@/store/reducers/dogs/swipe";
 import { SceneName } from "@/types/scene-name";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
+
+/**
+ * From this many likes left the paywall is one tap away, so its plans are
+ * fetched ahead of the tap instead of after it.
+ */
+export const OFFERINGS_PREFETCH_AT = 3;
+
+type LikeQuota = { remainingLikes?: number | null };
+
+/**
+ * Takes the server's count into the store and, for someone close to the wall,
+ * warms the paywall. `undefined` means the response said nothing about the
+ * allowance (a pass), which must not overwrite what is on screen. `null` is a
+ * user with no limit, who has no use for the plans.
+ */
+export const applyLikeQuota = function* (
+  quota: LikeQuota | undefined,
+  {
+    prefetchAlways = false,
+    seq,
+  }: { prefetchAlways?: boolean; seq?: number } = {},
+): Generator {
+  const remainingLikes = quota?.remainingLikes;
+  if (remainingLikes === undefined) return;
+
+  yield put(Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes, seq }));
+
+  if (remainingLikes === null) return;
+
+  if (prefetchAlways || remainingLikes <= OFFERINGS_PREFETCH_AT) {
+    yield call(prefetchOfferings);
+  }
+};
+
+export const loadRemainingLikes = function* (): Generator {
+  // Numbered before the read starts, so a swipe that answers while this one is
+  // still on the wire is not overwritten by the older count.
+  const seq = nextQuotaSeq();
+
+  try {
+    const quota = (yield call(
+      getTrcpContext().client.swipe.remainingLikes.query,
+    )) as LikeQuota;
+
+    // Once after the app opens: whoever is on the free plan will meet the
+    // paywall sooner or later, and the first paint is the cheap moment.
+    yield* applyLikeQuota(quota, { prefetchAlways: true, seq });
+  } catch (error) {
+    // The pill is a nicety. A failed read leaves it hidden and the next swipe
+    // response fills it in.
+    sendError(error);
+  }
+};
 
 export const swipeUserRequest = function* ({
   payload,
 }: ActionType<typeof Actions.dogs.swipe.request>): Generator {
   const { id, swipeType: _swipeType } = payload;
+  const seq = nextQuotaSeq();
 
   try {
     // redux-saga's `yield` is `unknown` to TypeScript — the effect knows what it
@@ -49,7 +112,7 @@ export const swipeUserRequest = function* ({
     const response = (yield call(getTrcpContext().client.swipe.swipe.mutate, {
       id,
       swipeType: _swipeType,
-    })) as { match?: { id: string } } | undefined;
+    })) as ({ match?: { id: string } } & LikeQuota) | undefined;
 
     if (response?.match) {
       router.push({
@@ -64,6 +127,8 @@ export const swipeUserRequest = function* ({
     // count and badge are a dog behind.
     void getTrcpContext().likes.received.invalidate();
     void getTrcpContext().likes.count.invalidate();
+
+    yield* applyLikeQuota(response, { seq });
 
     // A successful swipe means the like limit is no longer active, take
     // down the countdown Live Activity/notification if one is up.
@@ -90,6 +155,13 @@ export const swipeUserRequest = function* ({
 
     sendError(error);
     yield put(Actions.dogs.swipe.failure({}));
+  } finally {
+    // `takeLatest` drops this swipe the moment the next one starts, and the
+    // server has counted it (or is about to) whether or not this saga lives to
+    // hear so. Ask again rather than guess, so the pill is never off by one.
+    if ((yield cancelled()) as boolean) {
+      yield put(Actions.dogs.swipe.loadRemainingLikes());
+    }
   }
 };
 
@@ -118,4 +190,7 @@ export function* handleSwipeUserRequest(
   yield all([fork(() => swipeUserRequest(props)), fork(handleCardFetching)]);
 }
 
-export default takeLatest(SwipeAction.SwipeDogRequest, handleSwipeUserRequest);
+export default all([
+  takeLatest(SwipeAction.SwipeDogRequest, handleSwipeUserRequest),
+  takeLatest(SwipeAction.LoadRemainingLikes, loadRemainingLikes),
+]);

@@ -44,6 +44,7 @@ type RequestState = {
 };
 
 const mockHandlers = new Map<string, () => void>();
+const mockDispatch = jest.fn();
 
 const mockDog: ShareableDog = {
   id: "dog-1",
@@ -59,9 +60,57 @@ let mockRequest: RequestState = { loading: false, error: false, data: [] };
 let mockLastCardId: string | undefined;
 let mockOffline = false;
 let mockDogData: ShareableDog | undefined = mockDog;
+let mockDeckMeta: Record<string, unknown> | undefined;
+let mockAlertRequestedAt: Date | null = null;
+let mockAlertMutationSucceeded = false;
+
+const mockRequestAlert = jest.fn();
+const mockUpdateDog = jest.fn();
+const mockSetMeData = jest.fn();
+const mockSetDogData = jest.fn();
+const mockAlert = jest.fn();
+const mockRefetch = jest.fn(() => ({ type: "refetch" }));
+let mockMutationOptions: Record<string, (...args: unknown[]) => void> = {};
+let mockAlertOptions: Record<string, (...args: unknown[]) => void> = {};
 
 jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
-  api: { myDog: { get: { useQuery: () => ({ data: mockDogData }) } } },
+  api: {
+    useUtils: () => ({
+      myDog: { get: { setData: mockSetDogData } },
+      user: { me: { setData: mockSetMeData } },
+    }),
+    myDog: {
+      get: { useQuery: () => ({ data: mockDogData }) },
+      update: {
+        useMutation: (options: Record<string, (...args: unknown[]) => void>) => {
+          mockMutationOptions = options;
+          return { isPending: false, mutate: mockUpdateDog };
+        },
+      },
+    },
+    user: {
+      me: {
+        useQuery: () => ({
+          data: { newDogsAlertRequestedAt: mockAlertRequestedAt },
+          isPending: false,
+        }),
+      },
+      requestNewDogsAlert: {
+        useMutation: (options: Record<string, (...args: unknown[]) => void>) => {
+          mockAlertOptions = options;
+          return {
+            isPending: false,
+            isSuccess: mockAlertMutationSucceeded,
+            mutate: mockRequestAlert,
+          };
+        },
+      },
+    },
+  },
+}));
+
+jest.mock<Record<string, unknown>>("react-native-magic-toast", () => ({
+  magicToast: { alert: (...args: unknown[]) => mockAlert(...args) },
 }));
 
 // Prop-dropping stub rather than a bare host string: RN props like `testID`
@@ -140,15 +189,21 @@ jest.mock<Record<string, unknown>>("@/components/Button", () => {
   return {
     Button: ({
       children,
+      disabled,
       onPress,
       testID,
     }: {
       children?: React.ReactNode;
+      disabled?: boolean;
       onPress: () => void;
       testID: string;
     }) => {
       mockHandlers.set(testID, onPress);
-      return createElement("button", { type: "button" }, children);
+      return createElement(
+        "button",
+        { type: "button", disabled, "data-testid": testID },
+        children,
+      );
     },
   };
 });
@@ -178,7 +233,7 @@ jest.mock<Record<string, unknown>>("@/services/storage", () => ({
 }));
 
 jest.mock<Record<string, unknown>>("@/store/reducers", () => ({
-  Actions: { dogs: { list: { refetch: jest.fn() } } },
+  Actions: { dogs: { list: { refetch: () => mockRefetch() } } },
 }));
 
 jest.mock<Record<string, unknown>>("@/types/scene-name", () => ({
@@ -191,8 +246,10 @@ jest.mock<Record<string, unknown>>("expo-router", () => ({
 
 jest.mock<Record<string, unknown>>("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { name?: string }) =>
-      options?.name ? `${key}|${options.name}` : key,
+    t: (key: string, options?: Record<string, unknown>) =>
+      options && Object.keys(options).length > 0
+        ? `${key}|${Object.values(options).join("|")}`
+        : key,
   }),
 }));
 
@@ -214,10 +271,13 @@ jest.mock<Record<string, unknown>>("react-native-reanimated", () => {
 // it encodes (the dog just swiped stays in `data` and only leaves the active
 // cards) is exercised here rather than restated.
 jest.mock<Record<string, unknown>>("react-redux", () => ({
-  useDispatch: () => jest.fn(),
+  useDispatch: () => mockDispatch,
   useSelector: (selector: (state: unknown) => unknown) =>
     selector({
-      dogs: { request: mockRequest, config: { lastCardId: mockLastCardId } },
+      dogs: {
+        request: mockRequest,
+        config: { lastCardId: mockLastCardId, deckMeta: mockDeckMeta },
+      },
     }),
 }));
 
@@ -234,6 +294,18 @@ beforeEach(() => {
   mockLastCardId = undefined;
   mockOffline = false;
   mockDogData = mockDog;
+  mockDeckMeta = undefined;
+  mockAlertRequestedAt = null;
+  mockAlertMutationSucceeded = false;
+  mockMutationOptions = {};
+  mockAlertOptions = {};
+  mockRequestAlert.mockClear();
+  mockUpdateDog.mockClear();
+  mockSetMeData.mockClear();
+  mockSetDogData.mockClear();
+  mockAlert.mockClear();
+  mockDispatch.mockClear();
+  mockTrack.mockClear();
 });
 
 test("says one thing and offers one action and one way out", () => {
@@ -346,4 +418,213 @@ test.each([
   const copy = Object.values(translation.swipeRequestFeedback).join(" ");
 
   expect(copy).not.toMatch(/\p{Extended_Pictographic}/u);
+});
+
+describe("by what the server measured", () => {
+  const meta = {
+    city: "Ribeirão Preto",
+    farthestServedKm: null,
+    preferredRadiusKm: 25,
+    reachedAnywhere: false,
+    reason: null,
+    supply: null,
+  };
+
+  it("keeps the original message when the server named no reason", () => {
+    mockDeckMeta = { ...meta, reason: null };
+
+    const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+    expect(html).toContain("swipeRequestFeedback.emptyTitle");
+    expect(html).toContain("swipeRequestFeedback.emptyDescription");
+    expect(mockHandlers.has("empty-deck-share")).toBe(true);
+    expect(mockHandlers.has("empty-deck-widen")).toBe(false);
+    expect(mockHandlers.has("empty-deck-notify")).toBe(false);
+  });
+
+  describe("tight filters", () => {
+    beforeEach(() => {
+      mockDeckMeta = {
+        ...meta,
+        reason: "filters",
+        supply: { within10km: 4, within25km: 12, within50km: 20 },
+      };
+    });
+
+    it("says so and offers the next step on the ladder", () => {
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.filtersTitle");
+      expect(html).toContain("swipeRequestFeedback.filtersDescription");
+      // 25 km is the radius now, so 50 is the next step.
+      expect(html).toContain("swipeRequestFeedback.widenButton|50");
+      expect(html).not.toContain("swipeRequestFeedback.emptyTitle");
+      expect(mockHandlers.has("empty-deck-preferences")).toBe(true);
+      expect(mockHandlers.has("empty-deck-notify")).toBe(false);
+    });
+
+    it("widens the preference in one tap and loads the deck again", () => {
+      renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      mockHandlers.get("empty-deck-widen")?.();
+
+      expect(mockUpdateDog).toHaveBeenCalledTimes(1);
+      expect(mockUpdateDog).toHaveBeenCalledWith({ preferredMaxDistance: 50 });
+      expect(mockTrack).toHaveBeenCalledWith({
+        event_type: "Empty Deck Action Tapped",
+        event_properties: { action: "widen_radius" },
+      });
+
+      // Nothing reloads until the server has taken the new radius.
+      expect(mockDispatch).not.toHaveBeenCalled();
+      const savedDog = { id: "dog-1", preferredMaxDistance: 50 };
+      mockMutationOptions.onSuccess?.(savedDog);
+
+      expect(mockSetDogData).toHaveBeenCalledWith(undefined, savedDog);
+      expect(mockDispatch).toHaveBeenCalledWith({ type: "refetch" });
+    });
+
+    it("tells the person when the widening did not save", () => {
+      renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      mockMutationOptions.onError?.();
+
+      expect(mockAlert).toHaveBeenCalledWith("common.somethingWrong");
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it("sends someone with attribute preferences to loosen them", () => {
+      mockDogData = { ...mockDog, preferredColor: "BLACK" } as ShareableDog;
+
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.filtersButton");
+      expect(mockHandlers.has("empty-deck-preferences")).toBe(false);
+
+      mockHandlers.get("empty-deck-loosen")?.();
+
+      expect(mockTrack).toHaveBeenCalledWith({
+        event_type: "Empty Deck Action Tapped",
+        event_properties: { action: "loosen_filters" },
+      });
+      expect(router.push).toHaveBeenCalledWith("/preferences");
+    });
+
+    it("offers no wider radius once the server already went everywhere", () => {
+      mockDeckMeta = { ...mockDeckMeta, reachedAnywhere: true };
+
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.filtersTitle");
+      expect(html).not.toContain("swipeRequestFeedback.widenButton");
+      expect(mockHandlers.has("empty-deck-widen")).toBe(false);
+    });
+
+    it("offers no widening to someone with no radius, or at the widest step", () => {
+      for (const preferredRadiusKm of [null, 300]) {
+        mockDeckMeta = { ...meta, preferredRadiusKm, reason: "filters" };
+        mockHandlers.clear();
+
+        const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+        expect(html).toContain("swipeRequestFeedback.filtersTitle");
+        expect(mockHandlers.has("empty-deck-widen")).toBe(false);
+        expect(mockHandlers.has("empty-deck-preferences")).toBe(true);
+      }
+    });
+  });
+
+  describe("a thin city", () => {
+    beforeEach(() => {
+      mockDeckMeta = {
+        ...meta,
+        reason: "sparse",
+        supply: { within10km: 2, within25km: 7, within50km: 9 },
+      };
+    });
+
+    it("names the city and the real count, then the invite and the alert", () => {
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.sparseTitle|Ribeirão Preto");
+      expect(html).toContain("swipeRequestFeedback.sparseCount|7");
+      expect(html).toContain("swipeRequestFeedback.notifyButton");
+      expect(mockHandlers.has("empty-deck-share")).toBe(true);
+      expect(mockHandlers.has("empty-deck-notify")).toBe(true);
+      // A thin city has no filter to loosen.
+      expect(mockHandlers.has("empty-deck-preferences")).toBe(false);
+      expect(mockHandlers.has("empty-deck-widen")).toBe(false);
+    });
+
+    it("says nothing the server did not count when nobody is near", () => {
+      mockDeckMeta = {
+        ...meta,
+        reason: "sparse",
+        supply: { within10km: 0, within25km: 0, within50km: 0 },
+      };
+
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.sparseFirst");
+      expect(html).not.toContain("swipeRequestFeedback.sparseCount");
+    });
+
+    it("still reads right when the city is not known", () => {
+      mockDeckMeta = { ...meta, city: null, reason: "sparse" };
+
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.sparseTitleNoCity");
+    });
+
+    it("asks to be notified once, and the button settles on the answer", () => {
+      const before = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+      expect(before).toContain("swipeRequestFeedback.notifyButton");
+      expect(before).not.toContain("disabled");
+
+      mockHandlers.get("empty-deck-notify")?.();
+
+      expect(mockRequestAlert).toHaveBeenCalledTimes(1);
+      expect(mockTrack).toHaveBeenCalledWith({
+        event_type: "Empty Deck Action Tapped",
+        event_properties: { action: "notify_me" },
+      });
+
+      // The mutation came back: the label flips and the button is spent.
+      mockAlertMutationSucceeded = true;
+      mockHandlers.clear();
+      const after = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(after).toContain("swipeRequestFeedback.notifyDone");
+      expect(after).toContain("disabled");
+    });
+
+    it("remembers a request made earlier, on this or another device", () => {
+      mockAlertRequestedAt = new Date("2026-12-01T10:00:00Z");
+
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.notifyDone");
+      expect(html).toContain("disabled");
+    });
+
+    it("keeps the answer in the user cache once the server has it", () => {
+      renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(mockSetMeData).not.toHaveBeenCalled();
+      mockAlertOptions.onSuccess?.();
+
+      expect(mockSetMeData).toHaveBeenCalledWith(undefined, {
+        newDogsAlertRequestedAt: expect.any(Date),
+      });
+    });
+
+    it("tells the person when the request did not save", () => {
+      renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      mockAlertOptions.onError?.();
+
+      expect(mockAlert).toHaveBeenCalledWith("common.somethingWrong");
+    });
+  });
 });

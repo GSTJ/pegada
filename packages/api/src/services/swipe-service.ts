@@ -1,17 +1,20 @@
 import type { DogService } from "./dog-service";
 import type { Language } from "@pegada/shared/i18n/types/types";
-import type { Prisma } from "@prisma/client";
 
 import prisma from "@pegada/database";
 import {
   AccountBlockedError,
+  DogProfileRequiredError,
   DogUnavailableError,
   LikeLimitReachedError,
+  PremiumRequiredError,
+  SwipeUndoNotAllowedError,
 } from "@pegada/shared/errors/errors";
 import { IMAGE_STATUS } from "@pegada/shared/schemas/dog-schema";
-import { PlanType } from "@prisma/client";
+import { PlanType, Prisma } from "@prisma/client";
 import { addDays } from "date-fns/addDays";
 import { subDays } from "date-fns/subDays";
+import { z } from "zod";
 
 import { sendError } from "../errors/errors";
 import { config } from "../shared/config";
@@ -33,6 +36,58 @@ const lockTransaction = async (db: Prisma.TransactionClient, key: string) => {
 
 const swipePairKey = (firstDogId: string, secondDogId: string) =>
   [firstDogId, secondDogId].sort().join(":");
+
+/**
+ * How long after a swipe it can be taken back. Long enough to catch a slip and
+ * short enough that it is still the swipe the person just made.
+ */
+export const UNDO_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * How long a like push for one pair is remembered. A rewind removes the row,
+ * and the like that follows it is a new row, so the memory has to live outside
+ * it or every undo and re-like would buzz the other person again.
+ */
+const LIKE_PUSH_MEMORY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What an Interest looked like before its latest swipe, kept on the row so a
+ * rewind can put it back. `created` means the swipe made the row, so undoing it
+ * removes the row; `updated` carries what the swipe replaced.
+ *
+ * `swipedAt` is when the swipe happened. The undo window and the "is this the
+ * latest swipe" check read it instead of `updatedAt`, which also moves when a
+ * dog is deleted or anything else touches the row, and would make an old swipe
+ * look new.
+ */
+const previousStateSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("created"), swipedAt: z.string() }),
+  z.object({
+    kind: z.literal("updated"),
+    swipedAt: z.string(),
+    swipeType: z.enum(["NOT_INTERESTED", "MAYBE", "INTERESTED"]),
+    lastPositiveAt: z.string().nullable(),
+    deletedAt: z.string().nullable(),
+  }),
+]);
+
+type PreviousState = z.infer<typeof previousStateSchema>;
+
+/** Null for a row nothing was recorded on, or one that was already rewound. */
+const parsePreviousState = (value: Prisma.JsonValue | null) => {
+  const parsed = previousStateSchema.safeParse(value);
+
+  return parsed.success ? parsed.data : null;
+};
+
+/**
+ * What the app shows as "likes left". Premium users have no allowance, and
+ * `Infinity` does not survive JSON (it arrives as `null` on its own), so the
+ * absence of a limit is spelled out as `null` here rather than left to the
+ * serializer.
+ */
+const toRemainingLikes = (remainingSwipes: number) =>
+  Number.isFinite(remainingSwipes) ? Math.max(0, remainingSwipes) : null;
 
 export class SwipeService {
   language?: Language;
@@ -161,6 +216,161 @@ export class SwipeService {
     };
   }
 
+  /**
+   * The allowance as the app reads it: how many likes are left in the rolling
+   * 24 hours, or `null` when the user has no limit. Same window, same count as
+   * the check that rejects a swipe, so the number on screen and the swipe that
+   * gets refused can never disagree.
+   */
+  async getLikeQuota({
+    userId,
+    db = prisma,
+  }: {
+    userId: string;
+    db?: QuotaDatabase;
+  }) {
+    const { likeLimit, remainingSwipes } = await this.getRemainingDailyLikes({
+      userId,
+      db,
+    });
+
+    return { likeLimit, remainingLikes: toRemainingLikes(remainingSwipes) };
+  }
+
+  /**
+   * Takes back the swipe on `responderId`, for Premium.
+   *
+   * Only the latest swipe, only inside {@link UNDO_WINDOW_MS}, and never one
+   * that made or unmade a match (that is what unmatching is for). A row the
+   * swipe created is removed; one it changed goes back to the swipe type and
+   * timestamps it had, so the like it counted is refunded because the quota
+   * is read off these rows.
+   *
+   * Safe to repeat. It runs under the same locks as a swipe, and once the swipe
+   * is undone there is nothing recorded to undo, so a second call, or a double
+   * tap, answers `undone: false` and changes nothing. A like push that already
+   * went out cannot be recalled, but the recipient's Likes You no longer lists
+   * it.
+   */
+  async undoSwipe({
+    responderId,
+    userId,
+  }: {
+    responderId: string;
+    userId: string;
+  }) {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { plan: true },
+    });
+
+    if (!user) throw new AccountBlockedError();
+    // The same source as the like quota: `plan` on the user row.
+    // TODO(rc-plan-sync): switch to getEffectivePlan when it lands, here and in
+    // getRemainingDailyLikes together so the two can never disagree.
+    if (user.plan === PlanType.FREE) throw new PremiumRequiredError();
+
+    const requester = await prisma.dog.findFirst({
+      where: { userId, banned: false, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!requester) throw new DogProfileRequiredError();
+
+    return prisma.$transaction(
+      async (tx) => {
+        await lockTransaction(tx, `swipe-user:${userId}`);
+        await lockTransaction(
+          tx,
+          `swipe-pair:${swipePairKey(requester.id, responderId)}`,
+        );
+
+        const interest = await tx.interest.findUnique({
+          where: {
+            requesterId_responderId: {
+              requesterId: requester.id,
+              responderId,
+            },
+          },
+        });
+
+        const previous = interest
+          ? parsePreviousState(interest.previousState)
+          : null;
+
+        if (!interest || !previous) {
+          return { undone: false, ...(await this.getLikeQuota({ userId, db: tx })) };
+        }
+
+        const swipedAt = new Date(previous.swipedAt);
+
+        if (Date.now() - swipedAt.getTime() > UNDO_WINDOW_MS) {
+          throw new SwipeUndoNotAllowedError("expired");
+        }
+
+        // Anything swiped after this one still carries its own `swipedAt`, which
+        // an undo clears, so what is left here is exactly the swipes still
+        // standing. `updatedAt` only narrows the read: it is never earlier than
+        // the swipe it belongs to.
+        const laterRows = await tx.interest.findMany({
+          where: {
+            requesterId: requester.id,
+            id: { not: interest.id },
+            updatedAt: { gte: swipedAt },
+            previousState: { not: Prisma.DbNull },
+          },
+          select: { previousState: true },
+          take: 50,
+        });
+
+        const newerSwipe = laterRows.some((row) => {
+          const rowPrevious = parsePreviousState(row.previousState);
+
+          return rowPrevious && new Date(rowPrevious.swipedAt) > swipedAt;
+        });
+
+        if (newerSwipe) throw new SwipeUndoNotAllowedError("not_latest");
+
+        // A match that is live, or one this very swipe closed, is not this
+        // swipe's to undo: putting the interest back would leave the two out of
+        // step with each other.
+        const match = await tx.match.findFirst({
+          where: {
+            OR: [
+              { requesterId: requester.id, responderId },
+              { requesterId: responderId, responderId: requester.id },
+            ],
+            AND: {
+              OR: [{ deletedAt: null }, { deletedAt: { gte: swipedAt } }],
+            },
+          },
+          select: { id: true },
+        });
+
+        if (match) throw new SwipeUndoNotAllowedError("match");
+
+        if (previous.kind === "created") {
+          await tx.interest.delete({ where: { id: interest.id } });
+        } else {
+          await tx.interest.update({
+            where: { id: interest.id },
+            data: {
+              swipeType: previous.swipeType,
+              lastPositiveAt: previous.lastPositiveAt
+                ? new Date(previous.lastPositiveAt)
+                : null,
+              deletedAt: previous.deletedAt ? new Date(previous.deletedAt) : null,
+              previousState: Prisma.DbNull,
+            },
+          });
+        }
+
+        return { undone: true, ...(await this.getLikeQuota({ userId, db: tx })) };
+      },
+      { timeout: 10_000 },
+    );
+  }
+
   async swipeDog({
     requester,
     responderId,
@@ -227,6 +437,8 @@ export class SwipeService {
 
         if (!responder) throw new DogUnavailableError();
 
+        let newlyCounted = false;
+
         if (swipeType !== "NOT_INTERESTED") {
           const alreadyCounted = await tx.interest.findUnique({
             where: {
@@ -238,6 +450,8 @@ export class SwipeService {
             },
             select: { id: true },
           });
+
+          newlyCounted = !alreadyCounted;
 
           if (!alreadyCounted) {
             const remainingDailyLikes = await this.getRemainingDailyLikes({
@@ -278,9 +492,14 @@ export class SwipeService {
             match: null,
             matchParticipants: null,
             matchNotification: null,
+            quota: null,
             sendLikeNotification: false,
           };
         }
+
+        // Read after the write and inside the same transaction, so a like that
+        // just used the last of the allowance reports zero rather than one.
+        const quota = await this.getLikeQuota({ userId, db: tx });
 
         const hasMutualInterest = await SwipeService.checkForMutualInterest(
           responderId,
@@ -294,7 +513,18 @@ export class SwipeService {
             match: null,
             matchParticipants: null,
             matchNotification: null,
-            sendLikeNotification: canSendNotifications,
+            quota,
+            // Only a like that counts against the allowance for the first time
+            // buzzes the other person, and only once a day per pair: a rewind
+            // and a re-like is the same like, not a new one.
+            sendLikeNotification:
+              canSendNotifications &&
+              newlyCounted &&
+              (await SwipeService.claimLikePush(
+                tx,
+                requester.id,
+                responderId,
+              )),
           };
         }
 
@@ -306,6 +536,7 @@ export class SwipeService {
           match,
           matchParticipants: created ? participants : null,
           matchNotification: notification,
+          quota,
           sendLikeNotification: false,
         };
       },
@@ -329,9 +560,43 @@ export class SwipeService {
       await this.sendLikeNotification(responderId);
     }
 
-    return result.match
-      ? { interest: result.interest, match: result.match }
-      : { interest: result.interest };
+    // `remainingLikes` and `likeLimit` ride along on every like or maybe so the
+    // app can keep its counter without a second request. A pass does not touch
+    // the allowance, so it carries neither.
+    // The rewind bookkeeping is the server's own, not part of the response.
+    const { previousState: _previousState, ...interest } = result.interest;
+
+    return {
+      interest,
+      ...result.quota,
+      ...(result.match ? { match: result.match } : {}),
+    };
+  }
+
+  /**
+   * Whether a like push for this pair may go out now, remembering that it did.
+   * Runs inside the swipe's transaction, under the pair lock, so two swipes
+   * cannot both claim it.
+   */
+  static async claimLikePush(
+    db: Pick<Prisma.TransactionClient, "likePush">,
+    requesterId: string,
+    responderId: string,
+  ) {
+    const key = { requesterId_responderId: { requesterId, responderId } };
+    const sent = await db.likePush.findUnique({ where: key });
+
+    if (sent && Date.now() - sent.sentAt.getTime() < LIKE_PUSH_MEMORY_MS) {
+      return false;
+    }
+
+    await db.likePush.upsert({
+      where: key,
+      create: { requesterId, responderId },
+      update: { sentAt: new Date() },
+    });
+
+    return true;
   }
 
   static async createOrUpdateInterest(
@@ -357,6 +622,19 @@ export class SwipeService {
         ? existingInterest?.lastPositiveAt
         : (recentPositiveAt ?? new Date());
 
+    // What this swipe is about to overwrite, kept so a Premium rewind can put
+    // the row back the way it was.
+    const swipedAt = new Date().toISOString();
+    const previousState: PreviousState = existingInterest
+      ? {
+          kind: "updated",
+          swipedAt,
+          swipeType: existingInterest.swipeType,
+          lastPositiveAt: existingInterest.lastPositiveAt?.toISOString() ?? null,
+          deletedAt: existingInterest.deletedAt?.toISOString() ?? null,
+        }
+      : { kind: "created", swipedAt };
+
     const interest = await db.interest.upsert({
       where: {
         requesterId_responderId: { requesterId, responderId },
@@ -366,11 +644,13 @@ export class SwipeService {
         responderId,
         swipeType,
         lastPositiveAt,
+        previousState,
       },
       update: {
         swipeType,
         deletedAt: null,
         lastPositiveAt,
+        previousState,
       },
     });
 

@@ -76,6 +76,46 @@ export class LikeLimitReachedError extends IntentionalError {
   }
 }
 
+export class PremiumRequiredError extends IntentionalError {
+  static message = "This is a Premium feature.";
+  static error_code = "PREMIUM_REQUIRED";
+  error_code = PremiumRequiredError.error_code;
+
+  constructor() {
+    super({
+      code: "FORBIDDEN",
+      message: PremiumRequiredError.message,
+    });
+
+    this.name = "PremiumRequiredError";
+  }
+}
+
+/**
+ * Why a rewind was refused, for the app to say so: `match` is a swipe that made
+ * (or unmade) a match, which has to be unmatched instead; `expired` is a swipe
+ * older than the window; `not_latest` is one that is no longer the latest.
+ */
+export type SwipeUndoRefusal = "expired" | "match" | "not_latest";
+
+export class SwipeUndoNotAllowedError extends IntentionalError {
+  reason: SwipeUndoRefusal;
+
+  static message = "This swipe can't be undone.";
+  static error_code = "SWIPE_UNDO_NOT_ALLOWED";
+  error_code = SwipeUndoNotAllowedError.error_code;
+
+  constructor(reason: SwipeUndoRefusal) {
+    super({
+      code: "PRECONDITION_FAILED",
+      message: SwipeUndoNotAllowedError.message,
+    });
+
+    this.name = "SwipeUndoNotAllowedError";
+    this.reason = reason;
+  }
+}
+
 export class AccountBlockedError extends IntentionalError {
   static message = "This account is blocked.";
   static error_code = "ACCOUNT_BLOCKED";

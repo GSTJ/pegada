@@ -42,6 +42,9 @@ export const swipeQueryInputSchema = z.object({
   notIn: z.array(recordIdSchema).max(500).optional(),
 });
 
+/** The dog whose swipe is being taken back. */
+export const swipeUndoInputSchema = z.object({ id: recordIdSchema });
+
 export const swipeInputSchema = z.object({
   id: recordIdSchema,
   swipeType: z.enum(["NOT_INTERESTED", "MAYBE", "INTERESTED"]),

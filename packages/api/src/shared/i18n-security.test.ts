@@ -10,7 +10,7 @@ it.each([Language.EnUs, Language.PtBr])(
     const instance = createInstance();
     await initI18n(instance);
     await instance.changeLanguage(language);
-    const result = instance.t("likeLimit.description", { count: 3 });
+    const result = instance.t("likeLimit.title", { count: 3 });
     expect(result).toContain(language === Language.PtBr ? "Você" : "You");
     expect(result).toContain("3");
     expect(result).not.toContain("{{count}}");
