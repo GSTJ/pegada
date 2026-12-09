@@ -482,15 +482,36 @@ const getPlanByEntitlement = (entitlement: Entitlement) => {
   }
 };
 
+/**
+ * RevenueCat lists an entitlement as active until its next sync, so a cached
+ * CustomerInfo can still carry one that lapsed while the app was closed or
+ * offline. An expiration date in the past means it is over. No date (lifetime,
+ * or a shape without one) or one we cannot read keeps it live: a paying user
+ * is never downgraded on a guess.
+ */
+const isEntitlementLive = (
+  entitlement: { expirationDate?: string | null } | undefined,
+  now = Date.now(),
+) => {
+  if (!entitlement) return false;
+  if (!entitlement.expirationDate) return true;
+
+  const expiresAt = new Date(entitlement.expirationDate).getTime();
+
+  return Number.isNaN(expiresAt) || expiresAt > now;
+};
+
 const getPlan = (customerInfo?: CustomerInfo | null) => {
   if (!customerInfo) {
     return undefined;
   }
 
   for (const entitlement of Object.values(Entitlement)) {
-    if (customerInfo.entitlements.active[entitlement] !== undefined) {
+    const active = customerInfo.entitlements.active[entitlement];
+
+    if (isEntitlementLive(active)) {
       return {
-        ...customerInfo.entitlements.active[entitlement],
+        ...active,
         userPlan: getPlanByEntitlement(entitlement),
       };
     }

@@ -262,6 +262,7 @@ export const BREAKDOWNS = [
     id: "upgrade_started_trigger",
     property: "trigger",
     title: "Upgrade started by trigger",
+    distinctPersons: true,
     where: { property: "type", value: "start" },
   },
   {
@@ -269,7 +270,17 @@ export const BREAKDOWNS = [
     id: "upgrade_success_trigger",
     property: "trigger",
     title: "Upgrade succeeded by trigger",
-    where: { property: "type", value: "success" },
+    distinctPersons: true,
+    // Only purchases that reached the store count as a conversion. The Maestro
+    // flows grant themselves premium (`source: maestro_mock`) and a sandbox
+    // receipt is a tester, and both resolve as `success` like a real charge. A
+    // missing `is_sandbox` is a build that predates the property, which is not
+    // the same as sandbox, so only an explicit `true` is dropped.
+    where: [
+      { property: "type", value: "success" },
+      { property: "source", value: "store" },
+      { property: "is_sandbox", value: "true", not: true },
+    ],
   },
   {
     id: "paywall_dismissed_trigger",
@@ -570,22 +581,31 @@ export function buildTotalsQuery(windows, events = COUNTED_EVENTS) {
  * single `unknown` bucket so a property that stopped being sent shows up as a
  * bucket rather than as a quietly shorter table.
  *
- * A breakdown can carry `where: { property, value }` to count only the events
- * whose property equals the value, which is how one event with a `type` stage
- * (`Upgrade`) becomes a funnel step.
+ * A breakdown can carry `where`, one condition or a list of them, each
+ * `{ property, value }` for "equals" or `{ property, value, not: true }` for
+ * "differs from". That is how one event with a `type` stage (`Upgrade`) becomes
+ * a funnel step, and how a step leaves out sandbox and mock purchases.
+ *
+ * `distinctPersons` counts people instead of events, so somebody who taps the
+ * CTA three times is one person started, not three.
  */
 export function buildBreakdownQuery(windows, breakdown) {
   const value = `ifNull(nullIf(toString(properties.${breakdown.property}), ''), 'unknown')`;
-  const where = breakdown.where
-    ? [
-        `  AND toString(properties.${breakdown.where.property}) = ${quote(breakdown.where.value)}`,
-      ]
-    : [];
+  const conditions = [breakdown.where ?? []].flat();
+  const where = conditions.map(
+    (condition) =>
+      // `ifNull` so a missing property compares as empty rather than as NULL,
+      // which would drop the row from a `differs from` filter.
+      `  AND ifNull(toString(properties.${condition.property}), '') ${condition.not ? "!=" : "="} ${quote(condition.value)}`,
+  );
+  const total = breakdown.distinctPersons
+    ? "count(DISTINCT person_id)"
+    : "count()";
   return [
     "SELECT",
     `  ${value} AS bucket,`,
     `  ${periodExpression(windows)} AS period,`,
-    "  count() AS total",
+    `  ${total} AS total`,
     "FROM events",
     `WHERE ${windowFilter(windows)}`,
     `  AND event = ${quote(breakdown.event)}`,

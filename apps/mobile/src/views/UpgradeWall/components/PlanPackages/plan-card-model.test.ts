@@ -66,35 +66,39 @@ const yearlyProduct = {
 };
 
 describe("getPlanCardPricing", () => {
-  it("leads annual with the store's per-week price and the real charge below", () => {
+  it("leads annual with the billed amount and breaks it down per week below", () => {
     expect(getPlanCardPricing("ANNUAL", yearlyProduct)).toStrictEqual({
-      billed: { key: "plans.card.billedYearly", params: { price: "$39.99" } },
-      price: "$0.77",
-      suffix: { key: "plans.W", params: {} },
+      breakdown: { price: "$0.77", suffix: { key: "plans.W", params: {} } },
+      price: "$39.99",
+      suffix: { key: "plans.Y", params: {} },
     });
   });
 
-  it("falls back to the per-month price when the store has no per-week string", () => {
+  it("falls back to a per-month breakdown when the store has no per-week string", () => {
     expect(
       getPlanCardPricing("ANNUAL", {
         ...yearlyProduct,
         pricePerWeekString: null,
       }),
     ).toStrictEqual({
-      billed: { key: "plans.card.billedYearly", params: { price: "$39.99" } },
-      price: "$3.33",
-      suffix: { key: "plans.M", params: {} },
+      breakdown: { price: "$3.33", suffix: { key: "plans.M", params: {} } },
+      price: "$39.99",
+      suffix: { key: "plans.Y", params: {} },
     });
   });
 
-  it("shows the plain price when annual has neither conversion", () => {
+  it("shows only the billed amount when annual has neither conversion", () => {
     expect(
       getPlanCardPricing("ANNUAL", {
         ...yearlyProduct,
         pricePerMonthString: null,
         pricePerWeekString: undefined,
       }),
-    ).toStrictEqual({ billed: null, price: "$39.99", suffix: null });
+    ).toStrictEqual({
+      breakdown: null,
+      price: "$39.99",
+      suffix: { key: "plans.Y", params: {} },
+    });
   });
 
   it("quotes monthly and weekly as the amount charged, with no conversion", () => {
@@ -106,7 +110,7 @@ describe("getPlanCardPricing", () => {
         subscriptionPeriod: "P1M",
       }),
     ).toStrictEqual({
-      billed: null,
+      breakdown: null,
       price: "$7.99",
       suffix: { key: "plans.M", params: {} },
     });
@@ -118,21 +122,22 @@ describe("getPlanCardPricing", () => {
         subscriptionPeriod: "P1W",
       }),
     ).toStrictEqual({
-      billed: null,
+      breakdown: null,
       price: "$1.99",
       suffix: { key: "plans.W", params: {} },
     });
   });
 
   it("uses the store formatting untouched, whatever the currency", () => {
-    expect(
-      getPlanCardPricing("ANNUAL", {
-        price: 119.9,
-        pricePerWeekString: "R$ 2,31",
-        priceString: "R$ 119,90",
-        subscriptionPeriod: "P1Y",
-      }).price,
-    ).toBe("R$ 2,31");
+    const pricing = getPlanCardPricing("ANNUAL", {
+      price: 119.9,
+      pricePerWeekString: "R$ 2,31",
+      priceString: "R$ 119,90",
+      subscriptionPeriod: "P1Y",
+    });
+
+    expect(pricing.price).toBe("R$ 119,90");
+    expect(pricing.breakdown?.price).toBe("R$ 2,31");
   });
 
   it("gives any other package its own period, or none when it is unreadable", () => {
@@ -143,7 +148,7 @@ describe("getPlanCardPricing", () => {
         subscriptionPeriod: "P6M",
       }),
     ).toStrictEqual({
-      billed: null,
+      breakdown: null,
       price: "$29.99",
       suffix: { key: "plans.period.multiple.M", params: { value: 6 } },
     });
@@ -153,7 +158,7 @@ describe("getPlanCardPricing", () => {
         priceString: "$99.00",
         subscriptionPeriod: "",
       }),
-    ).toStrictEqual({ billed: null, price: "$99.00", suffix: null });
+    ).toStrictEqual({ breakdown: null, price: "$99.00", suffix: null });
   });
 });
 

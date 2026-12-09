@@ -348,7 +348,6 @@
     },
     "card": {
       "bestValue": "Best value",
-      "billedYearly": "billed {{price}}/yr",
       "morePlans": "More plans",
       "trialDays_one": "{{count}} day free",
       "trialDays_other": "{{count}} days free",

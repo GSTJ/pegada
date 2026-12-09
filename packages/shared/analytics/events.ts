@@ -102,13 +102,13 @@ export type SwipeKind = "like" | "maybe" | "pass";
 
 /** Why the paywall was shown. The whole point of the paywall instrumentation. */
 export type PaywallTrigger =
-  | "ad_close"
   | "like_limit"
   | "likes_you"
   | "new_match"
   | "onboarding"
   | "other"
   | "profile_plan"
+  | "remove_ads"
   | "swipe_back";
 
 export type PremiumConfirmationSource = "purchase" | "restore";

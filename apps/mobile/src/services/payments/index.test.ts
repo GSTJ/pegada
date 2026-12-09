@@ -213,6 +213,42 @@ describe("getPlanStatusFromCustomerInfo", () => {
     ).toBe("premium");
   });
 
+  it("is free when the premium entitlement has already expired", () => {
+    expect(
+      payments.getPlanStatusFromCustomerInfo(
+        customerInfo({
+          premium: {
+            expirationDate: new Date(Date.now() - 60_000).toISOString(),
+            isActive: true,
+          },
+        }),
+      ),
+    ).toBe("free");
+  });
+
+  it("is premium while the entitlement expires in the future", () => {
+    expect(
+      payments.getPlanStatusFromCustomerInfo(
+        customerInfo({
+          premium: {
+            expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
+            isActive: true,
+          },
+        }),
+      ),
+    ).toBe("premium");
+  });
+
+  it("keeps a premium entitlement whose expiration date cannot be read", () => {
+    expect(
+      payments.getPlanStatusFromCustomerInfo(
+        customerInfo({
+          premium: { expirationDate: "not a date", isActive: true },
+        }),
+      ),
+    ).toBe("premium");
+  });
+
   it("reads the Maestro synthetic purchase as premium", async () => {
     const stub = load({ apiKey: "ci-stub", isDevice: true, maestro: true });
 

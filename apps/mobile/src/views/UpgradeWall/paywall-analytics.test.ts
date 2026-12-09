@@ -23,11 +23,15 @@ describe("resolvePaywallTrigger", () => {
     "profile_plan",
     "likes_you",
     "new_match",
+    "remove_ads",
     "onboarding",
-    "ad_close",
     "other",
   ])("passes %s through", (trigger) => {
     expect(resolvePaywallTrigger(trigger)).toBe(trigger);
+  });
+
+  it("no longer knows ad_close, it is remove_ads now", () => {
+    expect(resolvePaywallTrigger("ad_close")).toBe("other");
   });
 
   it("reads anything else as other", () => {
