@@ -1,9 +1,11 @@
+import type { RecipientLanguageFacts } from "../shared/recipient-language";
 import type { ReengagementPushKind } from "@pegada/shared/analytics/events";
 
 import prisma from "@pegada/database";
 import { Language } from "@pegada/shared/i18n/types/types";
 import { Prisma } from "@prisma/client";
 
+import { resolveRecipientLanguage } from "../shared/recipient-language";
 import { MIN_GAP_DAYS } from "./reengagement-cadence";
 import { TranslationService } from "./translation-service";
 
@@ -140,15 +142,21 @@ type ReengagementCopyKey =
   | "server:notification.reengagement.likesWaiting.body";
 
 /**
- * The cron has no request to read a language from and `User` has no language
- * column, so every re-engagement push goes out in pt-BR, which is where
- * essentially all of the users are. A per-user language is the follow up, and
- * it belongs on the model rather than being guessed at here.
+ * The cron has no request to read a language from, so each push is written in
+ * the recipient's own (`User.language`, synced from the app). Someone with no
+ * language synced and no country on file is read as pt-BR, which is what every
+ * re-engagement push was before the language lived on the user, and where
+ * essentially all of that cohort is.
  */
 const translate = (
   key: ReengagementCopyKey,
+  recipient: RecipientLanguageFacts,
   replace?: Record<string, unknown>,
-): string => TranslationService.translate(key, { lng: Language.PtBr, replace });
+): string =>
+  TranslationService.translate(key, {
+    lng: resolveRecipientLanguage(recipient, Language.PtBr),
+    replace,
+  });
 
 /**
  * A user we can actually reach.
@@ -203,6 +211,8 @@ export const selectUnansweredMatchCandidates = async (
             pushToken: true,
             longitude: true,
             lastActiveAt: true,
+            language: true,
+            country: true,
           },
         },
       } as const;
@@ -259,10 +269,12 @@ export const selectUnansweredMatchCandidates = async (
                   dedupeKey: `${REENGAGEMENT_KINDS.UNANSWERED_MATCH}:${match.id}:${self.user.id}:${hours}h`,
                   title: translate(
                     "server:notification.reengagement.unansweredMatch.title",
+                    self.user,
                     { name: other.name },
                   ),
                   body: translate(
                     "server:notification.reengagement.unansweredMatch.body",
+                    self.user,
                     { name: other.name },
                   ),
                   url: `chat/${match.id}/${other.id}`,
@@ -294,6 +306,8 @@ type NewDogsRow = {
   userId: string;
   pushToken: string;
   longitude: number | null;
+  language: string | null;
+  country: string | null;
   newDogs: number;
   requested: boolean;
   anchor: Date | null;
@@ -369,6 +383,8 @@ export const selectNewDogsNearbyCandidates = async (
             "User"."pushToken" AS "pushToken",
             "User"."longitude" AS "longitude",
             "User"."latitude" AS "latitude",
+            "User"."language" AS "language",
+            "User"."country" AS "country",
             ("User"."newDogsAlertRequestedAt" IS NOT NULL) AS "requested",
             /* Count from the moment they asked, otherwise from their last
                positive swipe, otherwise from a fixed floor. */
@@ -397,6 +413,8 @@ export const selectNewDogsNearbyCandidates = async (
           "candidate"."userId",
           "candidate"."pushToken",
           "candidate"."longitude",
+          "candidate"."language",
+          "candidate"."country",
           "candidate"."requested",
           "candidate"."anchor",
           "counted"."newDogs"
@@ -478,10 +496,15 @@ export const selectNewDogsNearbyCandidates = async (
       /* Keying on the anchor is what stops the nudge repeating: it only moves
          once the user swipes positively again or asks again. */
       dedupeKey: `${REENGAGEMENT_KINDS.NEW_DOGS_NEARBY}:${row.userId}:${label}:${row.anchor?.toISOString() ?? `never:${period}`}`,
-      title: translate("server:notification.reengagement.newDogsNearby.title", {
-        amount: row.newDogs,
-      }),
-      body: translate("server:notification.reengagement.newDogsNearby.body"),
+      title: translate(
+        "server:notification.reengagement.newDogsNearby.title",
+        row,
+        { amount: row.newDogs },
+      ),
+      body: translate(
+        "server:notification.reengagement.newDogsNearby.body",
+        row,
+      ),
       url: "swipe",
       clearsNewDogsAlert: row.requested,
     })),
@@ -492,6 +515,8 @@ type LikesWaitingRow = {
   userId: string;
   pushToken: string;
   longitude: number | null;
+  language: string | null;
+  country: string | null;
   dogName: string;
   anchorId: string;
 };
@@ -523,6 +548,8 @@ export const selectLikesWaitingCandidates = async (
         "User"."id" AS "userId",
         "User"."pushToken" AS "pushToken",
         "User"."longitude" AS "longitude",
+        "User"."language" AS "language",
+        "User"."country" AS "country",
         "Dog"."name" AS "dogName",
         (ARRAY_AGG("Interest"."id" ORDER BY "Interest"."createdAt" ASC))[1] AS "anchorId",
         MAX("Interest"."createdAt") AS "newestLikeAt"
@@ -560,12 +587,14 @@ export const selectLikesWaitingCandidates = async (
         WHERE "Image"."dogId" = "Admirer"."id"
         AND "Image"."status" = 'REJECTED'::"ImageStatus"
       )
-      GROUP BY "User"."id", "User"."pushToken", "User"."longitude", "Dog"."id", "Dog"."name"
+      GROUP BY "User"."id", "User"."pushToken", "User"."longitude", "User"."language", "User"."country", "Dog"."id", "Dog"."name"
     )
     SELECT
       "waiting"."userId",
       "waiting"."pushToken",
       "waiting"."longitude",
+      "waiting"."language",
+      "waiting"."country",
       "waiting"."dogName",
       "waiting"."anchorId"
     FROM "waiting"
@@ -595,10 +624,12 @@ export const selectLikesWaitingCandidates = async (
     pushToken: row.pushToken,
     longitude: row.longitude,
     dedupeKey: `${REENGAGEMENT_KINDS.LIKES_WAITING}:${row.userId}:${row.anchorId}`,
-    title: translate("server:notification.reengagement.likesWaiting.title", {
-      name: row.dogName,
-    }),
-    body: translate("server:notification.reengagement.likesWaiting.body"),
+    title: translate(
+      "server:notification.reengagement.likesWaiting.title",
+      row,
+      { name: row.dogName },
+    ),
+    body: translate("server:notification.reengagement.likesWaiting.body", row),
     url: "swipe",
   }));
 };

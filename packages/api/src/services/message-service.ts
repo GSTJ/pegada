@@ -4,6 +4,7 @@ import prisma from "@pegada/database";
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
 
 import { captureEvent } from "../shared/analytics";
+import { resolveRecipientLanguage } from "../shared/recipient-language";
 import { PushNotificationService } from "./push-notification-service";
 import { TranslationService } from "./translation-service";
 
@@ -89,6 +90,8 @@ class MessageService {
               select: {
                 id: true,
                 pushToken: true,
+                language: true,
+                country: true,
               },
             },
           },
@@ -113,7 +116,7 @@ class MessageService {
         title: TranslationService.translate(
           "server:notification.message.title",
           {
-            lng: this.language,
+            lng: resolveRecipientLanguage(otherDog.user, this.language),
             replace: { name: newMessage.sender.name },
           },
         ),

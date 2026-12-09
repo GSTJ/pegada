@@ -82,6 +82,11 @@ model User {
   /// code is issued.
   codeAttempts  Int       @default(0)
 
+  /// The language the app is shown in (`en-US` or `pt-BR`), synced from the
+  /// app. Pushes to this user are written in it, whoever triggered them. Null
+  /// until a build that syncs it has been opened.
+  language String?
+
   // Push notifications
   pushToken String?
   newDogsAlertRequestedAt DateTime?

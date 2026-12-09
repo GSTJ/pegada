@@ -256,7 +256,9 @@ export class ImageService {
         dog: {
           select: {
             name: true,
-            user: { select: { id: true, pushToken: true } },
+            user: {
+              select: { id: true, pushToken: true, language: true, country: true },
+            },
           },
         },
       },
