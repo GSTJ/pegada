@@ -7,7 +7,7 @@ export type DistanceUnit = "kilometer" | "mile";
 
 export type MeasurementSystem = "metric" | "uk" | "us" | null | undefined;
 
-/** `translate` is only called when `Intl` cannot print a unit by itself. */
+/** Prints a number with its unit label, e.g. "{{value}} km". */
 export type DistanceTranslate = (
   key: "distance.km" | "distance.mi",
   options: { value: string },
@@ -32,28 +32,8 @@ export const kilometersToUnit = (km: number, unit: DistanceUnit) =>
  */
 const toDisplayValue = (value: number) => Math.max(1, Math.round(value));
 
-const fallbackKey = (unit: DistanceUnit) =>
+const unitKey = (unit: DistanceUnit) =>
   unit === "mile" ? "distance.mi" : "distance.km";
-
-/**
- * `Intl` first. Hermes ships `style: "unit"` on current builds, but a build
- * that lacks it either throws a RangeError or prints the bare number, so the
- * result has to contain something besides digits before it is trusted.
- */
-const formatWithIntl = (value: number, unit: DistanceUnit, locale: string) => {
-  try {
-    const formatted = new Intl.NumberFormat(locale, {
-      style: "unit",
-      unit,
-      unitDisplay: "short",
-      maximumFractionDigits: 0,
-    }).format(value);
-
-    return /\p{L}/u.test(formatted) ? formatted : undefined;
-  } catch {
-    return undefined;
-  }
-};
 
 const formatNumber = (value: number, locale: string) => {
   try {
@@ -71,18 +51,21 @@ type FormatOptions = {
   unit?: DistanceUnit;
 };
 
-/** `km` in, a string in the device's unit out: "5 mi" or "8 km". */
+/**
+ * `km` in, a string in the device's unit out: "5 mi" or "8 km".
+ *
+ * The number goes through `Intl` and the unit through i18n. Never
+ * `style: "unit"`: on iOS, Hermes prints it with a measurement formatter that
+ * converts to the language's own unit and drops `maximumFractionDigits`, so
+ * 300 km on a metric device with English selected came out as "186.411mi".
+ */
 export const formatDistance = (
   km: number,
   { locale, translate, unit = getDeviceDistanceUnit() }: FormatOptions,
-) => {
-  const value = toDisplayValue(kilometersToUnit(km, unit));
-
-  return (
-    formatWithIntl(value, unit, locale) ??
-    translate(fallbackKey(unit), { value: formatNumber(value, locale) })
-  );
-};
+) =>
+  translate(unitKey(unit), {
+    value: formatNumber(toDisplayValue(kilometersToUnit(km, unit)), locale),
+  });
 
 /**
  * The preference slider's "1-300+ km" caption, in the device's unit. The
@@ -93,14 +76,14 @@ export const formatDistanceRange = (
   maxKm: number,
   { locale, translate, unit = getDeviceDistanceUnit() }: FormatOptions,
 ) => {
-  const min = toDisplayValue(kilometersToUnit(minKm, unit));
-  const max = toDisplayValue(kilometersToUnit(maxKm, unit));
+  const min = formatNumber(
+    toDisplayValue(kilometersToUnit(minKm, unit)),
+    locale,
+  );
+  const max = formatNumber(
+    toDisplayValue(kilometersToUnit(maxKm, unit)),
+    locale,
+  );
 
-  // Print the upper bound with its unit, then splice the lower bound in front,
-  // so the unit label comes out of one place whatever the locale calls it.
-  const upper = formatDistance(maxKm, { locale, translate, unit });
-  const maxText = formatNumber(max, locale);
-  const rest = upper.replace(maxText, "").trim();
-
-  return `${formatNumber(min, locale)}-${maxText}+${rest ? ` ${rest}` : ""}`;
+  return translate(unitKey(unit), { value: `${min}-${max}+` });
 };

@@ -25,7 +25,7 @@ import { Slider } from "@/components/Slider";
 import { getTrcpContext } from "@/contexts/trcp-context";
 import { api } from "@/contexts/trpc-provider";
 import { analytics } from "@/services/analytics";
-import { colors, sizes } from "@/services/consts";
+import { getColors, getSizes } from "@/services/consts";
 import { formatDistance, formatDistanceRange } from "@/services/distance";
 import { sendError } from "@/services/error-tracking";
 import { Actions } from "@/store/reducers";
@@ -63,6 +63,8 @@ const schema = z.object({
 });
 
 const Preferences: React.FC = () => {
+  const sizes = getSizes();
+  const colors = getColors();
   const router = useRouter();
 
   const [dog] = api.myDog.get.useSuspenseQuery(undefined, {

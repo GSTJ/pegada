@@ -1,6 +1,8 @@
 import i18n from "@/i18n";
 
-export const sizes = [
+// Built on demand: a module-level `i18n.t` runs once at import, before the
+// language is settled, and the pickers keep that language for the whole session.
+export const getSizes = () => [
   { id: "EXTRASMALL", name: i18n.t("sizes.extraSmall") },
   { id: "SMALL", name: i18n.t("sizes.small") },
   { id: "MEDIUM", name: i18n.t("sizes.medium") },
@@ -8,7 +10,7 @@ export const sizes = [
   { id: "GIANT", name: i18n.t("sizes.giant") },
 ];
 
-export const colors = [
+export const getColors = () => [
   { id: "BLACK", name: i18n.t("colors.black") },
   { id: "WHITE", name: i18n.t("colors.white") },
   { id: "BROWN", name: i18n.t("colors.brown") },

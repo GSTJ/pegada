@@ -2,7 +2,10 @@ import { StyleSheet } from "react-native-unistyles";
 
 export const WIDTH = 32;
 const HEIGHT = 24;
-const TRIANGLE_SIZE = 4;
+export const TRIANGLE_SIZE = 4;
+const LABEL_PADDING = 8;
+// How far past the track a bubble may reach: the screen padding, less a margin.
+export const LABEL_EDGE = 12;
 export const MARKER_SIZE = 20;
 export const TRACK_STROKE = 3;
 // Gap between the marker and the value bubble sitting below it.
@@ -29,8 +32,10 @@ export const styles = StyleSheet.create((theme) => ({
     // marker, so the bubble never overlaps the title/range labels that sit
     // above the track.
     top: MARKER_SIZE + LABEL_GAP,
-    width: WIDTH,
+    // Sized by its text, never below WIDTH, so "31 mi" and "300 km" fit.
+    minWidth: WIDTH,
     height: HEIGHT,
+    paddingHorizontal: LABEL_PADDING,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: theme.colors.primary,
@@ -48,7 +53,6 @@ export const styles = StyleSheet.create((theme) => ({
     // Sits on the bubble's top edge, pointing up at the marker above it.
     position: "absolute",
     top: -(TRIANGLE_SIZE / 2),
-    left: WIDTH / 2 - TRIANGLE_SIZE / 2,
     width: TRIANGLE_SIZE,
     height: TRIANGLE_SIZE,
     backgroundColor: theme.colors.primary,
