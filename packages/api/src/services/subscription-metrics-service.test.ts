@@ -236,7 +236,12 @@ describe("getSubscriptionMetrics: active subscribers and MRR", () => {
       );
 
     await Promise.all([
-      insert({ id: "paying", type: "INITIAL_PURCHASE", userId: paying!, at: day("2026-05-02") }),
+      insert({
+        id: "paying",
+        type: "INITIAL_PURCHASE",
+        userId: paying!,
+        at: day("2026-05-02"),
+      }),
       // Latest event is a renewal, but its expiry is already behind us.
       insert({
         id: "lapsed",
@@ -246,21 +251,73 @@ describe("getSubscriptionMetrics: active subscribers and MRR", () => {
         expirationAt: APRIL_20,
       }),
       // Auto renew off is still access until the period ends.
-      insert({ id: "cancelled-1", type: "INITIAL_PURCHASE", userId: cancelled!, at: day("2026-05-03") }),
-      insert({ id: "cancelled-2", type: "CANCELLATION", userId: cancelled!, at: day("2026-05-10"), cancelReason: "UNSUBSCRIBE" }),
+      insert({
+        id: "cancelled-1",
+        type: "INITIAL_PURCHASE",
+        userId: cancelled!,
+        at: day("2026-05-03"),
+      }),
+      insert({
+        id: "cancelled-2",
+        type: "CANCELLATION",
+        userId: cancelled!,
+        at: day("2026-05-10"),
+        cancelReason: "UNSUBSCRIBE",
+      }),
       // A refund ends access now, whatever the expiry says.
-      insert({ id: "refunded-1", type: "INITIAL_PURCHASE", userId: refunded!, at: day("2026-05-03") }),
-      insert({ id: "refunded-2", type: "CANCELLATION", userId: refunded!, at: day("2026-05-04"), cancelReason: "CUSTOMER_SUPPORT" }),
+      insert({
+        id: "refunded-1",
+        type: "INITIAL_PURCHASE",
+        userId: refunded!,
+        at: day("2026-05-03"),
+      }),
+      insert({
+        id: "refunded-2",
+        type: "CANCELLATION",
+        userId: refunded!,
+        at: day("2026-05-04"),
+        cancelReason: "CUSTOMER_SUPPORT",
+      }),
       // The expiration is the latest event.
-      insert({ id: "expired-1", type: "RENEWAL", userId: expired!, at: day("2026-05-03") }),
-      insert({ id: "expired-2", type: "EXPIRATION", userId: expired!, at: day("2026-05-20") }),
+      insert({
+        id: "expired-1",
+        type: "RENEWAL",
+        userId: expired!,
+        at: day("2026-05-03"),
+      }),
+      insert({
+        id: "expired-2",
+        type: "EXPIRATION",
+        userId: expired!,
+        at: day("2026-05-20"),
+      }),
       // Expired, then came back: the newer purchase wins.
-      insert({ id: "back-1", type: "EXPIRATION", userId: resubscribed!, at: day("2026-05-05") }),
-      insert({ id: "back-2", type: "INITIAL_PURCHASE", userId: resubscribed!, at: day("2026-05-25") }),
+      insert({
+        id: "back-1",
+        type: "EXPIRATION",
+        userId: resubscribed!,
+        at: day("2026-05-05"),
+      }),
+      insert({
+        id: "back-2",
+        type: "INITIAL_PURCHASE",
+        userId: resubscribed!,
+        at: day("2026-05-25"),
+      }),
       // A billing issue after the purchase must not hide it.
-      insert({ id: "paying-billing", type: "BILLING_ISSUE", userId: paying!, at: day("2026-05-15") }),
+      insert({
+        id: "paying-billing",
+        type: "BILLING_ISSUE",
+        userId: paying!,
+        at: day("2026-05-15"),
+      }),
       // No user to attribute it to: not a subscriber we can count twice.
-      insert({ id: "anonymous", type: "INITIAL_PURCHASE", userId: null, at: day("2026-05-06") }),
+      insert({
+        id: "anonymous",
+        type: "INITIAL_PURCHASE",
+        userId: null,
+        at: day("2026-05-06"),
+      }),
     ]);
 
     const metrics = await getSubscriptionMetrics(MAY);
@@ -284,7 +341,12 @@ describe("getSubscriptionMetrics: active subscribers and MRR", () => {
         raw: { event_timestamp_ms: day("2026-05-02") },
       },
     });
-    await insert({ id: "renewal", type: "RENEWAL", userId: user, at: day("2026-05-10") });
+    await insert({
+      id: "renewal",
+      type: "RENEWAL",
+      userId: user,
+      at: day("2026-05-10"),
+    });
 
     await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
       activeSubscribers: 1,
@@ -297,9 +359,30 @@ describe("getSubscriptionMetrics: active subscribers and MRR", () => {
     );
 
     await Promise.all([
-      insert({ id: "m", type: "RENEWAL", userId: monthly!, at: day("2026-05-02"), productId: "premium_monthly", priceUsd: 7.99 }),
-      insert({ id: "y", type: "RENEWAL", userId: yearly!, at: day("2026-05-02"), productId: "premium_yearly", priceUsd: 39.99 }),
-      insert({ id: "w", type: "RENEWAL", userId: weekly!, at: day("2026-05-02"), productId: "premium_weekly", priceUsd: 1.99 }),
+      insert({
+        id: "m",
+        type: "RENEWAL",
+        userId: monthly!,
+        at: day("2026-05-02"),
+        productId: "premium_monthly",
+        priceUsd: 7.99,
+      }),
+      insert({
+        id: "y",
+        type: "RENEWAL",
+        userId: yearly!,
+        at: day("2026-05-02"),
+        productId: "premium_yearly",
+        priceUsd: 39.99,
+      }),
+      insert({
+        id: "w",
+        type: "RENEWAL",
+        userId: weekly!,
+        at: day("2026-05-02"),
+        productId: "premium_weekly",
+        priceUsd: 1.99,
+      }),
     ]);
 
     const { mrrUsd } = await getSubscriptionMetrics(MAY);
@@ -356,15 +439,59 @@ describe("getSubscriptionMetrics: active subscribers and MRR", () => {
 
     await Promise.all([
       // A CANCELLATION carries no charge of its own. They still pay 7.99.
-      insert({ id: "pc-1", type: "RENEWAL", userId: cancelled!, at: day("2026-05-02"), productId: "premium_monthly", priceUsd: 7.99 }),
-      insert({ id: "pc-2", type: "CANCELLATION", userId: cancelled!, at: day("2026-05-10"), productId: "premium_monthly", priceUsd: null, cancelReason: "UNSUBSCRIBE" }),
+      insert({
+        id: "pc-1",
+        type: "RENEWAL",
+        userId: cancelled!,
+        at: day("2026-05-02"),
+        productId: "premium_monthly",
+        priceUsd: 7.99,
+      }),
+      insert({
+        id: "pc-2",
+        type: "CANCELLATION",
+        userId: cancelled!,
+        at: day("2026-05-10"),
+        productId: "premium_monthly",
+        priceUsd: null,
+        cancelReason: "UNSUBSCRIBE",
+      }),
       // A PRODUCT_CHANGE is the latest state event with no price. The monthly
       // renewal before it is what they pay.
-      insert({ id: "pc-3", type: "RENEWAL", userId: changed!, at: day("2026-05-02"), productId: "premium_monthly", priceUsd: 7.99 }),
-      insert({ id: "pc-4", type: "PRODUCT_CHANGE", userId: changed!, at: day("2026-05-12"), productId: "premium_yearly", priceUsd: null }),
+      insert({
+        id: "pc-3",
+        type: "RENEWAL",
+        userId: changed!,
+        at: day("2026-05-02"),
+        productId: "premium_monthly",
+        priceUsd: 7.99,
+      }),
+      insert({
+        id: "pc-4",
+        type: "PRODUCT_CHANGE",
+        userId: changed!,
+        at: day("2026-05-12"),
+        productId: "premium_yearly",
+        priceUsd: null,
+      }),
       // Trial first, then the paid renewal: the trial is not what they pay.
-      insert({ id: "pc-5", type: "INITIAL_PURCHASE", userId: converted!, at: day("2026-05-02"), productId: "premium_yearly", periodType: "TRIAL", priceUsd: 0 }),
-      insert({ id: "pc-6", type: "RENEWAL", userId: converted!, at: day("2026-05-16"), productId: "premium_yearly", priceUsd: 39.99 }),
+      insert({
+        id: "pc-5",
+        type: "INITIAL_PURCHASE",
+        userId: converted!,
+        at: day("2026-05-02"),
+        productId: "premium_yearly",
+        periodType: "TRIAL",
+        priceUsd: 0,
+      }),
+      insert({
+        id: "pc-6",
+        type: "RENEWAL",
+        userId: converted!,
+        at: day("2026-05-16"),
+        productId: "premium_yearly",
+        priceUsd: 39.99,
+      }),
     ]);
 
     const metrics = await getSubscriptionMetrics(MAY);
@@ -400,13 +527,68 @@ describe("getSubscriptionMetrics: revenue", () => {
     );
 
     await Promise.all([
-      insert({ id: "r1", type: "INITIAL_PURCHASE", userId: a!, at: day("2026-05-02"), productId: "premium_monthly", price: 19.9, currency: "BRL", priceUsd: 3.99 }),
-      insert({ id: "r2", type: "RENEWAL", userId: b!, at: day("2026-05-03"), productId: "premium_monthly", price: 7.99, currency: "USD", priceUsd: 7.99 }),
-      insert({ id: "r3", type: "RENEWAL", userId: c!, at: day("2026-05-04"), productId: "premium_yearly", price: 119.9, currency: "BRL", priceUsd: 23.98 }),
+      insert({
+        id: "r1",
+        type: "INITIAL_PURCHASE",
+        userId: a!,
+        at: day("2026-05-02"),
+        productId: "premium_monthly",
+        price: 19.9,
+        currency: "BRL",
+        priceUsd: 3.99,
+      }),
+      insert({
+        id: "r2",
+        type: "RENEWAL",
+        userId: b!,
+        at: day("2026-05-03"),
+        productId: "premium_monthly",
+        price: 7.99,
+        currency: "USD",
+        priceUsd: 7.99,
+      }),
+      insert({
+        id: "r3",
+        type: "RENEWAL",
+        userId: c!,
+        at: day("2026-05-04"),
+        productId: "premium_yearly",
+        price: 119.9,
+        currency: "BRL",
+        priceUsd: 23.98,
+      }),
       // Outside the window, a proration, and a free trial: none of it counts.
-      insert({ id: "r4", type: "RENEWAL", userId: a!, at: day("2026-04-02"), productId: "premium_monthly", price: 19.9, currency: "BRL", priceUsd: 3.99 }),
-      insert({ id: "r5", type: "PRODUCT_CHANGE", userId: b!, at: day("2026-05-05"), productId: "premium_yearly", price: 39.99, currency: "USD", priceUsd: 39.99 }),
-      insert({ id: "r6", type: "INITIAL_PURCHASE", userId: c!, at: day("2026-05-06"), productId: "premium_yearly", periodType: "TRIAL", price: 0, currency: "BRL", priceUsd: 0 }),
+      insert({
+        id: "r4",
+        type: "RENEWAL",
+        userId: a!,
+        at: day("2026-04-02"),
+        productId: "premium_monthly",
+        price: 19.9,
+        currency: "BRL",
+        priceUsd: 3.99,
+      }),
+      insert({
+        id: "r5",
+        type: "PRODUCT_CHANGE",
+        userId: b!,
+        at: day("2026-05-05"),
+        productId: "premium_yearly",
+        price: 39.99,
+        currency: "USD",
+        priceUsd: 39.99,
+      }),
+      insert({
+        id: "r6",
+        type: "INITIAL_PURCHASE",
+        userId: c!,
+        at: day("2026-05-06"),
+        productId: "premium_yearly",
+        periodType: "TRIAL",
+        price: 0,
+        currency: "BRL",
+        priceUsd: 0,
+      }),
     ]);
 
     const { revenueUsdInWindow } = await getSubscriptionMetrics(MAY);
@@ -424,7 +606,16 @@ describe("getSubscriptionMetrics: revenue", () => {
   it("leaves sandbox money out unless it is asked for", async () => {
     const user = await makeUser("rev-sandbox");
 
-    await insert({ id: "sandbox", type: "RENEWAL", userId: user, at: day("2026-05-02"), priceUsd: 5, price: 5, currency: "USD", environment: "SANDBOX" });
+    await insert({
+      id: "sandbox",
+      type: "RENEWAL",
+      userId: user,
+      at: day("2026-05-02"),
+      priceUsd: 5,
+      price: 5,
+      currency: "USD",
+      environment: "SANDBOX",
+    });
 
     await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
       revenueUsdInWindow: { totalUsd: 0 },
@@ -438,19 +629,51 @@ describe("getSubscriptionMetrics: revenue", () => {
 describe("getSubscriptionMetrics: net new and churn", () => {
   it("counts a user once, by their first ever INITIAL_PURCHASE", async () => {
     const [fresh, returning, repeat] = await Promise.all(
-      ["new-fresh", "new-returning", "new-repeat"].map((name) => makeUser(name)),
+      ["new-fresh", "new-returning", "new-repeat"].map((name) =>
+        makeUser(name),
+      ),
     );
 
     await Promise.all([
-      insert({ id: "n1", type: "INITIAL_PURCHASE", userId: fresh!, at: day("2026-05-02") }),
+      insert({
+        id: "n1",
+        type: "INITIAL_PURCHASE",
+        userId: fresh!,
+        at: day("2026-05-02"),
+      }),
       // First purchase was in March, so this one is not new.
-      insert({ id: "n2", type: "INITIAL_PURCHASE", userId: returning!, at: day("2026-03-02") }),
-      insert({ id: "n3", type: "INITIAL_PURCHASE", userId: returning!, at: day("2026-05-12") }),
+      insert({
+        id: "n2",
+        type: "INITIAL_PURCHASE",
+        userId: returning!,
+        at: day("2026-03-02"),
+      }),
+      insert({
+        id: "n3",
+        type: "INITIAL_PURCHASE",
+        userId: returning!,
+        at: day("2026-05-12"),
+      }),
       // Two purchases in the window is still one new subscriber.
-      insert({ id: "n4", type: "INITIAL_PURCHASE", userId: repeat!, at: day("2026-05-04") }),
-      insert({ id: "n5", type: "INITIAL_PURCHASE", userId: repeat!, at: day("2026-05-20") }),
+      insert({
+        id: "n4",
+        type: "INITIAL_PURCHASE",
+        userId: repeat!,
+        at: day("2026-05-04"),
+      }),
+      insert({
+        id: "n5",
+        type: "INITIAL_PURCHASE",
+        userId: repeat!,
+        at: day("2026-05-20"),
+      }),
       // A renewal is not a new subscriber.
-      insert({ id: "n6", type: "RENEWAL", userId: fresh!, at: day("2026-05-25") }),
+      insert({
+        id: "n6",
+        type: "RENEWAL",
+        userId: fresh!,
+        at: day("2026-05-25"),
+      }),
     ]);
 
     await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
@@ -466,14 +689,44 @@ describe("getSubscriptionMetrics: net new and churn", () => {
     );
 
     await Promise.all([
-      insert({ id: "c1", type: "EXPIRATION", userId: gone!, at: day("2026-05-10") }),
-      insert({ id: "c2", type: "EXPIRATION", userId: back!, at: day("2026-05-10") }),
-      insert({ id: "c3", type: "INITIAL_PURCHASE", userId: back!, at: day("2026-05-20") }),
+      insert({
+        id: "c1",
+        type: "EXPIRATION",
+        userId: gone!,
+        at: day("2026-05-10"),
+      }),
+      insert({
+        id: "c2",
+        type: "EXPIRATION",
+        userId: back!,
+        at: day("2026-05-10"),
+      }),
+      insert({
+        id: "c3",
+        type: "INITIAL_PURCHASE",
+        userId: back!,
+        at: day("2026-05-20"),
+      }),
       // A renewal that predates the expiration does not undo it...
-      insert({ id: "c4", type: "RENEWAL", userId: renewedAfter!, at: day("2026-05-01") }),
-      insert({ id: "c5", type: "EXPIRATION", userId: renewedAfter!, at: day("2026-05-15") }),
+      insert({
+        id: "c4",
+        type: "RENEWAL",
+        userId: renewedAfter!,
+        at: day("2026-05-01"),
+      }),
+      insert({
+        id: "c5",
+        type: "EXPIRATION",
+        userId: renewedAfter!,
+        at: day("2026-05-15"),
+      }),
       // ...and an expiration outside the window is last month's churn.
-      insert({ id: "c6", type: "EXPIRATION", userId: lastMonth!, at: day("2026-04-15") }),
+      insert({
+        id: "c6",
+        type: "EXPIRATION",
+        userId: lastMonth!,
+        at: day("2026-04-15"),
+      }),
     ]);
 
     await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
@@ -490,13 +743,46 @@ describe("getSubscriptionMetrics: net new and churn", () => {
     );
 
     await Promise.all([
-      insert({ id: "t1", type: "INITIAL_PURCHASE", userId: trialist!, at: day("2026-05-02"), periodType: "TRIAL" }),
-      insert({ id: "t2", type: "EXPIRATION", userId: trialist!, at: day("2026-05-09"), periodType: "TRIAL" }),
-      insert({ id: "t3", type: "RENEWAL", userId: payer!, at: day("2026-05-02") }),
-      insert({ id: "t4", type: "EXPIRATION", userId: payer!, at: day("2026-05-12") }),
+      insert({
+        id: "t1",
+        type: "INITIAL_PURCHASE",
+        userId: trialist!,
+        at: day("2026-05-02"),
+        periodType: "TRIAL",
+      }),
+      insert({
+        id: "t2",
+        type: "EXPIRATION",
+        userId: trialist!,
+        at: day("2026-05-09"),
+        periodType: "TRIAL",
+      }),
+      insert({
+        id: "t3",
+        type: "RENEWAL",
+        userId: payer!,
+        at: day("2026-05-02"),
+      }),
+      insert({
+        id: "t4",
+        type: "EXPIRATION",
+        userId: payer!,
+        at: day("2026-05-12"),
+      }),
       // A trial expiry that was followed by a purchase is neither.
-      insert({ id: "t5", type: "EXPIRATION", userId: converted!, at: day("2026-05-09"), periodType: "TRIAL" }),
-      insert({ id: "t6", type: "INITIAL_PURCHASE", userId: converted!, at: day("2026-05-20") }),
+      insert({
+        id: "t5",
+        type: "EXPIRATION",
+        userId: converted!,
+        at: day("2026-05-09"),
+        periodType: "TRIAL",
+      }),
+      insert({
+        id: "t6",
+        type: "INITIAL_PURCHASE",
+        userId: converted!,
+        at: day("2026-05-20"),
+      }),
     ]);
 
     await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
@@ -509,8 +795,19 @@ describe("getSubscriptionMetrics: net new and churn", () => {
   it("keeps autoRenewOff out of churn", async () => {
     const user = await makeUser("auto-renew-off");
 
-    await insert({ id: "off-1", type: "INITIAL_PURCHASE", userId: user, at: day("2026-05-02") });
-    await insert({ id: "off-2", type: "CANCELLATION", userId: user, at: day("2026-05-12"), cancelReason: "UNSUBSCRIBE" });
+    await insert({
+      id: "off-1",
+      type: "INITIAL_PURCHASE",
+      userId: user,
+      at: day("2026-05-02"),
+    });
+    await insert({
+      id: "off-2",
+      type: "CANCELLATION",
+      userId: user,
+      at: day("2026-05-12"),
+      cancelReason: "UNSUBSCRIBE",
+    });
 
     await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
       autoRenewOff: 1,
@@ -530,10 +827,34 @@ describe("getSubscriptionMetrics: trial to paid", () => {
     });
 
     await Promise.all([
-      insert({ id: "t1", type: "INITIAL_PURCHASE", userId: user, at: day("2026-05-02"), periodType: "TRIAL" }),
-      insert({ id: "t2", type: "INITIAL_PURCHASE", userId: user, at: day("2026-05-03"), periodType: "TRIAL" }),
-      insert({ id: "t3", type: "INITIAL_PURCHASE", userId: user, at: day("2026-05-04"), periodType: "TRIAL" }),
-      insert({ id: "t4", type: "INITIAL_PURCHASE", userId: user, at: day("2026-05-05"), periodType: "TRIAL" }),
+      insert({
+        id: "t1",
+        type: "INITIAL_PURCHASE",
+        userId: user,
+        at: day("2026-05-02"),
+        periodType: "TRIAL",
+      }),
+      insert({
+        id: "t2",
+        type: "INITIAL_PURCHASE",
+        userId: user,
+        at: day("2026-05-03"),
+        periodType: "TRIAL",
+      }),
+      insert({
+        id: "t3",
+        type: "INITIAL_PURCHASE",
+        userId: user,
+        at: day("2026-05-04"),
+        periodType: "TRIAL",
+      }),
+      insert({
+        id: "t4",
+        type: "INITIAL_PURCHASE",
+        userId: user,
+        at: day("2026-05-05"),
+        periodType: "TRIAL",
+      }),
     ]);
     await prisma.subscriptionEvent.create({
       data: {
@@ -542,7 +863,10 @@ describe("getSubscriptionMetrics: trial to paid", () => {
         userId: user,
         environment: "PRODUCTION",
         createdAt: new Date(day("2026-05-12")),
-        raw: { event_timestamp_ms: day("2026-05-12"), is_trial_conversion: true },
+        raw: {
+          event_timestamp_ms: day("2026-05-12"),
+          is_trial_conversion: true,
+        },
       },
     });
 

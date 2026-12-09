@@ -155,11 +155,187 @@ const monthsPerPeriod = (event: MetricEvent): number | null => {
   return null;
 };
 
-
 const round = (value: number, places = 2) => {
   const factor = 10 ** places;
 
   return Math.round(value * factor) / factor;
+};
+
+type HistoryIndex = {
+  latestByUser: Map<string, MetricEvent>;
+  firstPurchaseByUser: Map<string, MetricEvent>;
+  lastRenewalTimeByUser: Map<string, number>;
+  latestBillingByUser: Map<string, MetricEvent>;
+};
+
+/** One pass over the events, oldest first, keeping what each user did last. */
+const indexUserHistory = (sorted: MetricEvent[]): HistoryIndex => {
+  // Latest state-bearing event per user.
+  const latestByUser = new Map<string, MetricEvent>();
+  const firstPurchaseByUser = new Map<string, MetricEvent>();
+  const lastRenewalTimeByUser = new Map<string, number>();
+  // Latest charge that bills the subscriber: where price, product and period
+  // come from. The latest state event can be a CANCELLATION or a
+  // PRODUCT_CHANGE, which carry no charge of their own, or a trial.
+  const latestBillingByUser = new Map<string, MetricEvent>();
+
+  for (const event of sorted) {
+    const { userId } = event;
+
+    if (userId) {
+      if (
+        (event.type === "INITIAL_PURCHASE" || event.type === "RENEWAL") &&
+        event.periodType !== "TRIAL"
+      ) {
+        latestBillingByUser.set(userId, event);
+      }
+
+      if (STATE_EVENT_TYPES.includes(event.type)) {
+        latestByUser.set(userId, event);
+      }
+      if (
+        event.type === "INITIAL_PURCHASE" &&
+        !firstPurchaseByUser.has(userId)
+      ) {
+        firstPurchaseByUser.set(userId, event);
+      }
+      if (ACTIVE_EVENT_TYPES.has(event.type)) {
+        lastRenewalTimeByUser.set(userId, eventTime(event));
+      }
+    }
+  }
+
+  return {
+    latestByUser,
+    firstPurchaseByUser,
+    lastRenewalTimeByUser,
+    latestBillingByUser,
+  };
+};
+
+/** Whether a user's latest state event still leaves them with access at `to`. */
+const hasAccessAt = (latest: MetricEvent, to: Date) => {
+  // A CANCELLATION is auto renew turned off, so access runs to its expiry,
+  // unless the reason is a refund, which ends it now.
+  const keepsAccess =
+    ACTIVE_EVENT_TYPES.has(latest.type) ||
+    (latest.type === "CANCELLATION" &&
+      !REFUND_CANCEL_REASONS.includes(latest.cancelReason ?? ""));
+
+  const { expirationAt } = latest;
+
+  return keepsAccess && expirationAt instanceof Date && expirationAt > to;
+};
+
+const monthlyRevenue = (billing: MetricEvent | undefined) => {
+  if (!billing?.priceUsd) return 0;
+
+  const months = monthsPerPeriod(billing);
+
+  return months ? billing.priceUsd / months : 0;
+};
+
+const countActiveAndMrr = (
+  { latestByUser, latestBillingByUser }: HistoryIndex,
+  to: Date,
+) => {
+  let activeSubscribers = 0;
+  let mrrUsd = 0;
+
+  for (const [userId, latest] of latestByUser) {
+    if (hasAccessAt(latest, to)) {
+      activeSubscribers += 1;
+
+      // The latest state event only decides "active". What they pay comes from
+      // their latest non-trial purchase or renewal. A subscriber still in a
+      // free trial has none yet, so they add a subscriber and no MRR.
+      mrrUsd += monthlyRevenue(latestBillingByUser.get(userId));
+    }
+  }
+
+  return { activeSubscribers, mrrUsd };
+};
+
+/** The user an EXPIRATION in the window ended, unless they came back since. */
+const expiredUserId = (
+  event: MetricEvent,
+  { lastRenewalTimeByUser }: HistoryIndex,
+  inWindow: (event: MetricEvent) => boolean,
+) => {
+  const { userId } = event;
+
+  if (event.type !== "EXPIRATION" || !userId || !inWindow(event)) return;
+
+  const cameBack =
+    (lastRenewalTimeByUser.get(userId) ?? -Infinity) > eventTime(event);
+
+  return cameBack ? undefined : userId;
+};
+
+const countExpirations = (
+  sorted: MetricEvent[],
+  history: HistoryIndex,
+  inWindow: (event: MetricEvent) => boolean,
+) => {
+  const churnedUsers = new Set<string>();
+  const trialsExpiredUsers = new Set<string>();
+
+  for (const event of sorted) {
+    const userId = expiredUserId(event, history, inWindow);
+
+    if (userId) {
+      if (event.periodType === "TRIAL") trialsExpiredUsers.add(userId);
+      else churnedUsers.add(userId);
+    }
+  }
+
+  return { churned: churnedUsers.size, trialsExpired: trialsExpiredUsers.size };
+};
+
+const sumRevenue = (
+  sorted: MetricEvent[],
+  inWindow: (event: MetricEvent) => boolean,
+): RevenueBreakdown => {
+  const revenue: RevenueBreakdown = {
+    totalUsd: 0,
+    byProduct: {},
+    byCurrency: {},
+  };
+
+  for (const event of sorted) {
+    const { priceUsd } = event;
+
+    if (
+      REVENUE_EVENT_TYPES.has(event.type) &&
+      inWindow(event) &&
+      priceUsd !== null
+    ) {
+      const product = event.productId ?? "unknown";
+      const currency = event.currency ?? "unknown";
+      const bucket = (revenue.byCurrency[currency] ??= { amount: 0, usd: 0 });
+
+      revenue.totalUsd += priceUsd;
+      revenue.byProduct[product] = (revenue.byProduct[product] ?? 0) + priceUsd;
+      bucket.amount += event.price ?? 0;
+      bucket.usd += priceUsd;
+    }
+  }
+
+  return {
+    totalUsd: round(revenue.totalUsd),
+    byProduct: Object.fromEntries(
+      Object.entries(revenue.byProduct).map(([key, value]) => [
+        key,
+        round(value),
+      ]),
+    ),
+    byCurrency: Object.fromEntries(
+      Object.entries(revenue.byCurrency).map(([key, value]) => [
+        key,
+        { amount: round(value.amount), usd: round(value.usd) },
+      ]),
+    ),
+  };
 };
 
 /**
@@ -181,124 +357,21 @@ const computeHistoryMetrics = (
   const inWindow = (event: MetricEvent) =>
     event.createdAt >= from && event.createdAt <= to;
 
-  // Latest state-bearing event per user.
-  const latestByUser = new Map<string, MetricEvent>();
-  const firstPurchaseByUser = new Map<string, MetricEvent>();
-  const lastRenewalTimeByUser = new Map<string, number>();
-  // Latest charge that bills the subscriber: where price, product and period
-  // come from. The latest state event can be a CANCELLATION or a
-  // PRODUCT_CHANGE, which carry no charge of their own, or a trial.
-  const latestBillingByUser = new Map<string, MetricEvent>();
-
-  for (const event of sorted) {
-    if (!event.userId) continue;
-
-    if (
-      (event.type === "INITIAL_PURCHASE" || event.type === "RENEWAL") &&
-      event.periodType !== "TRIAL"
-    ) {
-      latestBillingByUser.set(event.userId, event);
-    }
-
-    if (STATE_EVENT_TYPES.includes(event.type)) {
-      latestByUser.set(event.userId, event);
-    }
-    if (event.type === "INITIAL_PURCHASE" && !firstPurchaseByUser.has(event.userId)) {
-      firstPurchaseByUser.set(event.userId, event);
-    }
-    if (ACTIVE_EVENT_TYPES.has(event.type)) {
-      lastRenewalTimeByUser.set(event.userId, eventTime(event));
-    }
-  }
-
-  let activeSubscribers = 0;
-  let mrrUsd = 0;
-
-  for (const [userId, latest] of latestByUser) {
-    // A CANCELLATION is auto renew turned off, so access runs to its expiry,
-    // unless the reason is a refund, which ends it now.
-    const keepsAccess =
-      ACTIVE_EVENT_TYPES.has(latest.type) ||
-      (latest.type === "CANCELLATION" &&
-        !REFUND_CANCEL_REASONS.includes(latest.cancelReason ?? ""));
-
-    if (!keepsAccess || !latest.expirationAt || latest.expirationAt <= to) {
-      continue;
-    }
-
-    activeSubscribers += 1;
-
-    // The latest state event only decides "active". What they pay comes from
-    // their latest non-trial purchase or renewal. A subscriber still in a
-    // free trial has none yet, so they add a subscriber and no MRR.
-    const billing = latestBillingByUser.get(userId);
-    if (!billing?.priceUsd) continue;
-
-    const months = monthsPerPeriod(billing);
-    if (months) mrrUsd += billing.priceUsd / months;
-  }
-
-  const netNew = [...firstPurchaseByUser.values()].filter(inWindow).length;
-
-  const churnedUsers = new Set<string>();
-  const trialsExpiredUsers = new Set<string>();
-  for (const event of sorted) {
-    if (event.type !== "EXPIRATION" || !event.userId || !inWindow(event)) {
-      continue;
-    }
-
-    const cameBack = (lastRenewalTimeByUser.get(event.userId) ?? -Infinity) > eventTime(event);
-    if (cameBack) continue;
-
-    if (event.periodType === "TRIAL") trialsExpiredUsers.add(event.userId);
-    else churnedUsers.add(event.userId);
-  }
-
-  const revenue: RevenueBreakdown = {
-    totalUsd: 0,
-    byProduct: {},
-    byCurrency: {},
-  };
-
-  for (const event of sorted) {
-    if (
-      !REVENUE_EVENT_TYPES.has(event.type) ||
-      !inWindow(event) ||
-      event.priceUsd === null
-    ) {
-      continue;
-    }
-
-    const product = event.productId ?? "unknown";
-    const currency = event.currency ?? "unknown";
-    const bucket = (revenue.byCurrency[currency] ??= { amount: 0, usd: 0 });
-
-    revenue.totalUsd += event.priceUsd;
-    revenue.byProduct[product] = (revenue.byProduct[product] ?? 0) + event.priceUsd;
-    bucket.amount += event.price ?? 0;
-    bucket.usd += event.priceUsd;
-  }
-
-  const rounded: RevenueBreakdown = {
-    totalUsd: round(revenue.totalUsd),
-    byProduct: Object.fromEntries(
-      Object.entries(revenue.byProduct).map(([key, value]) => [key, round(value)]),
-    ),
-    byCurrency: Object.fromEntries(
-      Object.entries(revenue.byCurrency).map(([key, value]) => [
-        key,
-        { amount: round(value.amount), usd: round(value.usd) },
-      ]),
-    ),
-  };
+  const history = indexUserHistory(sorted);
+  const { activeSubscribers, mrrUsd } = countActiveAndMrr(history, to);
+  const { churned, trialsExpired } = countExpirations(
+    sorted,
+    history,
+    inWindow,
+  );
 
   return {
     activeSubscribers,
     mrrUsd: round(mrrUsd),
-    revenueUsdInWindow: rounded,
-    netNew,
-    churned: churnedUsers.size,
-    trialsExpired: trialsExpiredUsers.size,
+    revenueUsdInWindow: sumRevenue(sorted, inWindow),
+    netNew: [...history.firstPurchaseByUser.values()].filter(inWindow).length,
+    churned,
+    trialsExpired,
   };
 };
 

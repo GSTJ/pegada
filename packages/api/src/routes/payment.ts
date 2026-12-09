@@ -1,9 +1,9 @@
 import { PlanType } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 
+import { sendError } from "../errors/errors";
 import PaymentService from "../services/payment-service";
 import { RevenueCatSyncError } from "../services/revenuecat-sync-error";
-import { sendError } from "../errors/errors";
 import { config } from "../shared/config";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 

@@ -72,14 +72,13 @@ export const RevenueCatReconcileService = {
       for (const [index, result] of results.entries()) {
         if (result.status === "fulfilled") {
           synced += 1;
-          continue;
+        } else {
+          failed += 1;
+          sendError(result.reason, {
+            scope: "revenuecat-reconcile",
+            userId: chunk[index]?.id,
+          });
         }
-
-        failed += 1;
-        sendError(result.reason, {
-          scope: "revenuecat-reconcile",
-          userId: chunk[index]?.id,
-        });
       }
     }
 

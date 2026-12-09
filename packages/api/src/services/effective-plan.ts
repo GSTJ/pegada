@@ -20,7 +20,7 @@ export const PREMIUM_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 export const LIFETIME_PREMIUM_UNTIL = new Date("9999-12-31T23:59:59.999Z");
 
 export const isLifetimePremiumUntil = (date: Date | null | undefined) =>
-  !!date && date.getTime() >= LIFETIME_PREMIUM_UNTIL.getTime();
+  date instanceof Date && date.getTime() >= LIFETIME_PREMIUM_UNTIL.getTime();
 
 type PlanRow = { plan: PlanType; premiumUntil: Date | null };
 
