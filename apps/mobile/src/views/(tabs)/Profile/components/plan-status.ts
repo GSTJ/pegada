@@ -17,6 +17,11 @@ export type PlanStatus =
   | { kind: "premium" }
   | { kind: "renews" | "ends" | "trialEnds"; date: string };
 
+/** The statuses that come with a date to show ("renews", "ends", "trialEnds"). */
+export const hasDate = (
+  status: PlanStatus,
+): status is Extract<PlanStatus, { date: string }> => "date" in status;
+
 export const getDateFnsLocale = (language: string | undefined): typeof enUS =>
   language?.toLowerCase().startsWith("pt") ? ptBR : enUS;
 

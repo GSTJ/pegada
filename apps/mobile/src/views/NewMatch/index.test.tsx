@@ -212,7 +212,7 @@ jest.mock<Record<string, unknown>>(
 );
 
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  useUnsafeIsPremium: () => mockIsPremium.value,
+  usePlanStatus: () => (mockIsPremium.value ? "premium" : "free"),
 }));
 
 jest.mock<Record<string, unknown>>("@/components/pressable-area", () => {
@@ -471,7 +471,7 @@ describe("the soft upsell", () => {
   });
 
   it("is absent for premium and unknown plans", () => {
-    // `useUnsafeIsPremium` reports an unknown plan as premium.
+    // Anything but a confirmed free plan (premium, or still unknown) hides it.
     mockIsPremium.value = true;
 
     render();

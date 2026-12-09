@@ -26,7 +26,11 @@ import { createPhotoBrowseTracker } from "./photo-browse-tracker";
 import Distance from "./components/Distance";
 import Pagination from "./components/Pagination";
 import PersonalInfo from "./components/PersonalInfo";
-import { getNextPhotoUrl, getPrefetchUrls, prefetchPhotos } from "./prefetch-photos";
+import {
+  getNextPhotoUrl,
+  getPrefetchUrls,
+  prefetchPhotos,
+} from "./prefetch-photos";
 import { Container, Picture, Scrim, styles } from "./styles";
 
 const EDGE_TILT = 0.8;

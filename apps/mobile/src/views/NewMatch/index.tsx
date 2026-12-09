@@ -16,7 +16,7 @@ import { showSharePromptModal } from "@/components/SharePromptCard";
 import { runMatchSharePrompt } from "@/components/SharePromptCard/match-gate";
 import { Text } from "@/components/text";
 import { api } from "@/contexts/trpc-provider";
-import { useUnsafeIsPremium } from "@/hooks/use-payments";
+import { usePlanStatus } from "@/hooks/use-payments";
 import {
   recordInterstitialShown,
   recordMatch,
@@ -62,7 +62,7 @@ const NewMatch: React.FC = () => {
 
   // An unknown plan reads as premium, so neither the ad nor the upsell line
   // below shows until we know this user is on the free plan.
-  const isPremium = useUnsafeIsPremium();
+  const isPremium = usePlanStatus() !== "free";
 
   const { theme } = useUnistyles();
 

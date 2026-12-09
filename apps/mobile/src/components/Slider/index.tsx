@@ -15,6 +15,7 @@ import Animated, {
 import { Text } from "@/components/text";
 import { useDisableSwipeBack } from "@/hooks/use-disable-swipe-back";
 
+import { labelText } from "./label-text";
 import { MARKER_SIZE, WIDTH, styles } from "./styles";
 
 // Crisp, no-bounce settle for values that change programmatically (filters
@@ -110,16 +111,6 @@ const positionToValue = (
   const raw = min + (position / sliderLength) * (max - min);
   const snapped = Math.round(raw / step) * step;
   return clamp(snapped, min, max);
-};
-
-export const labelText = (
-  value: number,
-  max: number,
-  formatValue?: (value: number) => string,
-) => {
-  if (value >= max) return "∞";
-
-  return formatValue ? formatValue(value) : String(value);
 };
 
 type MarkerProps = {
