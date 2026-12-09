@@ -8,6 +8,7 @@ import { useUnistyles } from "react-native-unistyles";
 
 import Close from "@/assets/images/Close.svg";
 import { PressableArea } from "@/components/pressable-area";
+import { useSyncLanguage } from "@/hooks/use-sync-language";
 
 const locationCloseButtonStyle = {
   width: 44,
@@ -37,6 +38,8 @@ const AppLayout = () => {
   const { theme } = useUnistyles();
 
   const { t } = useTranslation();
+
+  useSyncLanguage();
 
   return (
     <Stack

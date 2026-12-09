@@ -1,4 +1,5 @@
 import prisma from "@pegada/database";
+import { Language } from "@pegada/shared/i18n/types/types";
 
 import { config } from "../shared/config";
 import { deleteImageFromS3 } from "../shared/file-upload";
@@ -187,5 +188,42 @@ test("reports the new dogs alert opt-in and nothing else about the user", async 
 
   await expect(UserService.getMyFlags(user.id)).resolves.toEqual({
     newDogsAlertRequestedAt: stored?.newDogsAlertRequestedAt,
+  });
+});
+
+describe("UserService.setLanguage", () => {
+  const seedUser = (language: string | null) =>
+    prisma.user.create({
+      data: { email: "set-language-test@pegada.app", language },
+    });
+
+  it("stores the language of a user that had none", async () => {
+    const user = await seedUser(null);
+
+    const result = await UserService.setLanguage(user.id, Language.EnUs);
+
+    expect(result).toEqual({ language: Language.EnUs, changed: true });
+    const stored = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(stored?.language).toBe(Language.EnUs);
+  });
+
+  it("replaces a different language", async () => {
+    const user = await seedUser(Language.PtBr);
+
+    const result = await UserService.setLanguage(user.id, Language.EnUs);
+
+    expect(result.changed).toBe(true);
+    const stored = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(stored?.language).toBe(Language.EnUs);
+  });
+
+  it("is a no-op when the language is unchanged", async () => {
+    const user = await seedUser(Language.PtBr);
+
+    const result = await UserService.setLanguage(user.id, Language.PtBr);
+
+    expect(result).toEqual({ language: Language.PtBr, changed: false });
+    const stored = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(stored?.updatedAt).toEqual(user.updatedAt);
   });
 });

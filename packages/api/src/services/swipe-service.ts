@@ -15,6 +15,7 @@ import { subDays } from "date-fns/subDays";
 
 import { sendError } from "../errors/errors";
 import { config } from "../shared/config";
+import { resolveRecipientLanguage } from "../shared/recipient-language";
 import MatchService from "./match-service";
 import { PushNotificationService } from "./push-notification-service";
 import { TranslationService } from "./translation-service";
@@ -52,14 +53,17 @@ export class SwipeService {
 
       if (!dog?.user.pushToken) return;
 
+      // The like is for the dog's owner, so it is written in their language.
+      const lng = resolveRecipientLanguage(dog.user, this.language);
+
       await PushNotificationService.enqueuePushNotification({
         to: dog.user.pushToken,
         title: TranslationService.translate("server:notification.like.title", {
-          lng: this.language,
+          lng,
           replace: { name: dog.name },
         }),
         body: TranslationService.translate("server:notification.like.body", {
-          lng: this.language,
+          lng,
         }),
         // Gives the like push the same shape as the match and chat pushes so a
         // tap resolves to a known destination instead of an unknown link.

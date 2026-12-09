@@ -13,6 +13,7 @@ import { PushNotificationService } from "../../services/push-notification-servic
 import { TranslationService } from "../../services/translation-service";
 import { captureEvent } from "../../shared/analytics";
 import { assertAllowedImageUrl } from "../../shared/image-url";
+import { resolveRecipientLanguage } from "../../shared/recipient-language";
 
 export { MAX_IMAGE_BYTES };
 const MAX_REDIRECTS = 5;
@@ -146,18 +147,20 @@ const reportModeration = async (
     if (outcome.status !== IMAGE_STATUS.REJECTED) return;
     if (!owner || !user?.pushToken) return;
 
+    // The queue has no request to read a language from. Someone who has not
+    // synced one yet and has no country on file is read as pt-BR, which is what
+    // every one of these pushes was before the language lived on the user.
+    const lng = resolveRecipientLanguage(user, Language.PtBr);
+
     await PushNotificationService.enqueuePushNotification({
       to: user.pushToken,
-      // The queue has no request to read a language from and `User` has no
-      // language column, so this follows the re-engagement pushes and goes out
-      // in pt-BR, which is where essentially all of the users are.
       title: TranslationService.translate(
         "server:notification.photoRejected.title",
-        { lng: Language.PtBr, replace: { name: owner.dog.name } },
+        { lng, replace: { name: owner.dog.name } },
       ),
       body: TranslationService.translate(
         "server:notification.photoRejected.body",
-        { lng: Language.PtBr },
+        { lng },
       ),
       // The profile tab is where the photo grid is, so the tap lands on the
       // one screen where another photo can be added.

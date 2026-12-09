@@ -1,5 +1,7 @@
 import type { User } from "@prisma/client";
 
+import type { Language } from "@pegada/shared/i18n/types/types";
+
 import prisma from "@pegada/database";
 
 import { deleteImageFromS3 } from "../shared/file-upload";
@@ -132,6 +134,24 @@ export class UserService {
       where: { id },
       data,
     });
+  }
+
+  /**
+   * Stores the language the app is shown in, so pushes to this user are
+   * written in it. The app calls this on every start and language change, so
+   * the common case is "already that value": the `updateMany` filter turns it
+   * into a no-op write-wise instead of bumping `updatedAt` for nothing.
+   */
+  static async setLanguage(userId: string, language: Language) {
+    const { count } = await prisma.user.updateMany({
+      where: {
+        id: userId,
+        OR: [{ language: null }, { language: { not: language } }],
+      },
+      data: { language },
+    });
+
+    return { language, changed: count > 0 };
   }
 
   /**
