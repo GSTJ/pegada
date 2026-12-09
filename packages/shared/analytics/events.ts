@@ -821,9 +821,21 @@ export type ServerEventProperties = {
    * `missing` means the delivery carried no credential at all. `rejected`
    * means it carried one we do not recognise, which is what an expired or
    * rotated value looks like from here.
+   *
+   * The other three are deliveries that were authentic but could not be acted
+   * on, so the plan was left exactly as it was: `missing_entitlements` carried
+   * no entitlement list at all, `no_premium_entitlement` carried a list without
+   * `premium` in it, and `invalid_timestamp` had no event time to order by. A
+   * payer is never demoted on any of them, so each one is a subscriber the
+   * webhook could not confirm, and worth looking at when they show up.
    */
   [ANALYTICS_EVENTS.SUBSCRIPTION_WEBHOOK_REJECTED]: {
-    reason: "missing" | "rejected";
+    reason:
+      | "missing"
+      | "rejected"
+      | "missing_entitlements"
+      | "no_premium_entitlement"
+      | "invalid_timestamp";
   };
 };
 

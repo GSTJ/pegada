@@ -2,6 +2,8 @@ import { PlanType } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 
 import PaymentService from "../services/payment-service";
+import { RevenueCatSyncError } from "../services/revenuecat-sync-error";
+import { sendError } from "../errors/errors";
 import { config } from "../shared/config";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 
@@ -45,5 +47,32 @@ export const paymentRouter = createTRPCRouter({
     await paymentService.createSubscription({ userID, plan: PlanType.PREMIUM });
 
     return { granted: true, plan: PlanType.PREMIUM };
+  }),
+
+  /**
+   * Reconciles the caller's plan with RevenueCat right after a purchase or a
+   * restore, so the swipe quota does not wait on the webhook.
+   *
+   * No input on purpose: the RevenueCat app user id is always the session
+   * user, never something a client can name. With no
+   * `REVENUECAT_SECRET_API_KEY` configured it answers from the database
+   * (`source: "db"`) and does not error, so the app can keep polling instead.
+   */
+  syncFromRevenueCat: protectedProcedure.mutation(async ({ ctx }) => {
+    try {
+      return await new PaymentService().syncFromRevenueCat(ctx.session.user.id);
+    } catch (error) {
+      if (error instanceof RevenueCatSyncError) {
+        sendError(error, { scope: "payment.syncFromRevenueCat" });
+
+        throw new TRPCError({
+          code: "BAD_GATEWAY",
+          message: "Could not reach RevenueCat",
+          cause: error,
+        });
+      }
+
+      throw error;
+    }
   }),
 });
