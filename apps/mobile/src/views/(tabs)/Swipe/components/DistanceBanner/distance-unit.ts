@@ -40,31 +40,7 @@ const formatNumber = (value: number, locale: string) => {
   }
 };
 
-/**
- * `Intl` first. A build that lacks `style: "unit"` either throws a RangeError
- * or prints the bare number, so the result has to contain a letter before it
- * is trusted.
- */
-const formatWithIntlUnit = (
-  value: number,
-  unit: DistanceUnit,
-  locale: string,
-) => {
-  try {
-    const formatted = new Intl.NumberFormat(locale, {
-      style: "unit",
-      unit,
-      unitDisplay: "short",
-      maximumFractionDigits: 0,
-    }).format(value);
-
-    return /\p{L}/u.test(formatted) ? formatted : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const FALLBACK_LABEL: Record<DistanceUnit, string> = {
+const UNIT_LABEL: Record<DistanceUnit, string> = {
   kilometer: "km",
   mile: "mi",
 };
@@ -72,6 +48,10 @@ const FALLBACK_LABEL: Record<DistanceUnit, string> = {
 /**
  * `km` in, a string in the device's unit out, with the grouping of the
  * locale and a non-breaking space before the unit: "5 km", "9,973 km", "3 mi".
+ *
+ * Never `Intl` with `style: "unit"`: on iOS, Hermes prints it with a
+ * measurement formatter that converts to the language's own unit and drops
+ * `maximumFractionDigits`, so 300 km with English selected became "186.411mi".
  */
 export const formatBannerDistance = (
   km: number,
@@ -81,9 +61,6 @@ export const formatBannerDistance = (
   }: { locale: string; unit?: DistanceUnit },
 ) => {
   const value = toDisplayValue(kilometersToUnit(km, unit));
-  const formatted = formatWithIntlUnit(value, unit, locale);
 
-  if (formatted) return formatted.replace(/ /g, NO_BREAK_SPACE);
-
-  return `${formatNumber(value, locale)}${NO_BREAK_SPACE}${FALLBACK_LABEL[unit]}`;
+  return `${formatNumber(value, locale)}${NO_BREAK_SPACE}${UNIT_LABEL[unit]}`;
 };
