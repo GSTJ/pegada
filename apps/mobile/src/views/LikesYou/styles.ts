@@ -146,7 +146,7 @@ export const styles = StyleSheet.create((theme) => ({
   },
   stackCardBack: {
     backgroundColor: new Color(theme.colors.primary)
-      .alpha(theme.dark ? 0.28 : 0.16)
+      .alpha(theme.dark ? 0.3 : 0.2)
       .toString(),
     borderWidth: theme.stroke.sm,
     borderColor: new Color(theme.colors.primary).alpha(0.22).toString(),
