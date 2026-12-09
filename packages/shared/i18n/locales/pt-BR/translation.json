@@ -4,7 +4,9 @@
     "title_other": "Você curtiu {{count}} doguinhos hoje",
     "description": "Com o Premium, as curtidas não acabam.",
     "keepSwiping": "Continue curtindo com o Premium",
-    "waitCountdown": "Ou espere {{time}}"
+    "waitCountdown": "Ou espere {{time}}",
+    "timeHoursMinutes": "{{hours}}h {{minutes}}min",
+    "timeMinutes": "{{minutes}}min"
   },
   "likesLeft": {
     "count_zero": "Sem curtidas restantes",
@@ -12,8 +14,8 @@
     "count_other": "{{count}} curtidas restantes"
   },
   "distanceBanner": {
-    "nearest": "Os doguinhos mais próximos estão a {{km}} km. A Pegada está chegando em {{city}}.",
-    "upTo": "Mostrando doguinhos a até {{km}} km",
+    "beyond": "Este doguinho está a {{km}} km, além dos seus {{radius}} km",
+    "nearest": "Os doguinhos mais próximos estão a {{km}} km · A Pegada está chegando em {{city}}",
     "dismiss": "Fechar"
   },
   "swipeBack": {
@@ -431,7 +433,8 @@
   "swipeRequestFeedback": {
     "emptyDescription": "Ainda tem pouca gente por perto. A gente te avisa quando chegar dog novo.",
     "emptyTitle": "Parece que os doguinhos acabaram!",
-    "filtersDescription": "Aumentar a distância pode trazer mais doguinhos.",
+    "filtersButton": "Afrouxar filtros",
+    "filtersDescription": "Raça, porte, idade ou cor está escondendo doguinhos perto de você. Afrouxar um deles pode trazer mais.",
     "filtersTitle": "Seus filtros estão bem fechados",
     "notifyButton": "Me avise quando chegarem doguinhos",
     "notifyDone": "A gente te avisa",

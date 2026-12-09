@@ -35,12 +35,18 @@ type SupplyCounts = {
   supply10km: number | null;
   supply25km: number | null;
   supply50km: number | null;
+  /** Within 25 km, opposite gender, not swiped yet. Attribute prefs ignored. */
+  unswiped25km: number | null;
+  /** The same, with the attribute prefs applied. */
+  matching25km: number | null;
 };
 
 const UNKNOWN_SUPPLY: SupplyCounts = {
   supply10km: null,
   supply25km: null,
   supply50km: null,
+  unswiped25km: null,
+  matching25km: null,
 };
 
 /** The slider ends here, so a preference at or past it filters nothing. */
@@ -64,9 +70,13 @@ const KM_PER_DEGREE_LATITUDE = 110.5;
 /** Above this latitude a degree of longitude is too short to bound a box. */
 const POLAR_LATITUDE = 89;
 
-/** A short deck with at least this many dogs near, and many more than it got. */
-const FILTERS_MIN_SUPPLY = 10;
-const FILTERS_SUPPLY_MULTIPLE = 3;
+/**
+ * "Filters" means the attribute preferences are what emptied the deck: at
+ * least this many unswiped dogs are near without them, and fewer than the
+ * second number are left with them.
+ */
+const FILTERS_MIN_UNSWIPED = 10;
+const FILTERS_MAX_MATCHING = 3;
 
 /** Under this many dogs within 25 km the area itself is the limit. */
 const SPARSE_SUPPLY_BELOW = 30;
@@ -93,6 +103,11 @@ export type DeckMeta = {
   /** The distance of the farthest dog on this page, null if none had one. */
   farthestServedKm: number | null;
   reason: DeckShortReason | null;
+  /**
+   * True when the deck reached the last, unbounded step, so no radius is left
+   * to widen to. A button offering one would not bring a single dog back.
+   */
+  reachedAnywhere: boolean;
   /** Dogs near the person before any preference, null when not measured. */
   supply: { within10km: number; within25km: number; within50km: number } | null;
   city: string | null;
@@ -121,6 +136,11 @@ type Plan = {
    * last step has no radius at all and carries `ANYWHERE_STEP_KM`.
    */
   step?: { km: number };
+  /**
+   * Orders the page by the radius rung each dog falls in before anything else,
+   * so a single query boxed at the widest rung still serves near dogs first.
+   */
+  rungs?: readonly number[];
 };
 
 /**
@@ -135,23 +155,29 @@ export const getRadiusSteps = (preferredKm: number) =>
 /**
  * Says why a short deck is short, from what was measured rather than guessed.
  *
- * Both thresholds are the product's: "filters" needs a real crowd nearby that
- * the preferences hid most of; "sparse" is an area with under thirty dogs.
- * Filters is checked first, since a person with a dozen dogs around and two on
- * their deck needs a different nudge than one with a dozen dogs in total.
+ * "Filters" needs the preferences to be what hid the dogs: ten or more dogs
+ * nobody has swiped on are nearby, and fewer than three of them survive the
+ * attribute preferences. Dogs the viewer already swiped on do not count, so a
+ * person who went through every dog around them is told the area is small, not
+ * that their filters are tight. "Sparse" is an area with under thirty dogs, by
+ * the raw count.
  */
 export const getShortReason = ({
-  primaryCount,
+  matching25km,
   supply25km,
+  unswiped25km,
 }: {
-  primaryCount: number;
+  matching25km: number | null;
   supply25km: number | null;
+  unswiped25km: number | null;
 }): DeckShortReason | null => {
   if (supply25km === null) return null;
 
   if (
-    supply25km >= FILTERS_MIN_SUPPLY &&
-    supply25km >= FILTERS_SUPPLY_MULTIPLE * primaryCount
+    unswiped25km !== null &&
+    matching25km !== null &&
+    unswiped25km >= FILTERS_MIN_UNSWIPED &&
+    matching25km < FILTERS_MAX_MATCHING
   ) {
     return "filters";
   }
@@ -320,8 +346,8 @@ export class SuggestionService {
    * Used by every tier except the recycled one, so an old pass can only ever
    * come back at the very end of a page and never twice.
    */
-  static #buildUnswipedCondition(dog: Dog) {
-    return Prisma.sql`AND NOT EXISTS (
+  static #buildNeverSwipedExpression(dog: Dog) {
+    return Prisma.sql`NOT EXISTS (
       SELECT 1 FROM "Interest"
       WHERE "requesterId" = ${dog.id}
       AND "responderId" = "Dog"."id"
@@ -331,6 +357,10 @@ export class SuggestionService {
         ${SwipeType.MAYBE}::"SwipeType"
       )
     )`;
+  }
+
+  static #buildUnswipedCondition(dog: Dog) {
+    return Prisma.sql`AND ${SuggestionService.#buildNeverSwipedExpression(dog)}`;
   }
 
   /** The mirror image: only dogs passed on long enough ago to be worth another look. */
@@ -373,14 +403,30 @@ export class SuggestionService {
     excludeIds,
     limit,
     preferences,
+    rungs,
     swipeHistory,
   }: {
     dog: Dog;
     excludeIds: string[];
     limit: number;
     preferences: Sql;
+    rungs?: readonly number[];
     swipeHistory: Sql;
   }) {
+    // The nearest rung first, whatever the rest of the order says. The last
+    // rung is everything past the one before it.
+    const rungOrder = rungs
+      ? Prisma.sql`CASE ${Prisma.join(
+          rungs
+            .slice(0, -1)
+            .map(
+              (rungKm, index) =>
+                Prisma.sql`WHEN "subquery"."distance" <= ${rungKm} THEN ${index}`,
+            ),
+          " ",
+        )} ELSE ${rungs.length - 1} END ASC, `
+      : Prisma.empty;
+
     const notInCondition =
       excludeIds.length > 0
         ? Prisma.sql`AND "Dog"."id" NOT IN (${Prisma.join(excludeIds)})`
@@ -495,8 +541,8 @@ export class SuggestionService {
       ${preferences}
     ) AS subquery
     
-    /* Priority first, then how close, then who was here most recently */
-    ORDER BY priority DESC, ${SuggestionService.#clusterizedDistancesSql} ASC, "lastActiveAt" DESC NULLS LAST
+    /* Radius rung when widening, then priority, then how close, then who was here most recently */
+    ORDER BY ${rungOrder}priority DESC, ${SuggestionService.#clusterizedDistancesSql} ASC, "lastActiveAt" DESC NULLS LAST
     /* Limit the number of results to the specified limit */
     LIMIT ${limit}
   `;
@@ -526,17 +572,36 @@ export class SuggestionService {
     if (!isPlaced(viewer)) return UNKNOWN_SUPPLY;
 
     const [near, mid, far] = SUPPLY_RADII_KM;
+    const attributeConditions = SuggestionService.#buildAttributeConditions(dog);
+    const matchesAttributes =
+      attributeConditions.length === 0
+        ? Prisma.sql`TRUE`
+        : Prisma.join(attributeConditions, " AND ");
 
     try {
       const [row] = await prisma.$queryRaw<
-        { within10: number; within25: number; within50: number }[]
+        {
+          matching25: number;
+          unswiped25: number;
+          within10: number;
+          within25: number;
+          within50: number;
+        }[]
       >`
       WITH "eligible" AS (
         SELECT
           ST_DistanceSphere(
             ST_MakePoint("User"."longitude", "User"."latitude"),
             ST_MakePoint(${viewer.longitude}::float8, ${viewer.latitude}::float8)
-          ) / 1000 AS "distance"
+          ) / 1000 AS "distance",
+          /* What the viewer would actually be shown: not judged yet, and the
+             gender they are looking for. Attribute preferences are kept apart
+             so the two can be told from each other. */
+          (
+            ${SuggestionService.#buildGenderCondition(dog)}
+            AND ${SuggestionService.#buildNeverSwipedExpression(dog)}
+          ) AS "candidate",
+          (${matchesAttributes}) AS "matchesAttributes"
         FROM "Dog"
         JOIN "User" ON "Dog"."userId" = "User"."id"
         WHERE "Dog"."id" <> ${dog.id}
@@ -560,7 +625,9 @@ export class SuggestionService {
       SELECT
         COUNT(*) FILTER (WHERE "distance" <= ${near})::int AS "within10",
         COUNT(*) FILTER (WHERE "distance" <= ${mid})::int AS "within25",
-        COUNT(*) FILTER (WHERE "distance" <= ${far})::int AS "within50"
+        COUNT(*) FILTER (WHERE "distance" <= ${far})::int AS "within50",
+        COUNT(*) FILTER (WHERE "distance" <= ${mid} AND "candidate")::int AS "unswiped25",
+        COUNT(*) FILTER (WHERE "distance" <= ${mid} AND "candidate" AND "matchesAttributes")::int AS "matching25"
       FROM "eligible"
     `;
 
@@ -570,6 +637,8 @@ export class SuggestionService {
         supply10km: row.within10,
         supply25km: row.within25,
         supply50km: row.within50,
+        unswiped25km: row.unswiped25,
+        matching25km: row.matching25,
       };
     } catch {
       return UNKNOWN_SUPPLY;
@@ -637,9 +706,10 @@ export class SuggestionService {
    * one limited to what is still missing, so a person with a full deck pays for
    * nothing and a person with an empty one gets dogs instead of a dead end.
    *
-   * The radius fallback is a ladder rather than a jump: 25, 50, 100 and 300 km,
-   * then anywhere, each rung only if the page is still short, so a person in a
-   * thin area meets the nearest dogs first and the far ones last.
+   * The radius fallback is a ladder rather than a jump: 25, 50, 100 and 300 km
+   * in one query that orders by rung, then anywhere only if that came back
+   * short, so a person in a thin area meets the nearest dogs first and the far
+   * ones last.
    */
   static async getDeck(
     dog: Dog,
@@ -688,24 +758,29 @@ export class SuggestionService {
     );
 
     // Only a person with a radius, and a place to measure it from, has anything
-    // to widen. Each rung is the same deck as the primary one with a larger
-    // radius, and the last rung drops the radius altogether. For a viewer who
-    // is not placed the primary tier already let everyone through, so no rung,
-    // the unbounded one included, has anything left to add.
+    // to widen. The bounded rungs (25, 50, 100 and 300 km, minus any the radius
+    // already covers) are ONE query boxed at the widest of them and ordered by
+    // rung, so a thin city pays for one scan instead of four and still meets
+    // its nearest dogs first. The last step drops the radius altogether and
+    // only runs when that one came back short. For a viewer who is not placed
+    // the primary tier already let everyone through, so nothing is left to add.
+    const rungs = preferredRadiusKm === null ? [] : getRadiusSteps(preferredRadiusKm);
+    const widestRung = rungs.at(-1);
     const radiusSteps: Plan[] =
-      preferredRadiusKm === null || !placedViewer
+      preferredRadiusKm === null || !placedViewer || widestRung === undefined
         ? []
         : [
-            ...getRadiusSteps(preferredRadiusKm).map((km) => ({
+            {
               preferences: SuggestionService.#joinConditions([
                 genderCondition,
                 ...attributeConditions,
-                SuggestionService.#buildRadiusCondition(km, placedViewer),
+                SuggestionService.#buildRadiusCondition(widestRung, placedViewer),
               ]),
-              step: { km },
+              rungs,
+              step: { km: widestRung },
               swipeHistory: unswiped,
               tier: "beyond_radius" as const,
-            })),
+            },
             {
               preferences: SuggestionService.#joinConditions([
                 genderCondition,
@@ -750,6 +825,7 @@ export class SuggestionService {
     const deck: DeckDog[] = [];
     const excludeIds = [...notIn];
     let stepKm: number | null = null;
+    let reachedAnywhere = false;
 
     for (const plan of plans) {
       const remaining = limit - deck.length;
@@ -761,6 +837,7 @@ export class SuggestionService {
         excludeIds,
         limit: remaining,
         preferences: plan.preferences,
+        rungs: plan.rungs,
         swipeHistory: plan.swipeHistory,
       });
 
@@ -769,7 +846,16 @@ export class SuggestionService {
         excludeIds.push(row.id);
       }
 
-      if (plan.step && rows.length > 0) stepKm = plan.step.km;
+      if (plan.step?.km === ANYWHERE_STEP_KM) reachedAnywhere = true;
+
+      if (plan.step && rows.length > 0) {
+        // The widest rung that actually served a dog: the one the farthest of
+        // them falls in, not the one the query was boxed at.
+        const farthest = Math.max(...rows.map(({ distance }) => distance ?? 0));
+        stepKm = plan.rungs
+          ? (plan.rungs.find((rungKm) => farthest <= rungKm) ?? plan.step.km)
+          : plan.step.km;
+      }
     }
 
     // The supply is only worth measuring when the page came back short: it is
@@ -809,9 +895,11 @@ export class SuggestionService {
           null,
         ),
         preferredRadiusKm,
+        reachedAnywhere,
         reason: getShortReason({
-          primaryCount: SuggestionService.#countByTier(deck, "primary"),
+          matching25km: supply.matching25km,
           supply25km: supply.supply25km,
+          unswiped25km: supply.unswiped25km,
         }),
         supply:
           supply.supply10km === null ||

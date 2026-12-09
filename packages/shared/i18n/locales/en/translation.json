@@ -4,7 +4,9 @@
     "title_other": "You liked {{count}} dogs today",
     "description": "Premium keeps the likes coming.",
     "keepSwiping": "Keep swiping with Premium",
-    "waitCountdown": "Or wait {{time}}"
+    "waitCountdown": "Or wait {{time}}",
+    "timeHoursMinutes": "{{hours}}h {{minutes}}m",
+    "timeMinutes": "{{minutes}}m"
   },
   "likesLeft": {
     "count_zero": "No likes left",
@@ -12,8 +14,8 @@
     "count_other": "{{count}} likes left"
   },
   "distanceBanner": {
-    "nearest": "Nearest dogs are {{km}} km away. Pegada is new around {{city}}.",
-    "upTo": "Showing dogs up to {{km}} km away",
+    "beyond": "This dog is {{km}} km away, beyond your {{radius}} km",
+    "nearest": "Nearest dogs are {{km}} km away · Pegada is new around {{city}}",
     "dismiss": "Dismiss"
   },
   "swipeBack": {
@@ -431,7 +433,8 @@
   "swipeRequestFeedback": {
     "emptyDescription": "Still not many people nearby. We'll let you know when a new dog shows up.",
     "emptyTitle": "We couldn't find any more dogs!",
-    "filtersDescription": "Widening the distance could bring more dogs in.",
+    "filtersButton": "Loosen filters",
+    "filtersDescription": "Breed, size, age or color is hiding dogs near you. Loosening one could bring more in.",
     "filtersTitle": "Your filters are pretty tight",
     "notifyButton": "Notify me when new dogs arrive",
     "notifyDone": "We'll let you know",

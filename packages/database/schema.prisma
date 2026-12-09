@@ -122,6 +122,7 @@ model User {
 
   @@index([latitude])
   @@index([longitude])
+  @@index([latitude, longitude])
   @@index([lastActiveAt])
   @@index([referredByUserId])
 }
@@ -392,6 +393,18 @@ model Interest {
   @@index([updatedAt])
   @@index([deletedAt])
   @@index([swipeType])
+}
+
+/// When a like push last went out for a pair. A rewind deletes the Interest it
+/// undoes, so this lives on its own: the like that follows a rewind must not
+/// buzz the other person a second time. No relations on purpose, it only has
+/// to outlive the row.
+model LikePush {
+  requesterId String
+  responderId String
+  sentAt      DateTime @default(now())
+
+  @@id([requesterId, responderId])
 }
 
 model Match {

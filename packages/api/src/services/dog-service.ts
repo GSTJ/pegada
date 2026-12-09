@@ -3,6 +3,7 @@ import type { DogServerSchema } from "@pegada/shared/schemas/dog-schema";
 import prisma from "@pegada/database";
 import { DogUnavailableError } from "@pegada/shared/errors/errors";
 import { IMAGE_STATUS } from "@pegada/shared/schemas/dog-schema";
+import { Prisma } from "@prisma/client";
 
 import {
   dogSelect,
@@ -276,7 +277,8 @@ export class DogService {
       }),
       prisma.interest.updateMany({
         where: { OR: [{ requesterId: id }, { responderId: id }] },
-        data: { deletedAt: new Date() },
+        // The rewind bookkeeping goes with the dog: nothing left to put back.
+        data: { deletedAt: new Date(), previousState: Prisma.DbNull },
       }),
     ]);
   }

@@ -367,8 +367,8 @@ describe("undoSwipe", () => {
       generateFakeUserWithDog(),
     ]);
     await swipe(requester, target);
-    const eleven = new Date(Date.now() - 11 * 60 * 1000);
-    await prisma.$executeRaw`UPDATE "Interest" SET "updatedAt" = ${eleven} WHERE "requesterId" = ${requester.dog.id}`;
+    const eleven = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    await prisma.$executeRaw`UPDATE "Interest" SET "previousState" = jsonb_set("previousState", '{swipedAt}', to_jsonb(${eleven}::text)) WHERE "requesterId" = ${requester.dog.id}`;
 
     await expect(undo(requester, target)).rejects.toMatchObject({
       reason: "expired",
@@ -392,6 +392,76 @@ describe("undoSwipe", () => {
 
     await expect(undo(requester, second)).resolves.toMatchObject({
       undone: true,
+    });
+  });
+
+  it("does not mistake an unrelated touch on an older row for a newer swipe", async () => {
+    const [requester, first, second] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, first);
+    await swipe(requester, second);
+    // Something other than a swipe moves the older row's `updatedAt` ahead of
+    // the newer one, the way a dog deletion cascade does.
+    await prisma.$executeRaw`UPDATE "Interest" SET "updatedAt" = NOW() + interval '1 minute' WHERE "requesterId" = ${requester.dog.id} AND "responderId" = ${first.dog.id}`;
+
+    await expect(undo(requester, second)).resolves.toMatchObject({
+      undone: true,
+    });
+  });
+
+  it("clears the rewind state when the dog it points at is deleted", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target);
+
+    await DogService.deleteDog(target.dog.id);
+
+    const interest = await interestOf(requester, target);
+    expect(interest?.previousState).toBeNull();
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: false,
+    });
+  });
+
+  describe("the like push", () => {
+    const withPush = () =>
+      generateFakeUserWithDog({}, { pushToken: "ExponentPushToken[test]" });
+
+    it("goes out once across a like, an undo and a like again", async () => {
+      const [requester, target] = await Promise.all([premium(), withPush()]);
+
+      await swipe(requester, target);
+      expect(enqueuePushNotification).toHaveBeenCalledTimes(1);
+
+      await undo(requester, target);
+      await swipe(requester, target);
+
+      expect(enqueuePushNotification).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes out again once the day is up", async () => {
+      const [requester, target] = await Promise.all([premium(), withPush()]);
+
+      await swipe(requester, target);
+      await undo(requester, target);
+      await prisma.$executeRaw`UPDATE "LikePush" SET "sentAt" = NOW() - interval '25 hours' WHERE "requesterId" = ${requester.dog.id}`;
+      await swipe(requester, target);
+
+      expect(enqueuePushNotification).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not go out for a maybe that upgrades to a like", async () => {
+      const [requester, target] = await Promise.all([premium(), withPush()]);
+
+      await swipe(requester, target, "MAYBE");
+      await swipe(requester, target, "INTERESTED");
+
+      expect(enqueuePushNotification).toHaveBeenCalledTimes(1);
     });
   });
 

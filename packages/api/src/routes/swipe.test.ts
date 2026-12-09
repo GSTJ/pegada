@@ -80,6 +80,7 @@ describe("swipe.deck", () => {
       city: "Ribeirão Preto",
       farthestServedKm: expect.any(Number),
       preferredRadiusKm: 25,
+      reachedAnywhere: true,
       reason: "sparse",
       supply: { within10km: 1, within25km: 1, within50km: 1 },
     });

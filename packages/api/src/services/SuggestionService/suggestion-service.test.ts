@@ -1104,18 +1104,20 @@ describe("SuggestionService radius steps", () => {
 
   describe("getShortReason", () => {
     test.each([
-      // Plenty nearby, the deck got a sliver of it.
-      [{ primaryCount: 0, supply25km: 10 }, "filters"],
-      [{ primaryCount: 3, supply25km: 10 }, "filters"],
-      [{ primaryCount: 3, supply25km: 9 }, "sparse"],
-      [{ primaryCount: 4, supply25km: 10 }, "sparse"],
-      [{ primaryCount: 10, supply25km: 30 }, "filters"],
-      [{ primaryCount: 11, supply25km: 30 }, null],
-      [{ primaryCount: 0, supply25km: 29 }, "filters"],
-      [{ primaryCount: 20, supply25km: 29 }, "sparse"],
-      [{ primaryCount: 0, supply25km: 0 }, "sparse"],
-      [{ primaryCount: 0, supply25km: 500 }, "filters"],
-      [{ primaryCount: 0, supply25km: null }, null],
+      // Plenty of unswiped dogs near, the attribute prefs hid nearly all.
+      [{ matching25km: 0, supply25km: 10, unswiped25km: 10 }, "filters"],
+      [{ matching25km: 2, supply25km: 12, unswiped25km: 12 }, "filters"],
+      [{ matching25km: 3, supply25km: 12, unswiped25km: 12 }, "sparse"],
+      [{ matching25km: 0, supply25km: 500, unswiped25km: 400 }, "filters"],
+      // Not enough dogs to blame the filters: the area is small.
+      [{ matching25km: 0, supply25km: 9, unswiped25km: 9 }, "sparse"],
+      // The viewer swiped through everyone nearby: sparse, never filters.
+      [{ matching25km: 0, supply25km: 15, unswiped25km: 0 }, "sparse"],
+      [{ matching25km: 0, supply25km: 29, unswiped25km: 9 }, "sparse"],
+      [{ matching25km: 40, supply25km: 60, unswiped25km: 40 }, null],
+      [{ matching25km: 0, supply25km: 0, unswiped25km: 0 }, "sparse"],
+      [{ matching25km: null, supply25km: null, unswiped25km: null }, null],
+      [{ matching25km: null, supply25km: 12, unswiped25km: null }, "sparse"],
     ])("%j is %s", (input, reason) => {
       expect(getShortReason(input)).toBe(reason);
     });
@@ -1174,6 +1176,20 @@ describe("SuggestionService radius steps", () => {
       );
 
       expect(second.items.map(({ id }) => id)).toEqual([d3000!.dog.id]);
+    });
+
+    test("climbs every bounded rung in one query", async () => {
+      const { dog } = await viewer();
+      await Promise.all([10, 40, 90, 250].map((distance) => female(km(distance))));
+      const queries = jest.spyOn(prisma, "$queryRaw");
+
+      const { items } = await SuggestionService.getDeck(dog, LIMIT, []);
+
+      expect(items).toHaveLength(4);
+      // Primary, ONE bounded query for 50/100/300 km, the unbounded step
+      // (the page is short), the two fallbacks and the supply probe.
+      expect(queries).toHaveBeenCalledTimes(6);
+      queries.mockRestore();
     });
 
     test("stops widening the moment the page is full", async () => {
@@ -1362,6 +1378,7 @@ describe("SuggestionService radius steps", () => {
         city: "Ribeirão Preto",
         farthestServedKm: expect.closeTo(8, 0),
         preferredRadiusKm: 25,
+        reachedAnywhere: false,
         reason: null,
         supply: null,
       });
@@ -1398,9 +1415,41 @@ describe("SuggestionService radius steps", () => {
         city: "Ribeirão Preto",
         farthestServedKm: null,
         preferredRadiusKm: 25,
+        reachedAnywhere: true,
         reason: "filters",
         supply: { within10km: 9, within25km: 12, within50km: 12 },
       });
+    });
+
+    test("calls a viewer who swiped through the neighbourhood sparse, not filtered", async () => {
+      const { dog } = await viewer({ preferredColor: Color.BLACK });
+      // Fifteen dogs nearby, every one already swiped on.
+      const neighbours = await Promise.all(
+        Array.from({ length: 15 }, (_, index) =>
+          female(km(1.5 + index), { color: Color.WHITE }),
+        ),
+      );
+      await prisma.interest.createMany({
+        data: neighbours.map(({ dog: neighbour }) => ({
+          requesterId: dog.id,
+          responderId: neighbour.id,
+          swipeType: SwipeType.NOT_INTERESTED,
+        })),
+      });
+
+      const { meta } = await SuggestionService.getDeck(dog, LIMIT, []);
+
+      expect(meta.reason).toBe("sparse");
+      expect(meta.supply?.within25km).toBe(15);
+    });
+
+    test("does not offer a wider radius once the deck already reached anywhere", async () => {
+      const { dog } = await viewer();
+      await female(km(3000));
+
+      const { meta } = await SuggestionService.getDeck(dog, LIMIT, []);
+
+      expect(meta.reachedAnywhere).toBe(true);
     });
 
     test("calls a thin city sparse, with the real count", async () => {

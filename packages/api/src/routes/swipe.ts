@@ -43,15 +43,31 @@ export const swipeRouter = createTRPCRouter({
   deck: protectedProcedure
     .input(swipeQueryInputSchema)
     .query(async ({ ctx, input }) => {
-      const dog = await ctx.db.dog.findFirst({
+      // The viewer rides along on the dog read, so the deck does not need a
+      // round trip of its own to learn where the person is.
+      const found = await ctx.db.dog.findFirst({
         where: { userId: ctx.session.user.id, banned: false, deletedAt: null },
+        include: {
+          user: { select: { city: true, latitude: true, longitude: true } },
+        },
       });
 
-      if (!dog) {
+      if (!found) {
         throw new DogProfileRequiredError();
       }
 
-      return SuggestionService.getDeck(dog, input.limit, input.notIn ?? []);
+      const { user, ...dog } = found;
+
+      return SuggestionService.getDeck(
+        dog,
+        input.limit,
+        input.notIn ?? [],
+        {
+          city: user.city,
+          latitude: user.latitude,
+          longitude: user.longitude,
+        },
+      );
     }),
   /**
    * The free allowance as it stands now, for the deck's first paint. After
