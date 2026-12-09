@@ -53,7 +53,7 @@ const config: ExpoConfig = {
    * when a change actually requires a new native binary (new native module,
    * config plugin, permission, entitlement -- see the process rule on #233).
    */
-  version: "1.7.3",
+  version: "1.7.4",
   /**
    * Pinned to what's already embedded in the last shipped binaries (Android
    * 1.7.2 build 89 in Play production, iOS's most recent submission) so this
@@ -62,7 +62,7 @@ const config: ExpoConfig = {
    * `release/ota-<old-runtime>` backport branch (see `release/ota-1.6.2`)
    * for whoever hasn't picked up the new binary yet.
    */
-  runtimeVersion: "1.7.2",
+  runtimeVersion: "1.7.4",
   name: "Pegada",
   scheme: "pegada",
   slug: "pegada",
