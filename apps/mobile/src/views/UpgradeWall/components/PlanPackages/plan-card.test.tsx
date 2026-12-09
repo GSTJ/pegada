@@ -118,9 +118,10 @@ const withTrial = (
   product: { ...pkg.product, introPrice },
 });
 
-const render = (pkg: unknown, savingPercent?: number) =>
+const render = (pkg: unknown, savingPercent?: number, eligible = true) =>
   renderToStaticMarkup(
     <PlanCard
+      eligible={eligible}
       selected={false}
       onPress={jest.fn()}
       planPackage={pkg as PurchasesPackage}
@@ -186,6 +187,10 @@ describe("in English", () => {
     const none = textOf(render(annual));
 
     expect(free).toContain("7 days free");
+    // The offer exists, but the store says this user already used it.
+    expect(
+      textOf(render(withTrial(annual, freeWeek), undefined, false)),
+    ).not.toContain("free");
     expect(discounted).not.toContain("free");
     expect(none).not.toContain("free");
   });

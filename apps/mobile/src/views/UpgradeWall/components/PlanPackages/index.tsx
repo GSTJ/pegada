@@ -13,16 +13,21 @@ import { useOfferings } from "@/hooks/use-payments";
 import { styles as planPackagesStyles } from "@/views/UpgradeWall/components/PlanPackages/styles";
 
 import { OfferingsErrorBoundary } from "./offerings-error-boundary";
+import { useIntroEligibilityMap } from "@/views/UpgradeWall/use-intro-eligibility";
+
 import { PlanCard } from "./plan-card";
 import { getYearlySavingPercent } from "./saving-percent";
 import { partitionPlanPackages, sortPlanPackages } from "./sort-packages";
 
 type OfferingsProps = {
+  /** Locks the cards while a purchase is in flight. */
+  disabled?: boolean;
   selectedPackage: PurchasesPackage | null | undefined;
   setSelectedPackage: (pkg: PurchasesPackage) => void;
 };
 
 const PlanList: React.FC<OfferingsProps> = ({
+  disabled,
   selectedPackage,
   setSelectedPackage,
 }) => {
@@ -60,6 +65,10 @@ const PlanList: React.FC<OfferingsProps> = ({
     yearlyPrice: annualPackage?.product.price,
   });
 
+  // The trial badge on a card is a promise, so it only shows for a user the
+  // store says can still claim it.
+  const introEligibility = useIntroEligibilityMap(packageList);
+
   // Weekly (and lifetime or custom packages) wait behind "More plans" when
   // there is a yearly or monthly plan to lead with. A plan that is already
   // selected is never left hidden, or the CTA would buy something off screen.
@@ -76,8 +85,10 @@ const PlanList: React.FC<OfferingsProps> = ({
         <PlanCard
           key={planPackage.identifier}
           selected={selectedPackage?.identifier === planPackage.identifier}
+          disabled={disabled}
           onPress={() => setSelectedPackage(planPackage)}
           planPackage={planPackage}
+          eligible={introEligibility[planPackage.product.identifier] === true}
           savingPercent={
             planPackage.identifier === annualPackage?.identifier
               ? yearlySavingPercent
@@ -89,6 +100,7 @@ const PlanList: React.FC<OfferingsProps> = ({
         <PressableArea
           testID="upgrade-wall-more-plans"
           accessibilityRole="button"
+          disabled={disabled}
           onPress={() => setShowMorePlans(true)}
           style={planPackagesStyles.moreToggle}
         >

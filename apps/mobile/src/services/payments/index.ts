@@ -8,13 +8,17 @@ import { Alert, Platform } from "react-native";
 
 import * as Device from "expo-device";
 
-import get from "lodash/get";
-import Purchases, { LOG_LEVEL } from "react-native-purchases";
+import i18n from "i18next";
+import Purchases, {
+  INTRO_ELIGIBILITY_STATUS,
+  LOG_LEVEL,
+} from "react-native-purchases";
 
 import { getTrcpContext } from "@/contexts/trcp-context";
 import { config } from "@/services/config";
 import { sendError } from "@/services/error-tracking";
 import { getLoggedUserID } from "@/services/get-logged-user-id";
+import { hasActivePremium } from "@/services/payments/premium";
 import { queryClient } from "@/services/query-client";
 
 export enum PaymentCacheKey {
@@ -438,6 +442,14 @@ const maestroMockPurchase = async (pkg: PurchasesPackage) => {
   };
 };
 
+/** The store returned, but RevenueCat has not granted the premium entitlement. */
+export class PurchaseNotActiveError extends Error {
+  constructor() {
+    super("Purchase completed without an active premium entitlement");
+    this.name = "PurchaseNotActiveError";
+  }
+}
+
 const purchasePackage = async (
   ...props: Parameters<typeof Purchases.purchasePackage>
 ) => {
@@ -450,27 +462,26 @@ const purchasePackage = async (
 
   if (isIosSimulator) {
     Alert.alert(
-      "Simulator Detected",
-      "Purchases are not available in the IOS simulator. Please try on a real device.",
+      i18n.t("plans.simulator.title"),
+      i18n.t("plans.simulator.purchaseUnavailable"),
     );
     throw new Error(
       "Purchases are not available in the IOS simulator. Please try on a real device.",
     );
   }
 
-  try {
-    const result = await Purchases.purchasePackage(...props);
-    return result;
-  } catch (error) {
-    // On Android, this happens when a transfer is needed (the user already purchased on another account)
-    if (
-      get(error, "message") === "This product is already active for the user."
-    ) {
-      return restorePurchases();
-    }
+  // Failures keep their RevenueCat error code so the paywall can tell a
+  // cancel, a pending payment and an already-owned product apart. The caller
+  // owns that decision (see `mapPurchaseError`), so nothing is swallowed here.
+  const result = await Purchases.purchasePackage(...props);
 
-    throw error;
+  // A purchase only counts once RevenueCat says the entitlement is active. A
+  // resolved call without it must not read as success on the paywall.
+  if (!hasActivePremium(result.customerInfo)) {
+    throw new PurchaseNotActiveError();
   }
+
+  return result;
 };
 
 const getPlanByEntitlement = (entitlement: Entitlement) => {
@@ -544,18 +555,67 @@ const getPlanStatusFromCustomerInfo = (
     : "free";
 };
 
-const restorePurchases = async () => {
+/**
+ * Restores what the store account owns and hands back RevenueCat's answer, so
+ * the caller can tell a real restore from an account with nothing to restore.
+ * Null when there is no RevenueCat to ask (a stub key with no mock purchase).
+ */
+const restorePurchases = async (): Promise<CustomerInfo | null> => {
   if (isIosSimulator) {
     Alert.alert(
-      "Simulator Detected",
-      "Restore is not available in the IOS simulator. Please try on a real device.",
+      i18n.t("plans.simulator.title"),
+      i18n.t("plans.simulator.restoreUnavailable"),
     );
     throw new Error(
       "Restore is not available in the IOS simulator. Please try on a real device.",
     );
   }
 
-  await Purchases.restorePurchases();
+  if (isStubRevenueCatKey) {
+    return maestroSyntheticCustomerInfo;
+  }
+
+  return Purchases.restorePurchases();
+};
+
+/**
+ * Whether this user can still claim the product's intro offer (the free trial),
+ * as the store says it, not as the product's price list implies. The paywall
+ * only sells a trial to someone this answers true for.
+ *
+ * - iOS: RevenueCat's eligibility check, and only ELIGIBLE counts. UNKNOWN is
+ *   treated as not eligible, since a promise we cannot back is worse than a
+ *   plain CTA.
+ * - Android: Play only attaches a free trial phase to the default option for a
+ *   user who qualifies, so the phase being there is the answer.
+ * - The simulator and stub keys have no store to ask, so they are not eligible.
+ */
+const getIntroEligibility = async (pkg: PurchasesPackage): Promise<boolean> => {
+  if (isStubRevenueCatKey || isIosSimulator) return false;
+
+  const { product } = pkg;
+
+  if (Platform.OS === "android") {
+    return product.defaultOption?.freePhase != null;
+  }
+
+  // No intro offer on the product, nothing to be eligible for.
+  if (!product.introPrice) return false;
+
+  try {
+    const result = await Purchases.checkTrialOrIntroductoryPriceEligibility([
+      product.identifier,
+    ]);
+
+    return (
+      result[product.identifier]?.status ===
+      INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE
+    );
+  } catch (error) {
+    sendError(error);
+
+    return false;
+  }
 };
 
 /**
@@ -582,6 +642,7 @@ const describePurchase = (customerInfo?: CustomerInfo | null) => {
 export const payments = {
   init,
   getOfferings,
+  getIntroEligibility,
   purchasePackage,
   describePurchase,
   getPlan,
