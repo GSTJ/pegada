@@ -41,7 +41,7 @@ import * as S from "./styles";
 import { styles } from "./styles";
 
 /** `source` param: the profile was opened from the Likes tab, not the deck. */
-const LIKES_YOU_SOURCE: DogProfileSource = "likes_you";
+const LIKES_YOU_SOURCE = "likes_you";
 
 export const ShareButton: React.FC<{ dog: SwipeDog }> = ({ dog }) => {
   const { t } = useTranslation();
