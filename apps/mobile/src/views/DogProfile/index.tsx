@@ -1,5 +1,5 @@
-import type { DogProfileSource } from "@pegada/shared/analytics/events";
 import type { SwipeDog } from "@/store/reducers/dogs/swipe";
+import type { DogProfileSource } from "@pegada/shared/analytics/events";
 
 import { useEffect, useState } from "react";
 import * as React from "react";

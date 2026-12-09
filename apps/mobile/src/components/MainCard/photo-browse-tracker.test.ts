@@ -8,7 +8,7 @@ describe("createPhotoBrowseTracker", () => {
     visit(1);
     visit(2);
 
-    expect(onBrowsed.mock.calls).toEqual([[1], [2]]);
+    expect(onBrowsed.mock.calls).toStrictEqual([[1], [2]]);
   });
 
   it("does not report the same index twice", () => {

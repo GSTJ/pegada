@@ -22,10 +22,10 @@ import { haptics } from "@/services/haptics";
 import { getNextCardFirstPhotoUrl } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
-import { createPhotoBrowseTracker } from "./photo-browse-tracker";
 import Distance from "./components/Distance";
 import Pagination from "./components/Pagination";
 import PersonalInfo from "./components/PersonalInfo";
+import { createPhotoBrowseTracker } from "./photo-browse-tracker";
 import {
   getNextPhotoUrl,
   getPrefetchUrls,
