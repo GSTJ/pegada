@@ -28,7 +28,10 @@ export const PAYWALL_TRIGGERS = [
 ] as const satisfies readonly PaywallTrigger[];
 
 // Fails to compile when a `PaywallTrigger` is missing from the list above.
-type MissingTrigger = Exclude<PaywallTrigger, (typeof PAYWALL_TRIGGERS)[number]>;
+type MissingTrigger = Exclude<
+  PaywallTrigger,
+  (typeof PAYWALL_TRIGGERS)[number]
+>;
 export const assertEveryTriggerListed: [MissingTrigger] extends [never]
   ? true
   : never = true;

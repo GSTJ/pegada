@@ -214,11 +214,13 @@ describe("getPlanStatusFromCustomerInfo", () => {
   });
 
   it("is free when the premium entitlement has already expired", () => {
+    const expirationDate = new Date(Date.now() - 60_000).toISOString();
+
     expect(
       payments.getPlanStatusFromCustomerInfo(
         customerInfo({
           premium: {
-            expirationDate: new Date(Date.now() - 60_000).toISOString(),
+            expirationDate,
             isActive: true,
           },
         }),
@@ -227,11 +229,13 @@ describe("getPlanStatusFromCustomerInfo", () => {
   });
 
   it("is premium while the entitlement expires in the future", () => {
+    const expirationDate = new Date(Date.now() + 86_400_000).toISOString();
+
     expect(
       payments.getPlanStatusFromCustomerInfo(
         customerInfo({
           premium: {
-            expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
+            expirationDate,
             isActive: true,
           },
         }),

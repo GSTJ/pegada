@@ -48,7 +48,12 @@ jest.mock<Record<string, unknown>>("@/components/pressable-area", () => {
     }: {
       children?: React.ReactNode;
       testID?: string;
-    }) => createElement("button", { "data-testid": testID }, children),
+    }) =>
+      createElement(
+        "button",
+        { type: "button", "data-testid": testID },
+        children,
+      ),
   };
 });
 
