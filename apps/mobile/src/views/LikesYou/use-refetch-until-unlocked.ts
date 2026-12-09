@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { useUnsafeIsPremium } from "@/hooks/use-payments";
+import { useIsPremium } from "@/hooks/use-payments";
 
 /**
  * Gaps between refetches, about twenty seconds in all. A purchase flips the
@@ -62,7 +62,7 @@ export const useRefetchUntilUnlocked = ({
   locked: boolean;
   refetch: () => Promise<unknown>;
 }) => {
-  const isPremium = useUnsafeIsPremium();
+  const isPremium = useIsPremium();
   const latest = useRef({ locked, refetch });
   latest.current = { locked, refetch };
 
