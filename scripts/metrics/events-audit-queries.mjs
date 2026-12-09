@@ -142,32 +142,18 @@ export function buildEventSplitQuery(window) {
 }
 
 /**
- * One row per property key per funnel event, with how many events carried it.
- *
- * Select the property document in a subquery before extracting its keys.
- * HogQL rejects functions on the whole events.properties column directly.
- * Divided by the event's total from {@link buildEventTotalsQuery}, the
- * count is also the answer to "what share is missing this key", so the audit
- * does not need a second query listing keys it already expects.
- *
- * A key sent with a null value counts as present, because that is what the
- * payload says. The readout states this where it matters.
+ * Read funnel payloads as columns, which HogQL permits. The audit counts keys
+ * locally because HogQL rejects functions on the whole properties column.
+ * One extra row lets the reader refuse a truncated audit at the row cap.
  */
-export function buildPropertyKeysQuery(window, events) {
+export function buildPropertyPayloadsQuery(window, events) {
   return [
-    "SELECT",
-    "  event,",
-    "  arrayJoin(JSONExtractKeys(event_properties)) AS key,",
-    "  count() AS total",
-    "FROM (",
-    "  SELECT event, properties AS event_properties",
-    "  FROM events",
-    `  WHERE ${windowFilter(window)}`,
-    `    AND event IN (${events.map(quote).join(", ")})`,
-    ")",
-    "GROUP BY event, key",
-    "ORDER BY event, key",
-    `LIMIT ${MAX_ROWS}`,
+    "SELECT event, properties",
+    "FROM events",
+    `WHERE ${windowFilter(window)}`,
+    `  AND event IN (${events.map(quote).join(", ")})`,
+    "ORDER BY timestamp, uuid",
+    `LIMIT ${MAX_ROWS + 1}`,
   ].join("\n");
 }
 

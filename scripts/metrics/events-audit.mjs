@@ -16,12 +16,13 @@
  */
 
 import { loadCatalogue } from "./events-audit-catalogue.mjs";
+import { countPropertyKeys } from "./events-audit-properties.mjs";
 import {
   buildAuditWindow,
   buildEventSplitQuery,
   buildEventTotalsQuery,
   buildExceptionGroupsQuery,
-  buildPropertyKeysQuery,
+  buildPropertyPayloadsQuery,
   resolveFunnelEvents,
 } from "./events-audit-queries.mjs";
 import { COMMENT_MARKER, buildReport } from "./events-audit-report.mjs";
@@ -77,10 +78,12 @@ export async function runEventsAudit({
 
   const funnelEvents = resolveFunnelEvents(totals.map((row) => row.event));
   const funnelNames = [...new Set(funnelEvents.map((entry) => entry.name))];
-  const propertyKeys = await run(
-    "pegada events audit: funnel property keys",
-    buildPropertyKeysQuery(window, funnelNames),
+  const propertyPayloads = await run(
+    "pegada events audit: funnel property payloads",
+    buildPropertyPayloadsQuery(window, funnelNames),
   );
+
+  const propertyKeys = countPropertyKeys(propertyPayloads);
 
   const body = buildReport({
     catalogue,

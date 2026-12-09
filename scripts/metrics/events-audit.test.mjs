@@ -103,12 +103,20 @@ function fakeWorld({ existingComment = null, swipeName = "Swipe" } = {}) {
         });
       }
       return json({
-        columns: ["event", "key", "total"],
+        columns: ["event", "properties"],
         results: [
-          [swipeName, "dog_id", 420],
-          [swipeName, "source", 380],
-          [swipeName, "swipe_type", 420],
-          ["Paywall Viewed", "trigger", 12],
+          ...Array.from({ length: 420 }, (_, index) => [
+            swipeName,
+            {
+              dog_id: "dog",
+              swipe_type: "like",
+              ...(index < 380 ? { source: "deck" } : {}),
+            },
+          ]),
+          ...Array.from({ length: 12 }, () => [
+            "Paywall Viewed",
+            { trigger: "like_limit" },
+          ]),
         ],
       });
     }
@@ -178,7 +186,7 @@ test("the property query only runs once the event names are known", async () => 
 
   const queries = fetchImpl.calls.map((call) => call.body.query.query);
   assert.equal(queries.length, 4);
-  assert.match(queries[3], /arrayJoin\(JSONExtractKeys\(properties\)\)/);
+  assert.match(queries[3], /^SELECT event, properties/);
   assert.match(queries[3], /'Paywall Viewed'/);
   assert.match(queries[3], /'Swipe'/);
 });
