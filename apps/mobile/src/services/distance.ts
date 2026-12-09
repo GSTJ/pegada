@@ -65,8 +65,7 @@ type FormatOptions = {
 export const formatDistance = (
   km: number,
   { locale, translate, unit = getDeviceDistanceUnit() }: FormatOptions,
-) =>
-  translate(unitKey(unit), { value: formatKilometers(km, unit, locale) });
+) => translate(unitKey(unit), { value: formatKilometers(km, unit, locale) });
 
 /**
  * The preference slider's "1-300+ km" caption, in the device's unit. The
