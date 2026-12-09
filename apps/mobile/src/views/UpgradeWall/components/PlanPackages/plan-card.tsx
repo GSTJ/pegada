@@ -58,11 +58,11 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   // The annual plan is the one we want picked, so it gets the one ribbon: the
   // saving when there is one to state, "Best value" otherwise.
   const isBestValue = pkg.packageType === "ANNUAL";
-  const ribbon = savingPercent
-    ? t("plans.save", { percent: savingPercent })
-    : isBestValue
-      ? t("plans.card.bestValue")
-      : null;
+  const ribbon = (() => {
+    if (savingPercent) return t("plans.save", { percent: savingPercent });
+    if (isBestValue) return t("plans.card.bestValue");
+    return null;
+  })();
 
   // Keyed off the package type, not the product id: on Google Play a
   // RevenueCat product identifier is `subscriptionId:basePlanId`, so matching
