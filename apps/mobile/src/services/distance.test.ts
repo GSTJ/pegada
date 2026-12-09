@@ -13,8 +13,11 @@ import {
   getDistanceUnit,
 } from "./distance";
 
+const NBSP = "\u00A0";
+
+// Mirrors the "distance.km" / "distance.mi" strings in the locale files.
 const translate = (key: string, { value }: { value: string }) =>
-  `${key}:${value}`;
+  `${value}${NBSP}${key === "distance.mi" ? "mi" : "km"}`;
 
 describe("getDistanceUnit", () => {
   it.each([
@@ -41,66 +44,51 @@ describe("formatDistance", () => {
     // 16 km is 9.94 mi.
     expect(
       formatDistance(16, { locale: "en-US", translate, unit: "mile" }),
-    ).toBe("10 mi");
+    ).toBe(`10${NBSP}mi`);
   });
 
   it("shows kilometers on a metric device, in Portuguese too", () => {
     expect(
       formatDistance(16, { locale: "pt-BR", translate, unit: "kilometer" }),
-    ).toBe("16 km");
+    ).toBe(`16${NBSP}km`);
+  });
+
+  it("keeps kilometers for English on a metric device", () => {
+    expect(
+      formatDistance(300, { locale: "en-US", translate, unit: "kilometer" }),
+    ).toBe(`300${NBSP}km`);
+  });
+
+  it("groups thousands for the locale", () => {
+    expect(
+      formatDistance(9973, { locale: "pt-BR", translate, unit: "kilometer" }),
+    ).toBe(`9.973${NBSP}km`);
   });
 
   it("never rounds a nearby dog down to zero", () => {
     expect(
       formatDistance(0.2, { locale: "en-US", translate, unit: "kilometer" }),
-    ).toBe("1 km");
+    ).toBe(`1${NBSP}km`);
   });
 
   it("uses the device unit when none is passed", () => {
     mockLocales[0] = { measurementSystem: "us" };
 
-    expect(formatDistance(100, { locale: "en-US", translate })).toBe("62 mi");
-  });
-
-  it("falls back to the translated unit when Intl cannot print one", () => {
-    const original = Intl.NumberFormat;
-
-    // A Hermes build without `style: "unit"` throws a RangeError.
-    jest.spyOn(Intl, "NumberFormat").mockImplementation(((
-      locale: string,
-      options?: Intl.NumberFormatOptions,
-    ) => {
-      if (options?.style === "unit") throw new RangeError("unit");
-
-      return new original(locale, options);
-    }) as unknown as typeof Intl.NumberFormat);
-
-    expect(
-      formatDistance(16, { locale: "en-US", translate, unit: "mile" }),
-    ).toBe("distance.mi:10");
-    expect(
-      formatDistance(16, { locale: "en-US", translate, unit: "kilometer" }),
-    ).toBe("distance.km:16");
-
-    jest.restoreAllMocks();
-  });
-
-  it("falls back when Intl prints the bare number", () => {
-    const original = Intl.NumberFormat;
-
-    jest.spyOn(Intl, "NumberFormat").mockImplementation(
-      ((locale: string, options?: Intl.NumberFormatOptions) =>
-        new original(locale, {
-          ...options,
-          style: "decimal",
-        })) as unknown as typeof Intl.NumberFormat,
+    expect(formatDistance(100, { locale: "en-US", translate })).toBe(
+      `62${NBSP}mi`,
     );
+  });
 
-    expect(
-      formatDistance(16, { locale: "en-US", translate, unit: "kilometer" }),
-    ).toBe("distance.km:16");
+  it("never asks Intl to print the unit", () => {
+    const spy = jest.spyOn(Intl, "NumberFormat");
 
-    jest.restoreAllMocks();
+    formatDistance(16, { locale: "en-US", translate, unit: "kilometer" });
+
+    for (const [, options] of spy.mock.calls) {
+      expect(options?.style).not.toBe("unit");
+    }
+
+    spy.mockRestore();
   });
 });
 
@@ -112,7 +100,7 @@ describe("formatDistanceRange", () => {
         translate,
         unit: "kilometer",
       }),
-    ).toBe("1-300+ km");
+    ).toBe(`1-300+${NBSP}km`);
   });
 
   it("converts the whole range on a miles device", () => {
@@ -123,6 +111,6 @@ describe("formatDistanceRange", () => {
         translate,
         unit: "mile",
       }),
-    ).toBe("1-186+ mi");
+    ).toBe(`1-186+${NBSP}mi`);
   });
 });

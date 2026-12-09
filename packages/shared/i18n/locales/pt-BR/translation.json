@@ -100,8 +100,8 @@
     "years": "{{unit}} anos"
   },
   "distance": {
-    "km": "{{value}} km",
-    "mi": "{{value}} mi"
+    "km": "{{value}}\u00a0km",
+    "mi": "{{value}}\u00a0mi"
   },
   "dogProfile": {
     "profileInfoError": "⚠️ Oops. Tente novamente mais tarde.",
