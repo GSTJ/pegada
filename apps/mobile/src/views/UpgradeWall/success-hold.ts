@@ -3,6 +3,8 @@ export const SUCCESS_MIN_MS = 1500;
 /** And never holds the screen longer than this waiting on the server. */
 export const SUCCESS_CAP_MS = 3500;
 
+const noop = () => undefined;
+
 type HoldOptions = {
   minMs?: number;
   capMs?: number;
@@ -19,7 +21,7 @@ export const holdSuccessOverlay = (
   { minMs = SUCCESS_MIN_MS, capMs = SUCCESS_CAP_MS }: HoldOptions = {},
 ): { cancel: () => void; done: Promise<void> } => {
   const timers = new Set<ReturnType<typeof setTimeout>>();
-  let settle: () => void = () => undefined;
+  let settle: () => void = noop;
 
   const wait = (ms: number) =>
     new Promise<void>((resolve) => {
@@ -29,10 +31,7 @@ export const holdSuccessOverlay = (
   const done = new Promise<void>((resolve) => {
     settle = resolve;
 
-    const answered = activation.then(
-      () => undefined,
-      () => undefined,
-    );
+    const answered = activation.then(noop, noop);
 
     Promise.all([Promise.race([answered, wait(capMs)]), wait(minMs)])
       .then(() => {

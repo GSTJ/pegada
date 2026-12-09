@@ -19,7 +19,10 @@ import { config } from "@/services/config";
 import { sendError } from "@/services/error-tracking";
 import { getLoggedUserID } from "@/services/get-logged-user-id";
 import { hasActivePremium } from "@/services/payments/premium";
+import { PurchaseNotActiveError } from "@/services/payments/purchase-not-active-error";
 import { queryClient } from "@/services/query-client";
+
+export { PurchaseNotActiveError };
 
 export enum PaymentCacheKey {
   CustomerInfo = "PAYMENT_CUSTOMER_INFO_KEY",
@@ -442,14 +445,6 @@ const maestroMockPurchase = async (pkg: PurchasesPackage) => {
   };
 };
 
-/** The store returned, but RevenueCat has not granted the premium entitlement. */
-export class PurchaseNotActiveError extends Error {
-  constructor() {
-    super("Purchase completed without an active premium entitlement");
-    this.name = "PurchaseNotActiveError";
-  }
-}
-
 const purchasePackage = async (
   ...props: Parameters<typeof Purchases.purchasePackage>
 ) => {
@@ -575,7 +570,7 @@ const restorePurchases = async (): Promise<CustomerInfo | null> => {
     return maestroSyntheticCustomerInfo;
   }
 
-  return Purchases.restorePurchases();
+  return await Purchases.restorePurchases();
 };
 
 /**
@@ -596,7 +591,7 @@ const getIntroEligibility = async (pkg: PurchasesPackage): Promise<boolean> => {
   const { product } = pkg;
 
   if (Platform.OS === "android") {
-    return product.defaultOption?.freePhase != null;
+    return (product.defaultOption?.freePhase ?? null) !== null;
   }
 
   // No intro offer on the product, nothing to be eligible for.

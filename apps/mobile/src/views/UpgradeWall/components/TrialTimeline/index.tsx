@@ -1,3 +1,6 @@
+import type { TrialStep } from "./trial-steps";
+import type { TFunction } from "i18next";
+
 import * as React from "react";
 import { View } from "react-native";
 
@@ -12,6 +15,17 @@ type TrialTimelineProps = {
   /** What the store charges when the trial ends, formatted by the store. */
   price: string;
   trialDays: number;
+};
+
+const stepLabel = (t: TFunction, { day, key }: TrialStep, price: string) => {
+  switch (key) {
+    case "today":
+      return t("plans.trialTimeline.today");
+    case "reminder":
+      return t("plans.trialTimeline.reminder", { day });
+    case "charged":
+      return t("plans.trialTimeline.charged", { day, price });
+  }
 };
 
 /**
@@ -38,11 +52,7 @@ export const TrialTimeline: React.FC<TrialTimelineProps> = ({
             fontWeight={step.key === "today" ? "semibold" : "medium"}
             style={styles.text}
           >
-            {step.key === "today"
-              ? t("plans.trialTimeline.today")
-              : step.key === "reminder"
-                ? t("plans.trialTimeline.reminder", { day: step.day })
-                : t("plans.trialTimeline.charged", { day: step.day, price })}
+            {stepLabel(t, step, price)}
           </Text>
         </View>
       ))}

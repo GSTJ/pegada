@@ -45,38 +45,40 @@ describe("getCopyOverride", () => {
   };
 
   it("reads the exact language first", () => {
-    expect(getCopyOverride(metadata, "like_limit", "pt-BR")).toEqual({
+    expect(getCopyOverride(metadata, "like_limit", "pt-BR")).toStrictEqual({
       headline: "Sem limite hoje",
       subtitle: "Só hoje",
     });
   });
 
   it("falls back to the base language", () => {
-    expect(getCopyOverride(metadata, "like_limit", "pt-PT")).toEqual({
+    expect(getCopyOverride(metadata, "like_limit", "pt-PT")).toStrictEqual({
       headline: "Base pt",
       subtitle: undefined,
     });
   });
 
   it("returns a partial override and leaves the rest to i18n", () => {
-    expect(getCopyOverride(metadata, "like_limit", "en-US")).toEqual({
+    expect(getCopyOverride(metadata, "like_limit", "en-US")).toStrictEqual({
       headline: "No limit today",
       subtitle: undefined,
     });
   });
 
   it("ignores missing, empty and malformed metadata", () => {
-    expect(getCopyOverride(undefined, "like_limit", "en")).toEqual({});
-    expect(getCopyOverride({}, "like_limit", "en")).toEqual({});
-    expect(getCopyOverride({ copy: "x" }, "like_limit", "en")).toEqual({});
-    expect(getCopyOverride(metadata, "swipe_back", "en")).toEqual({});
+    expect(getCopyOverride(undefined, "like_limit", "en")).toStrictEqual({});
+    expect(getCopyOverride({}, "like_limit", "en")).toStrictEqual({});
+    expect(getCopyOverride({ copy: "x" }, "like_limit", "en")).toStrictEqual(
+      {},
+    );
+    expect(getCopyOverride(metadata, "swipe_back", "en")).toStrictEqual({});
     expect(
       getCopyOverride(
         { copy: { like_limit: { en: { headline: "  ", subtitle: 3 } } } },
         "like_limit",
         "en",
       ),
-    ).toEqual({ headline: undefined, subtitle: undefined });
+    ).toStrictEqual({ headline: undefined, subtitle: undefined });
   });
 });
 
@@ -128,7 +130,9 @@ describe("interpolateCopy", () => {
   });
 
   it("leaves unknown placeholders alone and passes undefined through", () => {
-    expect(interpolateCopy("Hi {{other}}", { name: "Rex" })).toBe("Hi {{other}}");
+    expect(interpolateCopy("Hi {{other}}", { name: "Rex" })).toBe(
+      "Hi {{other}}",
+    );
     expect(interpolateCopy(undefined, { name: "Rex" })).toBeUndefined();
   });
 });

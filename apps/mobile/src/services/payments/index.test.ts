@@ -315,7 +315,11 @@ describe("getIntroEligibility on Android", () => {
     >[0];
 
   it("is eligible when Play attached a free phase to the default option", async () => {
-    const { payments } = load({ apiKey: "goog_realkey", isDevice: true, os: "android" });
+    const { payments } = load({
+      apiKey: "goog_realkey",
+      isDevice: true,
+      os: "android",
+    });
 
     await expect(
       payments.getIntroEligibility(pkg({ freePhase: { billingPeriod: {} } })),
@@ -323,7 +327,11 @@ describe("getIntroEligibility on Android", () => {
   });
 
   it("is not eligible without a free phase", async () => {
-    const { payments } = load({ apiKey: "goog_realkey", isDevice: true, os: "android" });
+    const { payments } = load({
+      apiKey: "goog_realkey",
+      isDevice: true,
+      os: "android",
+    });
 
     await expect(
       payments.getIntroEligibility(pkg({ freePhase: null })),

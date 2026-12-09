@@ -1,3 +1,5 @@
+import type { BenefitCell } from "./comparison-model";
+
 import * as React from "react";
 import { View } from "react-native";
 
@@ -6,8 +8,6 @@ import { StyleSheet, useUnistyles } from "react-native-unistyles";
 
 import Check from "@/assets/images/Check.svg";
 import { Text } from "@/components/text";
-
-import type { BenefitCell } from "./comparison-model";
 
 import { getComparisonRows } from "./comparison-model";
 
@@ -29,7 +29,7 @@ const Cell: React.FC<{ cell: BenefitCell; premium?: boolean }> = ({
     case "none":
       return (
         <Text color="placeholder" fontSize="md" fontWeight="semibold">
-          {"–"}
+          –
         </Text>
       );
     case "limit":
