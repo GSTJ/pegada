@@ -4,7 +4,7 @@ import {
 } from "./use-refetch-until-unlocked";
 
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  useUnsafeIsPremium: () => true,
+  useIsPremium: () => true,
 }));
 
 beforeEach(() => jest.useFakeTimers());

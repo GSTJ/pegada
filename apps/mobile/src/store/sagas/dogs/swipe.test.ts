@@ -1,3 +1,4 @@
+import { produce } from "immer";
 import { runSaga } from "redux-saga";
 
 import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
@@ -309,13 +310,13 @@ describe("the Likes tab", () => {
 describe("removeCard", () => {
   const dog = (id: string) => ({ id }) as never;
 
-  const withDeck = (ids: string[], lastCardId?: string) => {
-    const initial = rootReducer(undefined, { type: "init" });
-    initial.dogs.request.data = ids.map(dog);
-    initial.dogs.config.lastCardId = lastCardId;
-
-    return initial;
-  };
+  // Copied rather than edited in place: the reducer's initial state is one
+  // shared object, and a test that writes to it leaks into the next.
+  const withDeck = (ids: string[], lastCardId?: string) =>
+    produce(rootReducer(undefined, { type: "init" }), (draft) => {
+      draft.dogs.request.data = ids.map(dog);
+      draft.dogs.config.lastCardId = lastCardId;
+    });
 
   it("takes a dog off the deck by id", () => {
     const next = rootReducer(

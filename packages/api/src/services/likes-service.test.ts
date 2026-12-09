@@ -93,11 +93,14 @@ describe("free accounts", () => {
     // locates a dog is anywhere in what a free account is handed, and no part
     // of a photo's blurhash, average colour included.
     const wire = JSON.stringify(result);
+    const breeds = await prisma.breed.findMany({
+      where: { id: { in: others.flatMap(({ dog }) => dog.breedId ?? []) } },
+    });
+    for (const { name } of breeds) expect(wire).not.toContain(name);
     for (const { dog, user } of others) {
       expect(wire).not.toContain(dog.id);
       expect(wire).not.toContain(user.id);
       expect(wire).not.toContain(dog.name);
-      expect(wire).not.toContain(dog.breed.name);
       for (const image of dog.images) expect(wire).not.toContain(image.url);
     }
     expect(wire).not.toContain(FULL_BLURHASH.slice(0, 6));
@@ -120,7 +123,9 @@ describe("free accounts", () => {
       others.map(({ dog }, index) =>
         prisma.interest.updateMany({
           where: { requesterId: dog.id, responderId: me.dog.id },
-          data: { lastPositiveAt: new Date(Date.now() - (10 - index) * 60_000) },
+          data: {
+            lastPositiveAt: new Date(Date.now() - (10 - index) * 60_000),
+          },
         }),
       ),
     );
