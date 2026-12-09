@@ -13,7 +13,7 @@ import {
   buildEventSplitQuery,
   buildEventTotalsQuery,
   buildExceptionGroupsQuery,
-  buildPropertyKeysQuery,
+  buildPropertyPayloadsQuery,
   quote,
   resolveFunnelEvents,
 } from "./events-audit-queries.mjs";
@@ -64,14 +64,16 @@ test("the split query breaks down by library and app version at once", () => {
   );
 });
 
-test("the property query asks PostHog which keys the payload had", () => {
-  const query = buildPropertyKeysQuery(buildAuditWindow(NOW), [
+test("the property query selects documents without calculating on properties", () => {
+  const query = buildPropertyPayloadsQuery(buildAuditWindow(NOW), [
     "Swipe",
     "New Match",
   ]);
-  assert.match(query, /arrayJoin\(JSONExtractKeys\(properties\)\) AS key/);
+  assert.match(query, /^SELECT event, properties\nFROM events/);
+  assert.doesNotMatch(query, /JSONExtractKeys/);
   assert.match(query, /event IN \('Swipe', 'New Match'\)/);
-  assert.match(query, /GROUP BY event, key/);
+  assert.match(query, /ORDER BY timestamp, uuid/);
+  assert.match(query, new RegExp(`LIMIT ${MAX_ROWS + 1}$`));
 });
 
 test("the library buckets are the three SDKs, and node is never a client", () => {
@@ -126,7 +128,6 @@ test("every query states its own row limit", () => {
   for (const query of [
     buildEventTotalsQuery(window),
     buildEventSplitQuery(window),
-    buildPropertyKeysQuery(window, ["Swipe"]),
   ]) {
     assert.match(query, new RegExp(`LIMIT ${MAX_ROWS}$`));
   }

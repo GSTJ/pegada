@@ -142,29 +142,18 @@ export function buildEventSplitQuery(window) {
 }
 
 /**
- * One row per property key per funnel event, with how many events carried it.
- *
- * `JSONExtractKeys` is the only way to ask PostHog what keys an event actually
- * has: dot access needs the key name up front, which is the thing being looked
- * for. Divided by the event's total from {@link buildEventTotalsQuery}, the
- * count is also the answer to "what share is missing this key", so the audit
- * does not need a second query listing keys it already expects.
- *
- * A key sent with a null value counts as present, because that is what the
- * payload says. The readout states this where it matters.
+ * Read funnel payloads as columns, which HogQL permits. The audit counts keys
+ * locally because HogQL rejects functions on the whole properties column.
+ * One extra row lets the reader refuse a truncated audit at the row cap.
  */
-export function buildPropertyKeysQuery(window, events) {
+export function buildPropertyPayloadsQuery(window, events) {
   return [
-    "SELECT",
-    "  event,",
-    "  arrayJoin(JSONExtractKeys(properties)) AS key,",
-    "  count() AS total",
+    "SELECT event, properties",
     "FROM events",
     `WHERE ${windowFilter(window)}`,
     `  AND event IN (${events.map(quote).join(", ")})`,
-    "GROUP BY event, key",
-    "ORDER BY event, key",
-    `LIMIT ${MAX_ROWS}`,
+    "ORDER BY timestamp, uuid",
+    `LIMIT ${MAX_ROWS + 1}`,
   ].join("\n");
 }
 

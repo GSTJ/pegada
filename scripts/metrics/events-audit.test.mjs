@@ -103,12 +103,20 @@ function fakeWorld({ existingComment = null, swipeName = "Swipe" } = {}) {
         });
       }
       return json({
-        columns: ["event", "key", "total"],
+        columns: ["event", "properties"],
         results: [
-          [swipeName, "dog_id", 420],
-          [swipeName, "source", 380],
-          [swipeName, "swipe_type", 420],
-          ["Paywall Viewed", "trigger", 12],
+          ...Array.from({ length: 420 }, (_, index) => [
+            swipeName,
+            {
+              dog_id: "dog",
+              swipe_type: "like",
+              ...(index < 380 ? { source: "deck" } : {}),
+            },
+          ]),
+          ...Array.from({ length: 12 }, () => [
+            "Paywall Viewed",
+            { trigger: "like_limit" },
+          ]),
         ],
       });
     }
@@ -178,9 +186,25 @@ test("the property query only runs once the event names are known", async () => 
 
   const queries = fetchImpl.calls.map((call) => call.body.query.query);
   assert.equal(queries.length, 4);
-  assert.match(queries[3], /arrayJoin\(JSONExtractKeys\(properties\)\)/);
+  assert.match(queries[3], /^SELECT event, properties/);
   assert.match(queries[3], /'Paywall Viewed'/);
   assert.match(queries[3], /'Swipe'/);
+});
+
+test("truncated funnel payloads stop the run before a comment is written", async () => {
+  const world = fakeWorld();
+  const fetchImpl = (url, init) =>
+    JSON.parse(init.body ?? "{}").name?.endsWith("funnel property payloads")
+      ? json({ columns: ["event", "properties"], results: [] })
+      : world(url, init);
+  await assert.rejects(
+    runEventsAudit({ catalogue: CATALOGUE, env: ENV, fetchImpl, now: NOW }),
+    /Refusing incomplete property coverage/,
+  );
+  assert.equal(
+    world.calls.some((call) => !isPostHog(call.url)),
+    false,
+  );
 });
 
 test("a funnel event sent under another name is audited under that name", async () => {
