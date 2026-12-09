@@ -8,30 +8,48 @@ import { Alert, Platform, ScrollView, View } from "react-native";
 import { isDevice } from "expo-device";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUnistyles } from "react-native-unistyles";
 
-import { BottomAction, useBottomActionStyle } from "@/components/BottomAction";
+import {
+  Container as FooterContainer,
+  styles as footerStyles,
+} from "@/components/BottomAction/styles";
 import { Button } from "@/components/Button";
+import { api } from "@/contexts/trpc-provider";
 import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { haptics } from "@/services/haptics";
-import { payments } from "@/services/payments";
+import { PaymentCacheKey, payments } from "@/services/payments";
 import { hasActivePremium } from "@/services/payments/premium";
-import Benefits from "@/views/UpgradeWall/components/Benefits";
+import { ComparisonTable } from "@/views/UpgradeWall/components/ComparisonTable";
+import { LegalFooter } from "@/views/UpgradeWall/components/LegalFooter";
 import PlanPackages from "@/views/UpgradeWall/components/PlanPackages";
 import { PurchaseSuccess } from "@/views/UpgradeWall/components/PurchaseSuccess";
-import RestorePurchases from "@/views/UpgradeWall/components/RestorePurchases";
+import { TrialTimeline } from "@/views/UpgradeWall/components/TrialTimeline";
 import {
   getPackageProperties,
   getSecondsOnScreen,
   getUpgradeProperties,
   resolvePaywallTrigger,
 } from "@/views/UpgradeWall/paywall-analytics";
+import { getCopyKeys, getCopyOverride } from "@/views/UpgradeWall/paywall-copy";
+import {
+  getPurchaseLabels,
+  getTrialDays,
+} from "@/views/UpgradeWall/paywall-cta";
 import { mapPurchaseError } from "@/views/UpgradeWall/purchase-error";
 import { confirmPremium } from "@/views/UpgradeWall/use-confirm-premium";
+import {
+  getCachedIntroEligibility,
+  useIntroEligibility,
+} from "@/views/UpgradeWall/use-intro-eligibility";
+import {
+  getPeriodDetails,
+  getPeriodLabelKey,
+} from "@/views/UpgradeWall/components/PlanPackages/plan-card-model";
 
 import {
   CancelAnytime,
@@ -46,28 +64,20 @@ import {
 } from "./styles";
 
 /**
- * The store price of the selected plan, spelled out with its billing period so
- * the amount next to the CTA is the amount that will actually be charged.
- * Uses RevenueCat's `priceString`, which is already formatted and localised by
- * the store, rather than reformatting the raw number ourselves.
+ * The billing period as a suffix ("/yr"), for the price next to the CTA and in
+ * the legal footer. Empty when the store did not describe the period cleanly,
+ * so the price is shown without one rather than with a guess.
  */
-const usePriceLine = (offering: PurchasesPackage | null | undefined) => {
+const usePeriodSuffix = (pkg: PurchasesPackage | null | undefined) => {
   const { t } = useTranslation();
 
-  if (!offering) return;
+  const period = getPeriodDetails(pkg?.product.subscriptionPeriod);
 
-  const price = offering.product.priceString;
+  if (!period) return "";
 
-  switch (offering.packageType) {
-    case "ANNUAL":
-      return t("plans.upgradeWall.priceYearly", { price });
-    case "MONTHLY":
-      return t("plans.upgradeWall.priceMonthly", { price });
-    case "WEEKLY":
-      return t("plans.upgradeWall.priceWeekly", { price });
-    default:
-      return t("plans.upgradeWall.price", { price });
-  }
+  const { key, params } = getPeriodLabelKey(period);
+
+  return `/${t(key, params)}`;
 };
 
 /** How long the success state holds the screen before it closes. */
@@ -77,7 +87,7 @@ const UpgradeWall: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useUnistyles();
   const router = useRouter();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
 
   // Every caller passes its own reason (see the three `router.push` sites), so
   // conversion can be read per entry point rather than as one blended number.
@@ -145,7 +155,25 @@ const UpgradeWall: React.FC = () => {
     setSelectedOffering(pkg);
   };
 
-  const priceLine = usePriceLine(selectedOffering);
+  const isTrialEligible = useIntroEligibility(selectedOffering);
+  const periodSuffix = usePeriodSuffix(selectedOffering);
+
+  // `trial: true` on an Upgrade event means a trial was promised, which takes
+  // both a zero-priced intro offer and a store that says this user can claim
+  // it. The product's price list alone would say true for someone who already
+  // used theirs.
+  const upgradeProperties = (pkg: PurchasesPackage | null | undefined) => {
+    const properties = upgradeProperties(pkg);
+
+    return pkg
+      ? {
+          ...properties,
+          trial:
+            properties.trial === true &&
+            getCachedIntroEligibility(pkg.product.identifier),
+        }
+      : properties;
+  };
 
   // The success overlay holds the screen for a beat, then closes it.
   const [showSuccess, setShowSuccess] = useState(false);
@@ -173,7 +201,7 @@ const UpgradeWall: React.FC = () => {
     analytics.track({
       event_type: "Upgrade",
       event_properties: {
-        ...getUpgradeProperties(latestOffering.current, paywallTrigger),
+        ...upgradeProperties(latestOffering.current),
         type: "success",
         // Says whether the money was real. A sandbox receipt and the grant
         // the Maestro flows hand themselves both land here otherwise
@@ -193,7 +221,7 @@ const UpgradeWall: React.FC = () => {
       analytics.track({
         event_type: "Upgrade",
         event_properties: {
-          ...getUpgradeProperties(selectedOffering, paywallTrigger),
+          ...upgradeProperties(selectedOffering),
           type: "start",
         },
       });
@@ -203,7 +231,7 @@ const UpgradeWall: React.FC = () => {
     },
     onError: async (e, pkg) => {
       const kind = mapPurchaseError(e);
-      const properties = getUpgradeProperties(pkg, paywallTrigger);
+      const properties = upgradeProperties(pkg);
 
       if (kind === "cancelled") {
         return analytics.track({
@@ -282,7 +310,42 @@ const UpgradeWall: React.FC = () => {
   // screen and the success path would never run.
   const locked = purchasePackage.isPending || showSuccess;
 
-  const bottomActionStyle = useBottomActionStyle();
+  const [footerHeight, setFooterHeight] = useState(0);
+
+  const { data: myDog } = api.myDog.get.useQuery(undefined, {
+    refetchOnMount: false,
+  });
+  // Shares its cache entry with the plan list's own offerings query.
+  const { data: offering } = useQuery({
+    queryFn: payments.getOfferings,
+    queryKey: [PaymentCacheKey.Offerings],
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+
+  const copyKeys = getCopyKeys(paywallTrigger);
+  const copyParams = { name: myDog?.name ?? t("plans.upgradeWall.yourDog") };
+  const copyOverride = getCopyOverride(
+    offering?.metadata,
+    paywallTrigger,
+    i18n.language,
+  );
+  const headline = copyOverride.headline ?? t(copyKeys.headline, copyParams);
+  const subtitle = copyOverride.subtitle ?? t(copyKeys.subtitle, copyParams);
+
+  const product = selectedOffering?.product;
+  const trialDays = product
+    ? getTrialDays(product.introPrice, isTrialEligible)
+    : null;
+  const labels = product
+    ? getPurchaseLabels({
+        periodSuffix,
+        price: product.priceString,
+        trialDays,
+      })
+    : null;
 
   const paddingTop =
     Platform.OS === "ios" ? theme.spacing[2] : insets.top + theme.spacing[2];
@@ -293,13 +356,10 @@ const UpgradeWall: React.FC = () => {
       <Stack.Screen options={{ gestureEnabled: !locked }} />
       <ScrollView
         style={styles.content}
-        {...bottomActionStyle.scrollViewProps}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          ...bottomActionStyle.scrollViewProps.contentContainerStyle,
           gap: theme.spacing[5],
-          paddingBottom:
-            bottomActionStyle.scrollViewProps.contentContainerStyle
-              .paddingBottom + theme.spacing[8],
+          paddingBottom: footerHeight + theme.spacing[4],
           paddingTop: theme.spacing[3] + headerHeight,
         }}
       >
@@ -311,35 +371,35 @@ const UpgradeWall: React.FC = () => {
               : require("@/views/UpgradeWall/assets/background-light.webp")
           }
         />
-        <View style={{ gap: theme.spacing[7] }}>
-          <View>
-            <Title style={styles.title} fontSize="xl" fontWeight="bold">
-              {t("plans.upgradeWall.getPremium")}
-            </Title>
-            <Subtitle style={styles.subtitle} fontWeight="semibold">
-              {t("plans.upgradeWall.enjoyFullAccess")}
-            </Subtitle>
-          </View>
-
-          <View style={{ gap: theme.spacing[3] }}>
-            <PlanPackages
-              disabled={locked}
-              selectedPackage={selectedOffering}
-              setSelectedPackage={selectPackage}
-            />
-            {priceLine ? (
-              <CancelAnytime
-                style={styles.cancelAnytime}
-                color="subtitle"
-                fontSize="sm"
-              >
-                {priceLine}
-              </CancelAnytime>
-            ) : null}
-          </View>
+        <View>
+          <Title
+            testID="upgrade-wall-headline"
+            style={styles.title}
+            fontSize="xl"
+            fontWeight="bold"
+          >
+            {headline}
+          </Title>
+          <Subtitle
+            testID="upgrade-wall-subtitle"
+            style={styles.subtitle}
+            fontWeight="semibold"
+          >
+            {subtitle}
+          </Subtitle>
         </View>
 
-        <Benefits />
+        <ComparisonTable trigger={paywallTrigger} />
+
+        <PlanPackages
+          disabled={locked}
+          selectedPackage={selectedOffering}
+          setSelectedPackage={selectPackage}
+        />
+
+        {product && trialDays !== null ? (
+          <TrialTimeline price={product.priceString} trialDays={trialDays} />
+        ) : null}
       </ScrollView>
 
       <Header
@@ -352,14 +412,6 @@ const UpgradeWall: React.FC = () => {
           },
         ]}
       >
-        <RestorePurchases
-          disabled={locked}
-          // A restore that brings Premium back leaves the paywall too, and
-          // that is not a dismissal.
-          onRestored={() => {
-            hasExited.current = true;
-          }}
-        />
         <CloseButton
           testID="upgrade-wall-close"
           disabled={locked}
@@ -381,7 +433,25 @@ const UpgradeWall: React.FC = () => {
 
       <GradientEffect style={styles.gradientEffect} />
 
-      <BottomAction.Container>
+      <FooterContainer
+        onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+        style={[
+          footerStyles.container,
+          styles.footer,
+          { paddingBottom: Math.max(insets.bottom, theme.spacing[3]) },
+        ]}
+      >
+        {labels ? (
+          <CancelAnytime
+            testID="upgrade-wall-price-line"
+            style={styles.cancelAnytime}
+            color="subtitle"
+            fontSize="sm"
+            fontWeight="semibold"
+          >
+            {t(labels.priceLine.key, labels.priceLine.params)}
+          </CancelAnytime>
+        ) : null}
         <Button
           testID="upgrade-wall-purchase-cta"
           onPress={() => {
@@ -392,9 +462,20 @@ const UpgradeWall: React.FC = () => {
           // the load failed) the button is disabled instead of spinning forever.
           loading={purchasePackage.isPending}
         >
-          {t("plans.upgradeWall.subscribe")}
+          {labels
+            ? t(labels.cta.key, labels.cta.params)
+            : t("plans.upgradeWall.cta.fallback")}
         </Button>
-      </BottomAction.Container>
+        <LegalFooter
+          disabled={locked}
+          onRestored={() => {
+            hasExited.current = true;
+          }}
+          periodSuffix={periodSuffix}
+          price={product?.priceString ?? null}
+          trial={trialDays !== null}
+        />
+      </FooterContainer>
 
       {showSuccess ? <PurchaseSuccess /> : null}
     </View>

@@ -70,7 +70,7 @@ export const styles = StyleSheet.create((theme) => ({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     paddingTop: theme.spacing[2],
     paddingRight: theme.spacing[4],
     paddingBottom: theme.spacing[2],
@@ -92,7 +92,7 @@ export const styles = StyleSheet.create((theme) => ({
     borderBottomLeftRadius: theme.radii.round,
   },
   heroImage: {
-    height: 200,
+    height: 120,
     borderTopLeftRadius: theme.radii.xl,
     borderBottomRightRadius: theme.radii.xl,
   },
@@ -107,6 +107,10 @@ export const styles = StyleSheet.create((theme) => ({
   },
   cancelAnytime: {
     textAlign: "center",
+  },
+  footer: {
+    gap: theme.spacing[2],
+    paddingTop: theme.spacing[3],
   },
   gradientEffect: {
     position: "absolute",

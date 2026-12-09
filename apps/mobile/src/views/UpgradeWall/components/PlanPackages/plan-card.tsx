@@ -24,6 +24,11 @@ type PlanCardProps = {
   selected: boolean;
   /** Locks the card while a purchase is in flight. */
   disabled?: boolean;
+  /**
+   * Whether the user can still claim the intro offer, as the store reports it.
+   * The trial badge only shows for an eligible user.
+   */
+  eligible?: boolean;
   onPress: () => void;
   planPackage: PurchasesPackage;
   /** Percent saved against paying as you go. Hidden when undefined. */
@@ -33,6 +38,7 @@ type PlanCardProps = {
 export const PlanCard: React.FC<PlanCardProps> = ({
   selected,
   disabled,
+  eligible = false,
   onPress,
   planPackage: pkg,
   savingPercent,
@@ -47,7 +53,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   // instead of the storefront and they would disagree.
   const pricing = getPlanCardPricing(pkg.packageType, product);
 
-  const trial = getTrialLength(product.introPrice);
+  const trial = eligible ? getTrialLength(product.introPrice) : null;
 
   // The annual plan is the one we want picked: it gets the ribbon and a little
   // more room than the rest.

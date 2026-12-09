@@ -330,13 +330,48 @@
       "errorMessage": "We couldn't restore your purchases. Check your connection and try again."
     },
     "upgradeWall": {
-      "getPremium": "Unlock Premium",
-      "enjoyFullAccess": "Enjoy full access to all features and supercharge your doggie",
-      "subscribe": "Get Premium",
-      "price": "{{price}}, cancel anytime",
-      "priceMonthly": "{{price}} per month, cancel anytime",
-      "priceYearly": "{{price}} per year, cancel anytime",
-      "priceWeekly": "{{price}} per week, cancel anytime"
+      "yourDog": "your dog",
+      "byTrigger": {
+        "default": {
+          "headline": "Get more matches for your dog",
+          "subtitle": "Unlimited likes, be seen first, no ads"
+        },
+        "like_limit": {
+          "headline": "Keep swiping, no daily limit",
+          "subtitle": "Go Premium for unlimited likes and be seen first."
+        },
+        "swipe_back": {
+          "headline": "Undo that swipe",
+          "subtitle": "Premium brings back the last dog you passed on."
+        },
+        "likes_you": {
+          "headline": "See who liked {{name}}",
+          "subtitle": "Premium shows every dog that already likes {{name}}."
+        },
+        "new_match": {
+          "headline": "Matches come faster when you're seen first",
+          "subtitle": "Premium puts {{name}} in front of nearby dogs first."
+        },
+        "onboarding": {
+          "headline": "More matches for {{name}}",
+          "subtitle": "Unlimited likes, be seen first, no ads"
+        },
+        "remove_ads": {
+          "headline": "Swipe without ads",
+          "subtitle": "Premium takes every ad out of your way."
+        }
+      },
+      "cta": {
+        "trial_one": "Start {{count}}-day free trial",
+        "trial_other": "Start {{count}}-day free trial",
+        "continue": "Continue · {{price}}{{period}}",
+        "fallback": "Continue"
+      },
+      "priceLine": {
+        "trial_one": "Free for {{count}} day, then {{price}}{{period}}",
+        "trial_other": "Free for {{count}} days, then {{price}}{{period}}",
+        "cancelAnytime": "{{price}}{{period}}, cancel anytime"
+      }
     },
     "offeringsError": {
       "title": "Couldn't load plans",
@@ -378,6 +413,29 @@
     "purchaseSuccess": {
       "title": "You're Premium",
       "subtitle": "Unlimited likes are on"
+    },
+    "comparison": {
+      "unlimited": "Unlimited",
+      "rows": {
+        "likes": "Likes per day",
+        "undo": "Undo last swipe",
+        "likesYou": "See who liked your dog",
+        "seenFirst": "Seen first by nearby dogs",
+        "noAds": "No ads"
+      }
+    },
+    "trialTimeline": {
+      "today": "Today: full access",
+      "reminder": "Day {{day}}: we'll remind you",
+      "charged": "Day {{day}}: you're charged {{price}}"
+    },
+    "legal": {
+      "autoRenewApple": "Renews automatically at {{price}}{{period}} until you cancel. Cancel anytime in your App Store settings.",
+      "autoRenewGoogle": "Renews automatically at {{price}}{{period}} until you cancel. Cancel anytime in your Google Play settings.",
+      "autoRenewTrialApple": "After the free trial, renews automatically at {{price}}{{period}} until you cancel. Cancel anytime in your App Store settings.",
+      "autoRenewTrialGoogle": "After the free trial, renews automatically at {{price}}{{period}} until you cancel. Cancel anytime in your Google Play settings.",
+      "terms": "Terms of Use",
+      "privacy": "Privacy Policy"
     }
   },
   "links": {

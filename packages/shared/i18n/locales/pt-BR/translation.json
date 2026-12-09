@@ -365,13 +365,48 @@
       "errorMessage": "Não conseguimos restaurar suas compras. Confira sua conexão e tente de novo."
     },
     "upgradeWall": {
-      "getPremium": "Desbloqueie o Premium",
-      "enjoyFullAccess": "Aproveite o acesso total a todos os recursos e turbine o seu doguinho",
-      "subscribe": "Assinar Premium",
-      "price": "{{price}}, cancele quando quiser",
-      "priceMonthly": "{{price}} por mês, cancele quando quiser",
-      "priceYearly": "{{price}} por ano, cancele quando quiser",
-      "priceWeekly": "{{price}} por semana, cancele quando quiser"
+      "yourDog": "o seu doguinho",
+      "byTrigger": {
+        "default": {
+          "headline": "Mais matches para o seu doguinho",
+          "subtitle": "Curtidas ilimitadas, apareça primeiro, sem anúncios"
+        },
+        "like_limit": {
+          "headline": "Continue curtindo, sem limite diário",
+          "subtitle": "Com o Premium você tem curtidas ilimitadas e aparece primeiro."
+        },
+        "swipe_back": {
+          "headline": "Desfaça o último deslize",
+          "subtitle": "O Premium traz de volta o último doguinho que você passou."
+        },
+        "likes_you": {
+          "headline": "Veja quem curtiu {{name}}",
+          "subtitle": "O Premium mostra todos os doguinhos que já curtiram {{name}}."
+        },
+        "new_match": {
+          "headline": "Os matches chegam mais rápido quando você aparece primeiro",
+          "subtitle": "O Premium coloca {{name}} na frente dos doguinhos por perto."
+        },
+        "onboarding": {
+          "headline": "Mais matches para {{name}}",
+          "subtitle": "Curtidas ilimitadas, apareça primeiro, sem anúncios"
+        },
+        "remove_ads": {
+          "headline": "Curta sem anúncios",
+          "subtitle": "O Premium tira todos os anúncios do seu caminho."
+        }
+      },
+      "cta": {
+        "trial_one": "Testar {{count}} dia grátis",
+        "trial_other": "Testar {{count}} dias grátis",
+        "continue": "Continuar · {{price}}{{period}}",
+        "fallback": "Continuar"
+      },
+      "priceLine": {
+        "trial_one": "Grátis por {{count}} dia, depois {{price}}{{period}}",
+        "trial_other": "Grátis por {{count}} dias, depois {{price}}{{period}}",
+        "cancelAnytime": "{{price}}{{period}}, cancele quando quiser"
+      }
     },
     "offeringsError": {
       "title": "Não foi possível carregar os planos",
@@ -413,6 +448,29 @@
     "purchaseSuccess": {
       "title": "Você é Premium",
       "subtitle": "Curtidas ilimitadas liberadas"
+    },
+    "comparison": {
+      "unlimited": "Ilimitadas",
+      "rows": {
+        "likes": "Curtidas por dia",
+        "undo": "Desfazer o último deslize",
+        "likesYou": "Ver quem curtiu seu doguinho",
+        "seenFirst": "Aparecer primeiro para doguinhos por perto",
+        "noAds": "Sem anúncios"
+      }
+    },
+    "trialTimeline": {
+      "today": "Hoje: acesso total",
+      "reminder": "Dia {{day}}: a gente te avisa",
+      "charged": "Dia {{day}}: cobrança de {{price}}"
+    },
+    "legal": {
+      "autoRenewApple": "Renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações da App Store.",
+      "autoRenewGoogle": "Renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações do Google Play.",
+      "autoRenewTrialApple": "Depois do teste grátis, renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações da App Store.",
+      "autoRenewTrialGoogle": "Depois do teste grátis, renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações do Google Play.",
+      "terms": "Termos de Uso",
+      "privacy": "Política de Privacidade"
     }
   },
   "networkBoundary": {

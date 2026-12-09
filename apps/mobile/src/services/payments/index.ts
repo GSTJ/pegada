@@ -558,6 +558,46 @@ const restorePurchases = async (): Promise<CustomerInfo | null> => {
 };
 
 /**
+ * Whether this user can still claim the product's intro offer (the free trial),
+ * as the store says it, not as the product's price list implies. The paywall
+ * only sells a trial to someone this answers true for.
+ *
+ * - iOS: RevenueCat's eligibility check, and only ELIGIBLE counts. UNKNOWN is
+ *   treated as not eligible, since a promise we cannot back is worse than a
+ *   plain CTA.
+ * - Android: Play only attaches a free trial phase to the default option for a
+ *   user who qualifies, so the phase being there is the answer.
+ * - The simulator and stub keys have no store to ask, so they are not eligible.
+ */
+const getIntroEligibility = async (pkg: PurchasesPackage): Promise<boolean> => {
+  if (isStubRevenueCatKey || isIosSimulator) return false;
+
+  const { product } = pkg;
+
+  if (Platform.OS === "android") {
+    return product.defaultOption?.freeTrialPhase != null;
+  }
+
+  // No intro offer on the product, nothing to be eligible for.
+  if (!product.introPrice) return false;
+
+  try {
+    const result = await Purchases.checkTrialOrIntroductoryPriceEligibility([
+      product.identifier,
+    ]);
+
+    return (
+      result[product.identifier]?.status ===
+      INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE
+    );
+  } catch (error) {
+    sendError(error);
+
+    return false;
+  }
+};
+
+/**
  * What a completed purchase actually was, for the analytics call site.
  *
  * `Upgrade` with `type: "success"` is the only client side signal that somebody
@@ -581,6 +621,7 @@ const describePurchase = (customerInfo?: CustomerInfo | null) => {
 export const payments = {
   init,
   getOfferings,
+  getIntroEligibility,
   purchasePackage,
   describePurchase,
   getPlan,
