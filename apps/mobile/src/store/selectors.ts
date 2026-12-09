@@ -32,8 +32,7 @@ export const getCurrentCardId = createSelector(
   (card) => card?.id,
 );
 
-export const getDeckMeta = (state: RootReducer) =>
-  state.dogs.config.deckMeta;
+export const getDeckMeta = (state: RootReducer) => state.dogs.config.deckMeta;
 
 export const getRemainingLikes = (state: RootReducer) =>
   state.dogs.config.remainingLikes;

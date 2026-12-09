@@ -85,9 +85,12 @@ const Matches = () => {
     // The allowance is a rolling 24 hours: likes fall out of it while the app
     // sits in the background, so what the pill last said is stale by the time
     // the person comes back.
-    const appStateSubscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") dispatch(Actions.swipe.loadRemainingLikes());
-    });
+    const appStateSubscription = AppState.addEventListener(
+      "change",
+      (state) => {
+        if (state === "active") dispatch(Actions.swipe.loadRemainingLikes());
+      },
+    );
 
     // The UMP form belongs here, on the deck, and not on the match
     // celebration. Once per session: later calls share the first answer.

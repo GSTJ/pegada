@@ -50,7 +50,9 @@ describe("getUndoFailureMessageKey", () => {
 describe("isPremiumRequired", () => {
   it("recognizes the Premium-only refusal over the wire", () => {
     expect(
-      isPremiumRequired({ data: { error: { error_code: "PREMIUM_REQUIRED" } } }),
+      isPremiumRequired({
+        data: { error: { error_code: "PREMIUM_REQUIRED" } },
+      }),
     ).toBe(true);
   });
 

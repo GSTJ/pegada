@@ -10,9 +10,9 @@ describe("getWidenedRadiusKm", () => {
     [100, 300],
     [250, 300],
   ])("moves a %i km radius to %i km", (preferredRadiusKm, next) => {
-    expect(getWidenedRadiusKm({ preferredRadiusKm, reachedAnywhere: false })).toBe(
-      next,
-    );
+    expect(
+      getWidenedRadiusKm({ preferredRadiusKm, reachedAnywhere: false }),
+    ).toBe(next);
   });
 
   it("has no step past the widest one", () => {

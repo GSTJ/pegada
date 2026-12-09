@@ -82,7 +82,9 @@ jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
     myDog: {
       get: { useQuery: () => ({ data: mockDogData }) },
       update: {
-        useMutation: (options: Record<string, (...args: unknown[]) => void>) => {
+        useMutation: (
+          options: Record<string, (...args: unknown[]) => void>,
+        ) => {
           mockMutationOptions = options;
           return { isPending: false, mutate: mockUpdateDog };
         },
@@ -96,7 +98,9 @@ jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
         }),
       },
       requestNewDogsAlert: {
-        useMutation: (options: Record<string, (...args: unknown[]) => void>) => {
+        useMutation: (
+          options: Record<string, (...args: unknown[]) => void>,
+        ) => {
           mockAlertOptions = options;
           return {
             isPending: false,

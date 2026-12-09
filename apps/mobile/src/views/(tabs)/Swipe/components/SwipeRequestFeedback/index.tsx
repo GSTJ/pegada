@@ -29,7 +29,7 @@ import { Actions } from "@/store/reducers";
 import { getDeckMeta } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
-import { getWidenedRadiusKm, hasAttributePreferences } from "./widen-radius";
+import { getEmptyDescription, getEmptyTitle } from "./empty-state-copy";
 import {
   Description,
   EmptyAnimation,
@@ -39,6 +39,7 @@ import {
   Title,
   styles,
 } from "./styles";
+import { getWidenedRadiusKm, hasAttributePreferences } from "./widen-radius";
 
 /**
  * The empty deck is one of the two places the app asks people to share their
@@ -280,23 +281,9 @@ const EmptyState = () => {
   const nearby = meta?.supply?.within25km ?? 0;
   const city = meta?.city;
 
-  const title =
-    reason === "filters"
-      ? t("swipeRequestFeedback.filtersTitle")
-      : reason === "sparse"
-        ? city
-          ? t("swipeRequestFeedback.sparseTitle", { city })
-          : t("swipeRequestFeedback.sparseTitleNoCity")
-        : t("swipeRequestFeedback.emptyTitle");
-
-  const description =
-    reason === "filters"
-      ? t("swipeRequestFeedback.filtersDescription")
-      : reason === "sparse"
-        ? nearby > 0
-          ? t("swipeRequestFeedback.sparseCount", { count: nearby })
-          : t("swipeRequestFeedback.sparseFirst")
-        : t("swipeRequestFeedback.emptyDescription");
+  const copyInput = { city, nearby, reason };
+  const title = getEmptyTitle(copyInput);
+  const description = getEmptyDescription(copyInput);
 
   return (
     // Still scrollable: the column fits on every phone we support now, but a
@@ -318,19 +305,19 @@ const EmptyState = () => {
           />
           <Animated.View entering={FadeInDown} exiting={FadeOutDown}>
             <Title fontWeight="bold" style={styles.title}>
-              {title}
+              {t(title.key, title.params)}
             </Title>
             <Description
               fontSize="xs"
               color="subtitle"
               style={styles.description}
             >
-              {description}
+              {t(description.key, description.params)}
             </Description>
             {reason === "filters" ? (
               <>
-                {loosenFilters && <LoosenFiltersButton />}
-                {widenedKm !== null && (
+                {loosenFilters ? <LoosenFiltersButton /> : null}
+                {widenedKm === null ? null : (
                   <WidenRadiusButton km={widenedKm} secondary={loosenFilters} />
                 )}
               </>

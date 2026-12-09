@@ -83,6 +83,7 @@ describe("deck meta", () => {
     city: "Ribeirão Preto",
     farthestServedKm: 48,
     preferredRadiusKm: 25,
+    reachedAnywhere: false,
     reason: "sparse" as const,
     supply: { within10km: 1, within25km: 3, within50km: 4 },
   };
@@ -163,7 +164,10 @@ describe("the rewind", () => {
   it("ignores an answer for a card that is no longer the last one swiped", () => {
     const twice = rootReducer(
       swiped("dog-1"),
-      Actions.dogs.swipe.request({ id: "dog-2", swipeType: "INTERESTED" as never }),
+      Actions.dogs.swipe.request({
+        id: "dog-2",
+        swipeType: "INTERESTED" as never,
+      }),
     );
 
     const state = rootReducer(
@@ -181,7 +185,9 @@ describe("the rewind", () => {
     );
 
     expect(state.dogs.config.lastCardId).toBeUndefined();
-    expect(state.dogs.request.data.map(({ id }) => id)).toEqual(["dog-2"]);
+    expect(state.dogs.request.data.map(({ id }) => id)).toStrictEqual([
+      "dog-2",
+    ]);
   });
 
   it("ignores a refusal for a card that is no longer the last one swiped", () => {

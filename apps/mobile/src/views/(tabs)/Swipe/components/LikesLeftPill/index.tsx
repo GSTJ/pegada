@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
 import { Text } from "@/components/text";
-import { useUnsafeIsPremium } from "@/hooks/use-payments";
+import { usePlanStatus } from "@/hooks/use-payments";
 import { getRemainingLikes } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
@@ -20,7 +20,9 @@ export const LikesLeftPill = () => {
   const { t } = useTranslation();
   const router = useRouter();
   const remaining = useSelector(getRemainingLikes);
-  const isPremium = useUnsafeIsPremium();
+  // Anything but a confirmed free plan hides it: an unknown plan is not the
+  // moment to nudge anyone towards a paywall.
+  const isPremium = usePlanStatus() !== "free";
 
   if (
     !shouldShowLikesLeft({ isPremium, remaining }) ||
