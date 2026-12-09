@@ -16,7 +16,7 @@ import { useAnswerLike } from "./answer-like";
 import { EmptyLikes } from "./components/empty-likes";
 import { LikesGrid } from "./components/likes-grid";
 import { LockedLikes } from "./components/locked-likes";
-import { styles } from "./styles";
+import { Screen, styles } from "./styles";
 import { getLikesCount, useSuspenseLikesReceived } from "./use-likes-received";
 import { useRefetchUntilUnlocked } from "./use-refetch-until-unlocked";
 
@@ -97,9 +97,11 @@ const LikesYou = () => {
 };
 
 const LikesYouScreen = () => (
-  <NetworkBoundary>
-    <LikesYou />
-  </NetworkBoundary>
+  <Screen style={styles.container} edges={["top"]}>
+    <NetworkBoundary>
+      <LikesYou />
+    </NetworkBoundary>
+  </Screen>
 );
 
 export default LikesYouScreen;

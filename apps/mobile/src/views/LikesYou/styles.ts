@@ -1,5 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 
+import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
 import { Image } from "@/components/image";
@@ -13,6 +14,9 @@ const TILE_ASPECT_RATIO = 3 / 4;
 
 const ThemedImage = withUnistyles(Image);
 const ThemedPressableArea = withUnistyles(PressableArea);
+
+/** Keeps every state of the tab (loading, empty, locked, grid) below the status bar. */
+export const Screen = withUnistyles(SafeAreaView);
 
 export const Scrim = withUnistyles(LinearGradient);
 export const Picture = ThemedImage;
