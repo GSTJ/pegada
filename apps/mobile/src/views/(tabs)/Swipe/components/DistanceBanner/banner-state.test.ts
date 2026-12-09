@@ -9,7 +9,11 @@ describe("getDistanceBanner", () => {
         preferredRadiusKm: 25,
         reason: "sparse",
       }),
-    ).toStrictEqual({ kind: "nearest", distanceKm: 48.2, city: "Ribeirão Preto" });
+    ).toStrictEqual({
+      kind: "nearest",
+      distanceKm: 48.2,
+      city: "Ribeirão Preto",
+    });
   });
 
   it("only states the distance when the supply is not sparse", () => {
