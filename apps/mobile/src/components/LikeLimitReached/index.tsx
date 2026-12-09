@@ -26,6 +26,7 @@ import { analytics } from "@/services/analytics";
 import { getFreeDailyLikeLimit } from "@/services/free-daily-like-limit";
 import { SceneName } from "@/types/scene-name";
 
+import { formatWaitLabel } from "./format-wait";
 import { PinnedCloseButton } from "./styles";
 
 const LikeLimitReached: React.FC<LikeLimitReachedProps> = ({
@@ -71,7 +72,9 @@ const LikeLimitReached: React.FC<LikeLimitReachedProps> = ({
         style={likeLimitReachedStyles.waitButton}
       >
         <Text color="subtitle" fontWeight="medium">
-          {t("likeLimit.waitCountdown", { time: timeLeft })}
+          {t("likeLimit.waitCountdown", {
+            time: formatWaitLabel(timeLeft, t),
+          })}
         </Text>
       </WaitButton>
       <PinnedCloseButton

@@ -116,3 +116,115 @@ describe("deck meta", () => {
     ).toBeUndefined();
   });
 });
+
+describe("the rewind", () => {
+  const dog = (id: string) => ({ id }) as never;
+
+  const withCards = (ids: string[]) => ({
+    ...initial,
+    dogs: {
+      ...initial.dogs,
+      request: { ...initial.dogs.request, data: ids.map(dog) },
+    },
+  });
+
+  const swiped = (id: string) =>
+    rootReducer(
+      withCards(["dog-1", "dog-2"]),
+      Actions.dogs.swipe.request({ id, swipeType: "INTERESTED" as never }),
+    );
+
+  it("marks the swipe as pending until it succeeds", () => {
+    const pending = swiped("dog-1");
+
+    expect(pending.dogs.config.pendingSwipeId).toBe("dog-1");
+
+    const settled = rootReducer(pending, Actions.dogs.swipe.success());
+
+    expect(settled.dogs.config.pendingSwipeId).toBeUndefined();
+  });
+
+  it("clears the pending swipe when it fails", () => {
+    const failed = rootReducer(swiped("dog-1"), Actions.dogs.swipe.failure({}));
+
+    expect(failed.dogs.config.pendingSwipeId).toBeUndefined();
+    expect(failed.dogs.config.lastCardId).toBeUndefined();
+  });
+
+  it("restores the card the server undid", () => {
+    const state = rootReducer(
+      swiped("dog-1"),
+      Actions.dogs.swipe.swipeBack({ id: "dog-1" }),
+    );
+
+    expect(state.dogs.config.lastCardId).toBeUndefined();
+  });
+
+  it("ignores an answer for a card that is no longer the last one swiped", () => {
+    const twice = rootReducer(
+      swiped("dog-1"),
+      Actions.dogs.swipe.request({ id: "dog-2", swipeType: "INTERESTED" as never }),
+    );
+
+    const state = rootReducer(
+      twice,
+      Actions.dogs.swipe.swipeBack({ id: "dog-1" }),
+    );
+
+    expect(state.dogs.config.lastCardId).toBe("dog-2");
+  });
+
+  it("drops the card for good when the server refuses to undo it", () => {
+    const state = rootReducer(
+      swiped("dog-1"),
+      Actions.dogs.swipe.swipeBackRefused({ id: "dog-1" }),
+    );
+
+    expect(state.dogs.config.lastCardId).toBeUndefined();
+    expect(state.dogs.request.data.map(({ id }) => id)).toEqual(["dog-2"]);
+  });
+
+  it("ignores a refusal for a card that is no longer the last one swiped", () => {
+    const state = rootReducer(
+      swiped("dog-2"),
+      Actions.dogs.swipe.swipeBackRefused({ id: "dog-1" }),
+    );
+
+    expect(state.dogs.config.lastCardId).toBe("dog-2");
+    expect(state.dogs.request.data).toHaveLength(2);
+  });
+});
+
+describe("remaining likes ordering", () => {
+  it("does not let an older read overwrite a newer one", () => {
+    const newer = rootReducer(
+      initial,
+      Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes: 3, seq: 5 }),
+    );
+
+    const state = rootReducer(
+      newer,
+      Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes: 4, seq: 4 }),
+    );
+
+    expect(getRemainingLikes(state)).toBe(3);
+  });
+
+  it("takes the newest read, and one with no number at all", () => {
+    const first = rootReducer(
+      initial,
+      Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes: 3, seq: 5 }),
+    );
+    const second = rootReducer(
+      first,
+      Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes: 2, seq: 6 }),
+    );
+    const third = rootReducer(
+      second,
+      Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes: 3 }),
+    );
+
+    expect(getRemainingLikes(second)).toBe(2);
+    expect(getRemainingLikes(third)).toBe(3);
+  });
+});

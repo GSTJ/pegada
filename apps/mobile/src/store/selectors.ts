@@ -31,3 +31,6 @@ export const getDeckMeta = (state: RootReducer) =>
 
 export const getRemainingLikes = (state: RootReducer) =>
   state.dogs.config.remainingLikes;
+
+export const getPendingSwipeId = (state: RootReducer) =>
+  state.dogs.config.pendingSwipeId;

@@ -29,7 +29,7 @@ import { Actions } from "@/store/reducers";
 import { getDeckMeta } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
-import { getWidenedRadiusKm } from "./widen-radius";
+import { getWidenedRadiusKm, hasAttributePreferences } from "./widen-radius";
 import {
   Description,
   EmptyAnimation,
@@ -115,7 +115,14 @@ const ShareOwnDogButton = () => {
  * same preference the Preferences screen does, so nothing about it is a
  * special case.
  */
-const WidenRadiusButton = ({ km }: { km: number }) => {
+const WidenRadiusButton = ({
+  km,
+  secondary = false,
+}: {
+  km: number;
+  /** Next to another primary action, so it steps back to an outline. */
+  secondary?: boolean;
+}) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const utils = api.useUtils();
@@ -133,6 +140,7 @@ const WidenRadiusButton = ({ km }: { km: number }) => {
   return (
     <Button
       testID="empty-deck-widen"
+      variant={secondary ? "outline" : undefined}
       loading={update.isPending}
       onPress={() => {
         analytics.track({
@@ -143,6 +151,30 @@ const WidenRadiusButton = ({ km }: { km: number }) => {
       }}
     >
       {t("swipeRequestFeedback.widenButton", { km })}
+    </Button>
+  );
+};
+
+/**
+ * The way out when breed, size, age or color is what is holding the deck back.
+ * The server already widens the distance on its own before it gives up, so the
+ * only thing left to change is the filters, and this goes straight to them.
+ */
+const LoosenFiltersButton = () => {
+  const { t } = useTranslation();
+
+  return (
+    <Button
+      testID="empty-deck-loosen"
+      onPress={() => {
+        analytics.track({
+          event_type: "Empty Deck Action Tapped",
+          event_properties: { action: "loosen_filters" },
+        });
+        router.push(SceneName.Preferences);
+      }}
+    >
+      {t("swipeRequestFeedback.filtersButton")}
     </Button>
   );
 };
@@ -222,8 +254,9 @@ const PreferencesLink = () => {
 /**
  * What the empty deck says and offers, from what the server measured.
  *
- * `filters`: plenty of dogs are nearby and the preferences hid them, so the
- * action is to widen. `sparse`: there are not many dogs around yet, so it says
+ * `filters`: plenty of dogs are nearby and the attribute preferences hid
+ * them, so the action is to loosen those. A wider radius is only offered while
+ * the server has not already been everywhere. `sparse`: there are not many dogs around yet, so it says
  * so with the real count, and offers to invite someone or to be told when
  * that changes. Anything else keeps the original message.
  */
@@ -231,7 +264,19 @@ const EmptyState = () => {
   const { t } = useTranslation();
   const meta = useSelector(getDeckMeta);
   const reason = meta?.reason ?? null;
-  const widenedKm = getWidenedRadiusKm(meta?.preferredRadiusKm);
+  const widenedKm = getWidenedRadiusKm({
+    preferredRadiusKm: meta?.preferredRadiusKm,
+    reachedAnywhere: meta?.reachedAnywhere,
+  });
+  // Not `useSuspenseQuery`, same as the share button: the empty state must not
+  // go blank while the dog loads. The server only says "filters" when an
+  // attribute preference is hiding dogs, so until the dog is known that is the
+  // safe assumption.
+  const { data: dog } = api.myDog.get.useQuery(undefined, {
+    refetchOnMount: false,
+  });
+  const loosenFilters =
+    reason === "filters" && (!dog || hasAttributePreferences(dog));
   const nearby = meta?.supply?.within25km ?? 0;
   const city = meta?.city;
 
@@ -283,7 +328,12 @@ const EmptyState = () => {
               {description}
             </Description>
             {reason === "filters" ? (
-              widenedKm !== null && <WidenRadiusButton km={widenedKm} />
+              <>
+                {loosenFilters && <LoosenFiltersButton />}
+                {widenedKm !== null && (
+                  <WidenRadiusButton km={widenedKm} secondary={loosenFilters} />
+                )}
+              </>
             ) : (
               <ShareOwnDogButton />
             )}
@@ -294,7 +344,7 @@ const EmptyState = () => {
               button next to a filled one reads as two equal choices. A thin
               city has no filter to loosen, so it does not offer one.
             */}
-            {reason !== "sparse" && <PreferencesLink />}
+            {reason !== "sparse" && !loosenFilters && <PreferencesLink />}
           </Animated.View>
         </View>
       </Content>

@@ -16,15 +16,22 @@ import SwipeBackButton from "./index";
  */
 
 type MutationOptions = {
-  onError: (error: unknown) => void;
+  onError: (error: unknown, variables: { id: string }) => void;
   onSettled: () => void;
-  onSuccess: (result: {
-    remainingLikes?: number | null;
-    undone: boolean;
-  }) => void;
+  onSuccess: (
+    result: {
+      remainingLikes?: number | null;
+      undone: boolean;
+    },
+    variables: { id: string },
+  ) => void;
 };
 
+const VARIABLES = { id: "dog-1" };
+
 let mockLastCardId: string | undefined = "dog-1";
+let mockPendingSwipeId: string | undefined;
+let mockIsPending = false;
 let mockIsPremium = true;
 let mockOptions: MutationOptions | undefined;
 let mockPress: (() => void) | undefined;
@@ -66,7 +73,14 @@ jest.mock<Record<string, unknown>>("react-native-unistyles", () => ({
 jest.mock<Record<string, unknown>>("react-redux", () => ({
   useDispatch: () => mockDispatch,
   useSelector: (selector: (state: unknown) => unknown) =>
-    selector({ dogs: { config: { lastCardId: mockLastCardId } } }),
+    selector({
+      dogs: {
+        config: {
+          lastCardId: mockLastCardId,
+          pendingSwipeId: mockPendingSwipeId,
+        },
+      },
+    }),
 }));
 
 jest.mock<Record<string, unknown>>("@/assets/images/SwipeBackArrow.svg", () => ({
@@ -80,7 +94,7 @@ jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
       undo: {
         useMutation: (options: MutationOptions) => {
           mockOptions = options;
-          return { isPending: false, mutate: mockMutate };
+          return { isPending: mockIsPending, mutate: mockMutate };
         },
       },
     },
@@ -99,7 +113,11 @@ jest.mock<Record<string, unknown>>("@/store/reducers", () => ({
   Actions: {
     dogs: {
       swipe: {
-        swipeBack: () => ({ type: "SWIPE_BACK" }),
+        swipeBack: (payload: unknown) => ({ type: "SWIPE_BACK", payload }),
+        swipeBackRefused: (payload: unknown) => ({
+          type: "SWIPE_BACK_REFUSED",
+          payload,
+        }),
         remainingLikesUpdated: (payload: unknown) => ({
           type: "REMAINING_LIKES_UPDATED",
           payload,
@@ -120,19 +138,27 @@ jest.mock<Record<string, unknown>>("./styles", () => {
     styles: { container: {}, goBack: {} },
     GoBack: ({
       children,
+      disabled,
       onPress,
     }: {
       children?: React.ReactNode;
+      disabled?: boolean;
       onPress: () => void;
     }) => {
       mockPress = onPress;
-      return createElement("button", { type: "button" }, children);
+      return createElement(
+        "button",
+        { type: "button", disabled: Boolean(disabled) },
+        children,
+      );
     },
   };
 });
 
 beforeEach(() => {
   mockLastCardId = "dog-1";
+  mockPendingSwipeId = undefined;
+  mockIsPending = false;
   mockIsPremium = true;
   mockOptions = undefined;
   mockPress = undefined;
@@ -176,9 +202,12 @@ test("brings the card back, and the like, once the server has undone it", () => 
   render();
   mockPress?.();
 
-  mockOptions?.onSuccess({ remainingLikes: 7, undone: true });
+  mockOptions?.onSuccess({ remainingLikes: 7, undone: true }, VARIABLES);
 
-  expect(mockDispatch).toHaveBeenCalledWith({ type: "SWIPE_BACK" });
+  expect(mockDispatch).toHaveBeenCalledWith({
+    type: "SWIPE_BACK",
+    payload: { id: "dog-1" },
+  });
   expect(mockDispatch).toHaveBeenCalledWith({
     type: "REMAINING_LIKES_UPDATED",
     payload: { remainingLikes: 7 },
@@ -190,9 +219,14 @@ test("leaves the card gone when the server had nothing to undo", () => {
   render();
   mockPress?.();
 
-  mockOptions?.onSuccess({ remainingLikes: 7, undone: false });
+  mockOptions?.onSuccess({ remainingLikes: 7, undone: false }, VARIABLES);
 
-  expect(mockDispatch).not.toHaveBeenCalled();
+  // The card is gone for good: it is dropped, not brought back.
+  expect(mockDispatch).toHaveBeenCalledTimes(1);
+  expect(mockDispatch).toHaveBeenCalledWith({
+    type: "SWIPE_BACK_REFUSED",
+    payload: { id: "dog-1" },
+  });
   expect(mockAlert).toHaveBeenCalledWith("swipeBack.unavailable");
 });
 
@@ -200,7 +234,7 @@ test("rolls back with a toast when the request fails", () => {
   render();
   mockPress?.();
 
-  mockOptions?.onError(new Error("offline"));
+  mockOptions?.onError(new Error("offline"), VARIABLES);
 
   expect(mockDispatch).not.toHaveBeenCalled();
   expect(mockAlert).toHaveBeenCalledWith("swipeBack.failed");
@@ -210,11 +244,14 @@ test("explains a refusal because the swipe made a match", () => {
   render();
   mockPress?.();
 
-  mockOptions?.onError({
-    data: {
-      error: { error_code: "SWIPE_UNDO_NOT_ALLOWED", reason: "match" },
+  mockOptions?.onError(
+    {
+      data: {
+        error: { error_code: "SWIPE_UNDO_NOT_ALLOWED", reason: "match" },
+      },
     },
-  });
+    VARIABLES,
+  );
 
   expect(mockAlert).toHaveBeenCalledWith("swipeBack.matched");
 });
@@ -236,4 +273,54 @@ test("takes a new tap once the first request has settled", () => {
   mockPress?.();
 
   expect(mockMutate).toHaveBeenCalledTimes(2);
+});
+
+test("is disabled and sends nothing while the swipe is still on its way", () => {
+  mockPendingSwipeId = "dog-1";
+
+  expect(render()).toContain("disabled");
+
+  mockPress?.();
+
+  expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("is enabled once no swipe is pending", () => {
+  expect(render()).not.toContain("disabled");
+});
+
+test.each(["expired", "not_latest"])(
+  "drops the card for good when the server says the swipe is %s",
+  (reason) => {
+    render();
+    mockPress?.();
+
+    mockOptions?.onError(
+      { data: { error: { error_code: "SWIPE_UNDO_NOT_ALLOWED", reason } } },
+      VARIABLES,
+    );
+
+    expect(mockDispatch).toHaveBeenCalledWith({
+      type: "SWIPE_BACK_REFUSED",
+      payload: { id: "dog-1" },
+    });
+    expect(mockAlert).toHaveBeenCalledWith("swipeBack.unavailable");
+  },
+);
+
+test("sends a lapsed Premium user to the paywall instead of a toast", () => {
+  render();
+  mockPress?.();
+
+  mockOptions?.onError(
+    { data: { error: { error_code: "PREMIUM_REQUIRED" } } },
+    VARIABLES,
+  );
+
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: "/upgrade-wall",
+    params: { trigger: "swipe_back" },
+  });
+  expect(mockAlert).not.toHaveBeenCalled();
+  expect(mockDispatch).not.toHaveBeenCalled();
 });

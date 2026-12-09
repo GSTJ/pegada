@@ -24,6 +24,12 @@ type IInitialState = {
     limit: number;
     hasMore: boolean;
     lastCardId?: string;
+    /**
+     * The card whose swipe request is in the air. A rewind asked for while it
+     * is set would reach the server before the swipe it means to undo, so the
+     * back button waits for it to clear on success or failure.
+     */
+    pendingSwipeId?: string;
     /** The free like allowance the server enforced when it last said no. */
     likeLimit?: number;
     likeLimitResetAt?: Date;
@@ -32,6 +38,8 @@ type IInitialState = {
      * `undefined` until the first answer, `null` for a user with no limit.
      */
     remainingLikes?: number | null;
+    /** The newest read of the allowance that has been taken in. */
+    remainingLikesSeq?: number;
     /** From the last page the server sent. Gone again on a refetch. */
     deckMeta?: SwipeDeckMeta;
   };
@@ -47,11 +55,25 @@ export const initialState: IInitialState = {
     limit: 15,
     hasMore: true,
     lastCardId: undefined,
+    pendingSwipeId: undefined,
     likeLimit: undefined,
     likeLimitResetAt: undefined,
     remainingLikes: undefined,
+    remainingLikesSeq: undefined,
     deckMeta: undefined,
   },
+};
+
+let quotaSeq = 0;
+
+/**
+ * Numbers a read of the allowance at the moment it is asked for. A slow answer
+ * to an older read must not overwrite a newer one, which is what `takeLatest`
+ * leaves open when it drops a swipe halfway through.
+ */
+export const nextQuotaSeq = () => {
+  quotaSeq += 1;
+  return quotaSeq;
 };
 
 export enum SwipeAction {
@@ -59,6 +81,7 @@ export enum SwipeAction {
   SwipeDogSuccess = "SWIPE_DOG_SUCCESS",
   SwipeDogFailure = "SWIPE_DOG_FAILURE",
   SwipeBack = "SWIPE_BACK",
+  SwipeBackRefused = "SWIPE_BACK_REFUSED",
   ClearLikeLimit = "CLEAR_LIKE_LIMIT",
   LoadRemainingLikes = "LOAD_REMAINING_LIKES",
   RemainingLikesUpdated = "REMAINING_LIKES_UPDATED",
@@ -74,7 +97,16 @@ const asyncActions = createAsyncAction(
   { likeLimit?: number; likeLimitResetAt?: Date }
 >();
 
-const swipeBack = createAction(SwipeAction.SwipeBack)();
+/** The server took the swipe on `id` back, so its card can come back. */
+const swipeBack = createAction(SwipeAction.SwipeBack)<{ id: string }>();
+
+/**
+ * The server will not take the swipe on `id` back (nothing to undo, too old, or
+ * no longer the latest). The card is gone for good, and the back button with it.
+ */
+const swipeBackRefused = createAction(SwipeAction.SwipeBackRefused)<{
+  id: string;
+}>();
 
 const clearLikeLimit = createAction(SwipeAction.ClearLikeLimit)();
 
@@ -83,11 +115,14 @@ const loadRemainingLikes = createAction(SwipeAction.LoadRemainingLikes)();
 
 const remainingLikesUpdated = createAction(SwipeAction.RemainingLikesUpdated)<{
   remainingLikes: number | null;
+  /** From `nextQuotaSeq`, taken when the read started. Absent: always applied. */
+  seq?: number;
 }>();
 
 export const Actions = {
   ...asyncActions,
   swipeBack,
+  swipeBackRefused,
   clearLikeLimit,
   loadRemainingLikes,
   remainingLikesUpdated,
@@ -110,6 +145,7 @@ const swipeUserRequest = (
     }
 
     draft.config.lastCardId = payload.id;
+    draft.config.pendingSwipeId = payload.id;
 
     return draft;
   });
@@ -117,6 +153,7 @@ const swipeUserRequest = (
 const swipeUserSuccess = (state = initialState) =>
   produce(state, (draft) => {
     draft.config.likeLimitResetAt = undefined;
+    draft.config.pendingSwipeId = undefined;
 
     return draft;
   });
@@ -134,6 +171,7 @@ const swipeUserError = (
 
     // We should return to the last dog if we have a failure
     draft.config.lastCardId = undefined;
+    draft.config.pendingSwipeId = undefined;
 
     return draft;
   });
@@ -150,13 +188,50 @@ const remainingLikesUpdatedHandler = (
   { payload }: ActionType<typeof remainingLikesUpdated>,
 ) =>
   produce(state, (draft) => {
+    const { remainingLikesSeq } = draft.config;
+
+    // An answer to a read that started before the one already taken in is
+    // stale, whichever order the network delivered them in.
+    if (
+      payload.seq !== undefined &&
+      remainingLikesSeq !== undefined &&
+      payload.seq < remainingLikesSeq
+    ) {
+      return draft;
+    }
+
     draft.config.remainingLikes = payload.remainingLikes;
+    if (payload.seq !== undefined) draft.config.remainingLikesSeq = payload.seq;
 
     return draft;
   });
 
-const swipeBackHandler = (state = initialState) =>
+// Only the swipe the server undid is put back. A late answer for an older card
+// must not clear the one that was swiped since.
+const swipeBackHandler = (
+  state: typeof initialState,
+  { payload }: ActionType<typeof swipeBack>,
+) =>
   produce(state, (draft) => {
+    if (draft.config.lastCardId === payload.id) {
+      draft.config.lastCardId = undefined;
+    }
+
+    return draft;
+  });
+
+// The swipe stands, so the card that was kept for a rewind has to go, or
+// clearing `lastCardId` would put it straight back on top of the deck.
+const swipeBackRefusedHandler = (
+  state: typeof initialState,
+  { payload }: ActionType<typeof swipeBackRefused>,
+) =>
+  produce(state, (draft) => {
+    if (draft.config.lastCardId !== payload.id) return draft;
+
+    draft.request.data = draft.request.data.filter(
+      (dog) => dog.id !== payload.id,
+    );
     draft.config.lastCardId = undefined;
 
     return draft;
@@ -167,6 +242,7 @@ export default createReducer<typeof initialState, ActionType<typeof Actions>>(
 )
   .handleAction(Actions.request, swipeUserRequest)
   .handleAction(Actions.swipeBack, swipeBackHandler)
+  .handleAction(Actions.swipeBackRefused, swipeBackRefusedHandler)
   .handleAction(asyncActions.failure, swipeUserError)
   .handleAction(asyncActions.success, swipeUserSuccess)
   .handleAction(Actions.clearLikeLimit, clearLikeLimitHandler)

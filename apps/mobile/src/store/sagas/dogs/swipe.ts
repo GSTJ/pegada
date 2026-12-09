@@ -8,7 +8,15 @@ import {
   LikeLimitReachedError,
 } from "@pegada/shared/errors/errors";
 import { isBefore } from "date-fns/isBefore";
-import { all, call, fork, put, select, takeLatest } from "redux-saga/effects";
+import {
+  all,
+  call,
+  cancelled,
+  fork,
+  put,
+  select,
+  takeLatest,
+} from "redux-saga/effects";
 
 import { showLikeLimitReached } from "@/components/LikeLimitReached";
 import { getTrcpContext } from "@/contexts/trcp-context";
@@ -21,7 +29,7 @@ import {
 } from "@/services/live-status";
 import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
 import { Actions } from "@/store/reducers";
-import { SwipeAction } from "@/store/reducers/dogs/swipe";
+import { nextQuotaSeq, SwipeAction } from "@/store/reducers/dogs/swipe";
 import { SceneName } from "@/types/scene-name";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
@@ -41,12 +49,15 @@ type LikeQuota = { remainingLikes?: number | null };
  */
 export const applyLikeQuota = function* (
   quota: LikeQuota | undefined,
-  { prefetchAlways = false }: { prefetchAlways?: boolean } = {},
+  {
+    prefetchAlways = false,
+    seq,
+  }: { prefetchAlways?: boolean; seq?: number } = {},
 ): Generator {
   const remainingLikes = quota?.remainingLikes;
   if (remainingLikes === undefined) return;
 
-  yield put(Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes }));
+  yield put(Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes, seq }));
 
   if (remainingLikes === null) return;
 
@@ -56,6 +67,10 @@ export const applyLikeQuota = function* (
 };
 
 export const loadRemainingLikes = function* (): Generator {
+  // Numbered before the read starts, so a swipe that answers while this one is
+  // still on the wire is not overwritten by the older count.
+  const seq = nextQuotaSeq();
+
   try {
     const quota = (yield call(
       getTrcpContext().client.swipe.remainingLikes.query,
@@ -63,7 +78,7 @@ export const loadRemainingLikes = function* (): Generator {
 
     // Once after the app opens: whoever is on the free plan will meet the
     // paywall sooner or later, and the first paint is the cheap moment.
-    yield* applyLikeQuota(quota, { prefetchAlways: true });
+    yield* applyLikeQuota(quota, { prefetchAlways: true, seq });
   } catch (error) {
     // The pill is a nicety. A failed read leaves it hidden and the next swipe
     // response fills it in.
@@ -75,6 +90,7 @@ export const swipeUserRequest = function* ({
   payload,
 }: ActionType<typeof Actions.dogs.swipe.request>): Generator {
   const { id, swipeType: _swipeType } = payload;
+  const seq = nextQuotaSeq();
 
   try {
     // redux-saga's `yield` is `unknown` to TypeScript — the effect knows what it
@@ -106,7 +122,7 @@ export const swipeUserRequest = function* ({
       yield call(getTrcpContext().match.getAll.invalidate);
     }
 
-    yield* applyLikeQuota(response);
+    yield* applyLikeQuota(response, { seq });
 
     // A successful swipe means the like limit is no longer active, take
     // down the countdown Live Activity/notification if one is up.
@@ -133,6 +149,13 @@ export const swipeUserRequest = function* ({
 
     sendError(error);
     yield put(Actions.dogs.swipe.failure({}));
+  } finally {
+    // `takeLatest` drops this swipe the moment the next one starts, and the
+    // server has counted it (or is about to) whether or not this saga lives to
+    // hear so. Ask again rather than guess, so the pill is never off by one.
+    if ((yield cancelled()) as boolean) {
+      yield put(Actions.dogs.swipe.loadRemainingLikes());
+    }
   }
 };
 

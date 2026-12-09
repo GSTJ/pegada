@@ -169,3 +169,105 @@ describe("swiping", () => {
     );
   });
 });
+
+describe("a swipe in flight", () => {
+  const swipeAction = Actions.dogs.swipe.request({
+    id: "dog-1",
+    swipeType: Swipe.Like,
+  });
+
+  /**
+   * Does what the store does for a swipe: the reducer sees the request first,
+   * then the saga runs, and the test gets to look at the state in between.
+   */
+  const startSwipe = () => {
+    let state = rootReducer(undefined, swipeAction);
+    const dispatched: { type: string }[] = [];
+
+    const task = runSaga(
+      {
+        dispatch: (action: { type: string }) => {
+          dispatched.push(action);
+          state = rootReducer(
+            state,
+            action as Parameters<typeof rootReducer>[1],
+          );
+        },
+        getState: () => state,
+      },
+      swipeUserRequest,
+      swipeAction,
+    );
+
+    return { dispatched, getState: () => state, task };
+  };
+
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+
+    return { promise, reject, resolve };
+  };
+
+  it("keeps the rewind off until the server has answered the swipe", async () => {
+    const answer = deferred<unknown>();
+    mockMutate.mockReturnValue(answer.promise);
+    const { getState, task } = startSwipe();
+
+    // Mid-flight: the back button reads this and stays disabled, so no undo
+    // can overtake the swipe it means to take back.
+    expect(getState().dogs.config.pendingSwipeId).toBe("dog-1");
+
+    answer.resolve({ interest: {}, remainingLikes: 4 });
+    await task.toPromise();
+
+    expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
+    expect(getState().dogs.config.remainingLikes).toBe(4);
+  });
+
+  it("clears the pending swipe when the request fails", async () => {
+    const answer = deferred<unknown>();
+    mockMutate.mockReturnValue(answer.promise);
+    const { getState, task } = startSwipe();
+
+    expect(getState().dogs.config.pendingSwipeId).toBe("dog-1");
+
+    answer.reject(new Error("offline"));
+    await task.toPromise();
+
+    expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
+    expect(getState().dogs.config.lastCardId).toBeUndefined();
+  });
+
+  it("asks the server for the count again when a newer swipe cancels it", async () => {
+    mockMutate.mockReturnValue(deferred<unknown>().promise);
+    const { dispatched, task } = startSwipe();
+
+    task.cancel();
+    await task.toPromise();
+
+    expect(dispatched).toContainEqual(Actions.dogs.swipe.loadRemainingLikes());
+  });
+
+  it("numbers each read of the count, the swipe's and the reload's", async () => {
+    mockMutate.mockResolvedValue({ interest: {}, remainingLikes: 2 });
+    mockQuery.mockResolvedValue({ likeLimit: 10, remainingLikes: 3 });
+
+    const swiped = await run(swipeUserRequest, swipeAction);
+    const loaded = await run(loadRemainingLikes);
+
+    const seqOf = (dispatched: unknown[]) =>
+      (
+        dispatched.find(
+          (action) =>
+            (action as { type: string }).type === "REMAINING_LIKES_UPDATED",
+        ) as { payload: { seq: number } }
+      ).payload.seq;
+
+    expect(seqOf(loaded.dispatched)).toBeGreaterThan(seqOf(swiped.dispatched));
+  });
+});

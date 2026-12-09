@@ -425,6 +425,7 @@ describe("by what the server measured", () => {
     city: "Ribeirão Preto",
     farthestServedKm: null,
     preferredRadiusKm: 25,
+    reachedAnywhere: false,
     reason: null,
     supply: null,
   };
@@ -490,6 +491,33 @@ describe("by what the server measured", () => {
 
       expect(mockAlert).toHaveBeenCalledWith("common.somethingWrong");
       expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it("sends someone with attribute preferences to loosen them", () => {
+      mockDogData = { ...mockDog, preferredColor: "BLACK" } as ShareableDog;
+
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.filtersButton");
+      expect(mockHandlers.has("empty-deck-preferences")).toBe(false);
+
+      mockHandlers.get("empty-deck-loosen")?.();
+
+      expect(mockTrack).toHaveBeenCalledWith({
+        event_type: "Empty Deck Action Tapped",
+        event_properties: { action: "loosen_filters" },
+      });
+      expect(router.push).toHaveBeenCalledWith("/preferences");
+    });
+
+    it("offers no wider radius once the server already went everywhere", () => {
+      mockDeckMeta = { ...mockDeckMeta, reachedAnywhere: true };
+
+      const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+      expect(html).toContain("swipeRequestFeedback.filtersTitle");
+      expect(html).not.toContain("swipeRequestFeedback.widenButton");
+      expect(mockHandlers.has("empty-deck-widen")).toBe(false);
     });
 
     it("offers no widening to someone with no radius, or at the widest step", () => {

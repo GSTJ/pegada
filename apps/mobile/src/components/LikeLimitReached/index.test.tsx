@@ -197,7 +197,7 @@ test("offers Premium as the primary action and the live wait as the other", () =
   const html = open();
 
   expect(html).toContain("Keep swiping with Premium");
-  expect(html).toContain("Or wait 05:32");
+  expect(html).toContain("Or wait 5h 32m");
   expect(mockHandlers.has("like-limit-premium")).toBe(true);
   expect(mockHandlers.has("like-limit-wait")).toBe(true);
 });
@@ -232,5 +232,5 @@ test("waiting just dismisses the sheet", () => {
 test("follows the countdown as it ticks", () => {
   mockTimeLeft = "00:59";
 
-  expect(open()).toContain("Or wait 00:59");
+  expect(open()).toContain("Or wait 59m");
 });

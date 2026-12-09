@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import * as React from "react";
+import { AppState } from "react-native";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDispatch, useSelector } from "react-redux";
@@ -79,8 +80,16 @@ const Matches = () => {
     // the pill is right on first paint.
     dispatch(Actions.swipe.loadRemainingLikes());
 
+    // The allowance is a rolling 24 hours: likes fall out of it while the app
+    // sits in the background, so what the pill last said is stale by the time
+    // the person comes back.
+    const appStateSubscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") dispatch(Actions.swipe.loadRemainingLikes());
+    });
+
     return () => {
       processLinksSubscription.remove();
+      appStateSubscription.remove();
     };
   }, [dispatch]);
 
@@ -91,8 +100,8 @@ const Matches = () => {
       edges={["left", "right"]}
     >
       <ChangeLocation />
-      <DistanceBanner />
       <Container style={styles.container} edges={["left", "right"]}>
+        <DistanceBanner />
         <SwipeBackButton />
         <SwipeRequestFeedback deckIsEmpty={!currentCardId} />
         {cards

@@ -1,23 +1,53 @@
 import { getDistanceBanner } from "./banner-state";
 
 describe("getDistanceBanner", () => {
-  it("states the real distance and the city when the card is past the radius", () => {
+  it("says the area is new when the card is past 25 km and the supply is sparse", () => {
     expect(
       getDistanceBanner({
         city: "Ribeirão Preto",
         distance: 48.2,
         preferredRadiusKm: 25,
+        reason: "sparse",
       }),
     ).toStrictEqual({ kind: "nearest", km: 48, city: "Ribeirão Preto" });
   });
 
+  it("only states the distance when the supply is not sparse", () => {
+    for (const reason of [null, undefined, "filters"] as const) {
+      expect(
+        getDistanceBanner({
+          city: "Ribeirão Preto",
+          distance: 48.2,
+          preferredRadiusKm: 25,
+          reason,
+        }),
+      ).toStrictEqual({ kind: "beyond", km: 48, radiusKm: 25 });
+    }
+  });
+
+  it("only states the distance when the card is inside 25 km, whatever the supply", () => {
+    expect(
+      getDistanceBanner({
+        city: "X",
+        distance: 20,
+        preferredRadiusKm: 10,
+        reason: "sparse",
+      }),
+    ).toStrictEqual({ kind: "beyond", km: 20, radiusKm: 10 });
+  });
+
   it("falls back to the distance alone without a city", () => {
     expect(
-      getDistanceBanner({ city: null, distance: 48.2, preferredRadiusKm: 25 }),
-    ).toStrictEqual({ kind: "upTo", km: 48 });
+      getDistanceBanner({
+        city: null,
+        distance: 48.2,
+        preferredRadiusKm: 25,
+        reason: "sparse",
+      }),
+    ).toStrictEqual({ kind: "beyond", km: 48, radiusKm: 25 });
     expect(
       getDistanceBanner({ city: "", distance: 90, preferredRadiusKm: 25 }),
-    ).toStrictEqual({ kind: "upTo", km: 90 });
+    ).toStrictEqual({ kind: "beyond", km: 90, radiusKm: 25 });
   });
 
   it("stays away from cards inside the radius, edge included", () => {
@@ -48,6 +78,6 @@ describe("getDistanceBanner", () => {
   it("never rounds a far card down to zero", () => {
     expect(
       getDistanceBanner({ city: null, distance: 0.4, preferredRadiusKm: 0.2 }),
-    ).toStrictEqual({ kind: "upTo", km: 1 });
+    ).toStrictEqual({ kind: "beyond", km: 1, radiusKm: 0.2 });
   });
 });

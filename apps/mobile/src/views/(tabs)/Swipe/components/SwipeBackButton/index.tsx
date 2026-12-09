@@ -13,15 +13,22 @@ import { api } from "@/contexts/trpc-provider";
 import { useUnsafeIsPremium } from "@/hooks/use-payments";
 import { analytics } from "@/services/analytics";
 import { Actions } from "@/store/reducers";
-import { getLastCardId } from "@/store/selectors";
+import { getLastCardId, getPendingSwipeId } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
 import { GoBack, styles } from "./styles";
-import { getUndoFailureMessageKey } from "./undo-message";
+import {
+  getUndoFailureMessageKey,
+  isPremiumRequired,
+  isSwipeStanding,
+} from "./undo-message";
 
 const SwipeBackButton = () => {
   const dispatch = useDispatch();
   const lastCardId = useSelector(getLastCardId);
+  // A swipe still on its way to the server: a rewind sent now would arrive
+  // first and find nothing to undo.
+  const swipeIsPending = useSelector(getPendingSwipeId) !== undefined;
   const { theme } = useUnistyles();
   const { t } = useTranslation();
 
@@ -30,33 +37,54 @@ const SwipeBackButton = () => {
   // the same frame.
   const inFlight = useRef(false);
 
+  const isPremium = useUnsafeIsPremium();
+  const router = useRouter();
+
+  const openPaywall = () =>
+    router.push({
+      pathname: SceneName.UpgradeWall,
+      params: { trigger: "swipe_back" },
+    });
+
   const undoSwipe = api.swipe.undo.useMutation({
-    onSuccess: ({ remainingLikes, undone }) => {
+    onSuccess: ({ remainingLikes, undone }, { id }) => {
       if (!undone) {
-        // The server had nothing left to undo, so the card stays gone.
+        // The server had nothing left to undo, so the card stays gone, and
+        // there is nothing left for the button to offer.
+        dispatch(Actions.dogs.swipe.swipeBackRefused({ id }));
         magicToast.alert(t("swipeBack.unavailable"));
         return;
       }
 
       // The card was kept in the deck for exactly this; the server has
-      // confirmed the swipe is gone, so it can come back.
-      dispatch(Actions.dogs.swipe.swipeBack());
+      // confirmed the swipe is gone, so it can come back. Only if it is still
+      // the card that was swiped last.
+      dispatch(Actions.dogs.swipe.swipeBack({ id }));
 
       // The like came back with it.
       if (remainingLikes !== undefined) {
         dispatch(Actions.dogs.swipe.remainingLikesUpdated({ remainingLikes }));
       }
     },
-    onError: (error) => {
+    onError: (error, { id }) => {
+      // The server says it is Premium only (the plan lapsed, or the app had not
+      // heard yet): that is the paywall's job, not a toast's.
+      if (isPremiumRequired(error)) {
+        openPaywall();
+        return;
+      }
+
+      // Too old, or no longer the latest: this swipe is final.
+      if (isSwipeStanding(error)) {
+        dispatch(Actions.dogs.swipe.swipeBackRefused({ id }));
+      }
+
       magicToast.alert(t(getUndoFailureMessageKey(error)));
     },
     onSettled: () => {
       inFlight.current = false;
     },
   });
-
-  const isPremium = useUnsafeIsPremium();
-  const router = useRouter();
 
   const canGoBack = Boolean(lastCardId);
 
@@ -66,14 +94,9 @@ const SwipeBackButton = () => {
     analytics.track({ event_type: "Swipe Back" });
 
     // Free users can't swipe back
-    if (!isPremium) {
-      return router.push({
-        pathname: SceneName.UpgradeWall,
-        params: { trigger: "swipe_back" },
-      });
-    }
+    if (!isPremium) return openPaywall();
 
-    if (inFlight.current || !lastCardId) return;
+    if (inFlight.current || swipeIsPending || !lastCardId) return;
     inFlight.current = true;
 
     // Not put back on screen until the server has taken the swipe back: an
@@ -88,7 +111,7 @@ const SwipeBackButton = () => {
       style={styles.container}
     >
       <GoBack
-        disabled={!canGoBack || undoSwipe.isPending}
+        disabled={!canGoBack || swipeIsPending || undoSwipe.isPending}
         onPress={handleGoBack}
         style={styles.goBack}
       >

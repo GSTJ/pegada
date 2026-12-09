@@ -49,6 +49,7 @@ const refetchUsersRequest = (state = initialState) => ({
   config: {
     ...initialState.config,
     remainingLikes: state.config.remainingLikes,
+    remainingLikesSeq: state.config.remainingLikesSeq,
   },
 });
 

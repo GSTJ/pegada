@@ -17,6 +17,9 @@ import { DismissButton, styles } from "./styles";
  * Every number is the card's or the server's own; nothing here is estimated.
  *
  * Dismissed for the rest of the session: it is context, not a task.
+ *
+ * It floats over the top of the deck instead of sitting above it, so it
+ * appearing and going never resizes the cards under it.
  */
 export const DistanceBanner = () => {
   const { t } = useTranslation();
@@ -28,6 +31,7 @@ export const DistanceBanner = () => {
     city: meta?.city,
     distance: topCard?.distance,
     preferredRadiusKm: meta?.preferredRadiusKm,
+    reason: meta?.reason,
   });
 
   if (!banner || dismissed) return null;
@@ -37,7 +41,10 @@ export const DistanceBanner = () => {
       <Text fontSize="xs" style={styles.message}>
         {banner.kind === "nearest"
           ? t("distanceBanner.nearest", { city: banner.city, km: banner.km })
-          : t("distanceBanner.upTo", { km: banner.km })}
+          : t("distanceBanner.beyond", {
+              km: banner.km,
+              radius: banner.radiusKm,
+            })}
       </Text>
       <DismissButton
         testID="distance-banner-dismiss"
