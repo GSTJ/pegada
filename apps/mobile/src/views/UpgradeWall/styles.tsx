@@ -7,6 +7,7 @@ import Color from "color";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
 import Close from "@/assets/images/Close.svg";
+import { BlurView } from "@/components/blur-view";
 import { PressableArea } from "@/components/pressable-area";
 import { Text } from "@/components/text";
 
@@ -30,6 +31,8 @@ export const CloseButton = ({ style, ...props }: CloseButtonProps) => (
     style={[styles.closeButton, style]}
   />
 );
+
+export const Header = withUnistyles(BlurView);
 
 export const HeroImage = withUnistyles(Image);
 
@@ -63,6 +66,18 @@ export const styles = StyleSheet.create((theme) => ({
     paddingRight: theme.spacing[4],
     paddingBottom: theme.spacing[4],
     paddingLeft: theme.spacing[4],
+  },
+  /** The bar that fades in behind the close button once the hero is gone. */
+  collapsedBar: {
+    position: "absolute",
+    top: 0,
+    width: "100%",
+    zIndex: 5,
+  },
+  collapsedBarFill: {
+    flexGrow: 1,
+    borderBottomWidth: theme.stroke.sm,
+    borderBottomColor: theme.colors.border,
   },
   /**
    * Pins the close button inside the hero's top-right corner: the hero starts

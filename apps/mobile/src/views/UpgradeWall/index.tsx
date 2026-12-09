@@ -6,13 +6,20 @@ import type { CustomerInfo, PurchasesPackage } from "react-native-purchases";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as React from "react";
-import { Alert, Platform, ScrollView, View } from "react-native";
+import { Alert, Platform, View } from "react-native";
 
 import { isDevice } from "expo-device";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUnistyles } from "react-native-unistyles";
 
@@ -68,6 +75,7 @@ import {
   CloseButton,
   CloseIcon,
   GradientEffect,
+  Header,
   HeroImage,
   styles,
   Subtitle,
@@ -128,6 +136,13 @@ const usePaywallCopy = (paywallTrigger: PaywallTrigger) => {
 
   return { headline, subtitle };
 };
+
+/**
+ * The scroll range over which the collapsed bar fades in: from the hero's
+ * lower half to just before the headline would reach the close button.
+ */
+const COLLAPSE_FROM = 140;
+const COLLAPSE_TO = 190;
 
 const UpgradeWall: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -467,10 +482,41 @@ const UpgradeWall: React.FC = () => {
   // draws it full screen, under the status bar.
   const topInset = Platform.OS === "ios" ? 0 : insets.top;
 
+  // At rest the close button sits in the hero's corner. Once the hero has
+  // scrolled away, a bar fades in behind the button and the button rises into
+  // it, so the plans and the table never slide under a bare floating button.
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+  });
+  const closeRise = theme.spacing[10] - theme.spacing[3];
+  const barStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      scrollY.value,
+      [COLLAPSE_FROM, COLLAPSE_TO],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
+  }));
+  const closeStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: interpolate(
+          scrollY.value,
+          [COLLAPSE_FROM, COLLAPSE_TO],
+          [0, -closeRise],
+          Extrapolation.CLAMP,
+        ),
+      },
+    ],
+  }));
+
   return (
     <View testID="upgrade-wall-screen" style={styles.container}>
       <Stack.Screen options={{ gestureEnabled: !locked }} />
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         style={styles.content}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
@@ -521,13 +567,28 @@ const UpgradeWall: React.FC = () => {
         ) : null}
 
         <ComparisonTable trigger={paywallTrigger} />
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* No header bar: with Restore down in the footer, a bar would hold
           nothing but the close button. It floats over the hero's corner. */}
-      <View
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.collapsedBar,
+          { height: topInset + theme.spacing[14] },
+          barStyle,
+        ]}
+      >
+        <Header intensity={100} style={styles.collapsedBarFill} />
+      </Animated.View>
+
+      <Animated.View
         pointerEvents="box-none"
-        style={[styles.closeRow, { top: topInset + theme.spacing[10] }]}
+        style={[
+          styles.closeRow,
+          { top: topInset + theme.spacing[10] },
+          closeStyle,
+        ]}
       >
         <CloseButton
           testID="upgrade-wall-close"
@@ -547,7 +608,7 @@ const UpgradeWall: React.FC = () => {
         >
           <CloseIcon />
         </CloseButton>
-      </View>
+      </Animated.View>
 
       <GradientEffect style={styles.gradientEffect} />
 
