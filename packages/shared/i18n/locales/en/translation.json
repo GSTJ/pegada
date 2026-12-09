@@ -354,6 +354,25 @@
       "trialDays_other": "{{count}} days free",
       "trialMonths_one": "{{count}} month free",
       "trialMonths_other": "{{count}} months free"
+    },
+    "simulator": {
+      "title": "Simulator detected",
+      "purchaseUnavailable": "Purchases are not available in the iOS simulator. Please try on a real device.",
+      "restoreUnavailable": "Restore is not available in the iOS simulator. Please try on a real device."
+    },
+    "purchaseErrors": {
+      "pendingTitle": "Purchase pending",
+      "pendingMessage": "We'll unlock Premium as soon as the payment is approved.",
+      "networkTitle": "No connection",
+      "networkMessage": "We couldn't reach the store. Check your connection and try again.",
+      "retry": "Try again",
+      "notAllowedTitle": "Purchases are turned off",
+      "notAllowedMessage": "Purchases are restricted on this device. Check your Screen Time or device settings and try again.",
+      "cancel": "Cancel"
+    },
+    "purchaseSuccess": {
+      "title": "You're Premium",
+      "subtitle": "Unlimited likes are on"
     }
   },
   "links": {

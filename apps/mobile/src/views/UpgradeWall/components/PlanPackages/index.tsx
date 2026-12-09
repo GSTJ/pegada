@@ -18,11 +18,14 @@ import { getYearlySavingPercent } from "./saving-percent";
 import { partitionPlanPackages, sortPlanPackages } from "./sort-packages";
 
 type OfferingsProps = {
+  /** Locks the cards while a purchase is in flight. */
+  disabled?: boolean;
   selectedPackage: PurchasesPackage | null | undefined;
   setSelectedPackage: (pkg: PurchasesPackage) => void;
 };
 
 const PlanList: React.FC<OfferingsProps> = ({
+  disabled,
   selectedPackage,
   setSelectedPackage,
 }) => {
@@ -81,6 +84,7 @@ const PlanList: React.FC<OfferingsProps> = ({
         <PlanCard
           key={planPackage.identifier}
           selected={selectedPackage?.identifier === planPackage.identifier}
+          disabled={disabled}
           onPress={() => setSelectedPackage(planPackage)}
           planPackage={planPackage}
           savingPercent={
@@ -94,6 +98,7 @@ const PlanList: React.FC<OfferingsProps> = ({
         <PressableArea
           testID="upgrade-wall-more-plans"
           accessibilityRole="button"
+          disabled={disabled}
           onPress={() => setShowMorePlans(true)}
           style={planPackagesStyles.moreToggle}
         >

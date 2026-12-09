@@ -14,7 +14,12 @@ import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { payments } from "@/services/payments";
 
-const RestorePurchases: React.FC = () => {
+type RestorePurchasesProps = {
+  /** Locks the link while a purchase is in flight. */
+  disabled?: boolean;
+};
+
+const RestorePurchases: React.FC<RestorePurchasesProps> = ({ disabled }) => {
   const { t } = useTranslation();
   const restore = useMutation({
     mutationFn: payments.restorePurchases,
@@ -44,7 +49,7 @@ const RestorePurchases: React.FC = () => {
         right: 10,
         top: 10,
       }}
-      disabled={restore.isPending}
+      disabled={disabled || restore.isPending}
       onPress={() => {
         restore.mutate();
       }}

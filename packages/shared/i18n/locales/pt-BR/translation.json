@@ -389,6 +389,25 @@
       "trialDays_other": "{{count}} dias grátis",
       "trialMonths_one": "{{count}} mês grátis",
       "trialMonths_other": "{{count}} meses grátis"
+    },
+    "simulator": {
+      "title": "Simulador detectado",
+      "purchaseUnavailable": "Compras não estão disponíveis no simulador do iOS. Tente em um aparelho de verdade.",
+      "restoreUnavailable": "Restaurar compras não está disponível no simulador do iOS. Tente em um aparelho de verdade."
+    },
+    "purchaseErrors": {
+      "pendingTitle": "Compra pendente",
+      "pendingMessage": "Liberamos o Premium assim que o pagamento for aprovado.",
+      "networkTitle": "Sem conexão",
+      "networkMessage": "Não conseguimos falar com a loja. Confira sua conexão e tente de novo.",
+      "retry": "Tentar de novo",
+      "notAllowedTitle": "Compras desativadas",
+      "notAllowedMessage": "As compras estão bloqueadas neste aparelho. Confira o Tempo de Uso ou as configurações do aparelho e tente de novo.",
+      "cancel": "Cancelar"
+    },
+    "purchaseSuccess": {
+      "title": "Você é Premium",
+      "subtitle": "Curtidas ilimitadas liberadas"
     }
   },
   "networkBoundary": {

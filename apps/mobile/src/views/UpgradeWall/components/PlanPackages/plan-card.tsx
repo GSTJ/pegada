@@ -22,6 +22,8 @@ import {
 
 type PlanCardProps = {
   selected: boolean;
+  /** Locks the card while a purchase is in flight. */
+  disabled?: boolean;
   onPress: () => void;
   planPackage: PurchasesPackage;
   /** Percent saved against paying as you go. Hidden when undefined. */
@@ -30,6 +32,7 @@ type PlanCardProps = {
 
 export const PlanCard: React.FC<PlanCardProps> = ({
   selected,
+  disabled,
   onPress,
   planPackage: pkg,
   savingPercent,
@@ -80,6 +83,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
     <PlanContainer
       testID={`upgrade-wall-plan-${product.identifier}`}
       onPress={onPress}
+      disabled={disabled}
       style={planPackagesStyles.planContainer}
       accessible
     >
