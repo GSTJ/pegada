@@ -382,8 +382,9 @@ model Interest {
   @@index([requesterId], map: "interest_requesterid_idx")
   @@unique([requesterId, responderId], map: "interest_requester_responder_key")
   @@index([requesterId, lastPositiveAt])
-  // Likes You: a dog's received likes, newest first, one index range per page.
-  @@index([responderId, lastPositiveAt(sort: Desc), id], map: "interest_responder_received_idx")
+  // Likes You: a dog's received likes, newest first. Ascending on purpose, a
+  // backward scan serves ORDER BY lastPositiveAt DESC, id DESC.
+  @@index([responderId, lastPositiveAt, id], map: "interest_responder_received_idx")
   @@index([updatedAt])
   @@index([deletedAt])
   @@index([swipeType])

@@ -1,3 +1,33 @@
--- Likes You reads the likes a dog has received, newest first, a page at a time.
--- Without this the planner walks every row of Interest_responderId_idx and sorts.
-CREATE INDEX "interest_responder_received_idx" ON "Interest"("responderId", "lastPositiveAt" DESC, "id");
+-- Likes You reads the likes a dog has received, newest first, a page at a time
+-- (packages/api/src/services/likes-service.ts):
+--
+--   WHERE "responderId" = ? ORDER BY "lastPositiveAt" DESC, "id" DESC
+--
+-- Without this the planner walks every row of interest_responderid_idx and
+-- sorts. Ascending on all three columns on purpose: a backward scan of this
+-- index serves both DESC keys, and the keyset cursor
+-- (lastPositiveAt, id) < (?, ?) lands on the exact spot to resume from.
+--
+-- ┌─────────────────────────────────────────────────────────────────────────┐
+-- │ OPERATIONAL NOTE -- READ BEFORE DEPLOYING TO PRODUCTION                  │
+-- │                                                                         │
+-- │ This is a plain (non-CONCURRENT) CREATE INDEX, so it holds a SHARE lock  │
+-- │ on "Interest" for the duration of the build: reads continue, WRITES      │
+-- │ BLOCK. That is a blink at the current size of the table, and it scales   │
+-- │ with it.                                                                 │
+-- │                                                                         │
+-- │ CONCURRENTLY is not an option inside a migration: `prisma migrate`       │
+-- │ wraps the file in a transaction and Postgres rejects CREATE INDEX        │
+-- │ CONCURRENTLY there (SQLSTATE 25001). If the write pause is unacceptable, │
+-- │ build it by hand first --                                                │
+-- │                                                                         │
+-- │   CREATE INDEX CONCURRENTLY "interest_responder_received_idx"            │
+-- │     ON "Interest" ("responderId", "lastPositiveAt", "id");               │
+-- │                                                                         │
+-- │ -- and the IF NOT EXISTS below turns this migration into a no-op. If a   │
+-- │ CONCURRENTLY build is interrupted it leaves an INVALID index that        │
+-- │ IF NOT EXISTS will happily skip, so check                                │
+-- │ `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;`        │
+-- │ before relying on it.                                                    │
+-- └─────────────────────────────────────────────────────────────────────────┘
+CREATE INDEX IF NOT EXISTS "interest_responder_received_idx" ON "Interest" ("responderId", "lastPositiveAt", "id");
