@@ -89,24 +89,27 @@ export const styles = StyleSheet.create((theme) => ({
     bottom: 0,
     height: "55%",
   },
+  /**
+   * The name gets its own line above the two answers. Sharing a row with two
+   * 40pt buttons left it ~80pt on a phone, so every name ended in "...".
+   * Pass sits left and like right, the same sides as on the deck.
+   */
   cardFooter: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     padding: theme.spacing[2],
-    gap: theme.spacing[1],
+    paddingTop: 0,
+    gap: theme.spacing[2],
   },
   cardName: {
-    flexShrink: 1,
     color: theme.colors.white,
+    paddingHorizontal: theme.spacing[1],
   },
   cardActions: {
     flexDirection: "row",
-    gap: theme.spacing[1],
+    justifyContent: "space-between",
   },
   action: {
     width: 40,
