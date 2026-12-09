@@ -77,3 +77,42 @@ describe("remaining likes", () => {
     expect(getRemainingLikes(state)).toBeUndefined();
   });
 });
+
+describe("deck meta", () => {
+  const meta = {
+    city: "Ribeirão Preto",
+    farthestServedKm: 48,
+    preferredRadiusKm: 25,
+    reason: "sparse" as const,
+    supply: { within10km: 1, within25km: 3, within50km: 4 },
+  };
+
+  it("keeps what the server said about the last page", () => {
+    const state = rootReducer(
+      initial,
+      Actions.dogs.list.success({ dogs: [], hasMore: false, meta }),
+    );
+
+    expect(state.dogs.config.deckMeta).toStrictEqual(meta);
+  });
+
+  it("is replaced by the next page and dropped on a refetch", () => {
+    const loaded = rootReducer(
+      initial,
+      Actions.dogs.list.success({ dogs: [], hasMore: false, meta }),
+    );
+    const next = rootReducer(
+      loaded,
+      Actions.dogs.list.success({
+        dogs: [],
+        hasMore: false,
+        meta: { ...meta, reason: null, supply: null },
+      }),
+    );
+
+    expect(next.dogs.config.deckMeta?.reason).toBeNull();
+    expect(
+      rootReducer(next, Actions.dogs.list.refetch()).dogs.config.deckMeta,
+    ).toBeUndefined();
+  });
+});

@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { router } from "expo-router";
 
 import { useTranslation } from "react-i18next";
+import { magicToast } from "react-native-magic-toast";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { useDispatch, useSelector } from "react-redux";
 
@@ -25,8 +26,10 @@ import {
 import { api } from "@/contexts/trpc-provider";
 import { analytics } from "@/services/analytics";
 import { Actions } from "@/store/reducers";
+import { getDeckMeta } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
+import { getWidenedRadiusKm } from "./widen-radius";
 import {
   Description,
   EmptyAnimation,
@@ -106,8 +109,149 @@ const ShareOwnDogButton = () => {
   );
 };
 
+/**
+ * The way out when filters are what is holding the deck back: widen the
+ * distance one step on the server's own ladder and look again. It writes the
+ * same preference the Preferences screen does, so nothing about it is a
+ * special case.
+ */
+const WidenRadiusButton = ({ km }: { km: number }) => {
+  const { t } = useTranslation();
+  const dispatch = useDispatch();
+  const utils = api.useUtils();
+
+  const update = api.myDog.update.useMutation({
+    onSuccess: (dog) => {
+      utils.myDog.get.setData(undefined, dog);
+      dispatch(Actions.dogs.list.refetch());
+    },
+    onError: () => {
+      magicToast.alert(t("common.somethingWrong"));
+    },
+  });
+
+  return (
+    <Button
+      testID="empty-deck-widen"
+      loading={update.isPending}
+      onPress={() => {
+        analytics.track({
+          event_type: "Empty Deck Action Tapped",
+          event_properties: { action: "widen_radius" },
+        });
+        update.mutate({ preferredMaxDistance: km });
+      }}
+    >
+      {t("swipeRequestFeedback.widenButton", { km })}
+    </Button>
+  );
+};
+
+/**
+ * Asks to be told when a new dog shows up nearby. The server keeps the first
+ * request and the re-engagement job reads it, so the answer lives on the user
+ * and survives a reinstall; the button only mirrors it.
+ */
+const NotifyMeButton = () => {
+  const { t } = useTranslation();
+  const utils = api.useUtils();
+
+  const me = api.user.me.useQuery(undefined, { refetchOnMount: false });
+  const requestAlert = api.user.requestNewDogsAlert.useMutation({
+    onSuccess: () => {
+      utils.user.me.setData(undefined, { newDogsAlertRequestedAt: new Date() });
+    },
+    onError: () => {
+      magicToast.alert(t("common.somethingWrong"));
+    },
+  });
+
+  const requested =
+    Boolean(me.data?.newDogsAlertRequestedAt) || requestAlert.isSuccess;
+
+  return (
+    <Button
+      testID="empty-deck-notify"
+      variant="outline"
+      // Until the saved answer is in, a tap could ask again for something that
+      // was already asked on another device.
+      disabled={requested || requestAlert.isPending || me.isPending}
+      onPress={() => {
+        analytics.track({
+          event_type: "Empty Deck Action Tapped",
+          event_properties: { action: "notify_me" },
+        });
+        requestAlert.mutate();
+      }}
+    >
+      {requested
+        ? t("swipeRequestFeedback.notifyDone")
+        : t("swipeRequestFeedback.notifyButton")}
+    </Button>
+  );
+};
+
+const PreferencesLink = () => {
+  const { t } = useTranslation();
+
+  return (
+    <LinkPressable
+      testID="empty-deck-preferences"
+      accessible
+      accessibilityRole="button"
+      style={styles.preferencesLink}
+      onPress={() => {
+        analytics.track({
+          event_type: "Empty Deck Action Tapped",
+          event_properties: { action: "preferences" },
+        });
+        router.push(SceneName.Preferences);
+      }}
+    >
+      <LinkLabel
+        fontWeight="medium"
+        fontSize="sm"
+        style={styles.preferencesLinkLabel}
+      >
+        {t("swipeRequestFeedback.preferencesLink")}
+      </LinkLabel>
+    </LinkPressable>
+  );
+};
+
+/**
+ * What the empty deck says and offers, from what the server measured.
+ *
+ * `filters`: plenty of dogs are nearby and the preferences hid them, so the
+ * action is to widen. `sparse`: there are not many dogs around yet, so it says
+ * so with the real count, and offers to invite someone or to be told when
+ * that changes. Anything else keeps the original message.
+ */
 const EmptyState = () => {
   const { t } = useTranslation();
+  const meta = useSelector(getDeckMeta);
+  const reason = meta?.reason ?? null;
+  const widenedKm = getWidenedRadiusKm(meta?.preferredRadiusKm);
+  const nearby = meta?.supply?.within25km ?? 0;
+  const city = meta?.city;
+
+  const title =
+    reason === "filters"
+      ? t("swipeRequestFeedback.filtersTitle")
+      : reason === "sparse"
+        ? city
+          ? t("swipeRequestFeedback.sparseTitle", { city })
+          : t("swipeRequestFeedback.sparseTitleNoCity")
+        : t("swipeRequestFeedback.emptyTitle");
+
+  const description =
+    reason === "filters"
+      ? t("swipeRequestFeedback.filtersDescription")
+      : reason === "sparse"
+        ? nearby > 0
+          ? t("swipeRequestFeedback.sparseCount", { count: nearby })
+          : t("swipeRequestFeedback.sparseFirst")
+        : t("swipeRequestFeedback.emptyDescription");
 
   return (
     // Still scrollable: the column fits on every phone we support now, but a
@@ -129,42 +273,28 @@ const EmptyState = () => {
           />
           <Animated.View entering={FadeInDown} exiting={FadeOutDown}>
             <Title fontWeight="bold" style={styles.title}>
-              {t("swipeRequestFeedback.emptyTitle")}
+              {title}
             </Title>
             <Description
               fontSize="xs"
               color="subtitle"
               style={styles.description}
             >
-              {t("swipeRequestFeedback.emptyDescription")}
+              {description}
             </Description>
-            <ShareOwnDogButton />
+            {reason === "filters" ? (
+              widenedKm !== null && <WidenRadiusButton km={widenedKm} />
+            ) : (
+              <ShareOwnDogButton />
+            )}
+            {reason === "sparse" && <NotifyMeButton />}
             {/*
               A link rather than a second button. Preferences is the fallback
               for the people the share ask does not land on, and an outlined
-              button next to a filled one reads as two equal choices.
+              button next to a filled one reads as two equal choices. A thin
+              city has no filter to loosen, so it does not offer one.
             */}
-            <LinkPressable
-              testID="empty-deck-preferences"
-              accessible
-              accessibilityRole="button"
-              style={styles.preferencesLink}
-              onPress={() => {
-                analytics.track({
-                  event_type: "Empty Deck Action Tapped",
-                  event_properties: { action: "preferences" },
-                });
-                router.push(SceneName.Preferences);
-              }}
-            >
-              <LinkLabel
-                fontWeight="medium"
-                fontSize="sm"
-                style={styles.preferencesLinkLabel}
-              >
-                {t("swipeRequestFeedback.preferencesLink")}
-              </LinkLabel>
-            </LinkPressable>
+            {reason !== "sparse" && <PreferencesLink />}
           </Animated.View>
         </View>
       </Content>

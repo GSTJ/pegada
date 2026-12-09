@@ -16,10 +16,18 @@ export const getActiveCards = createSelector(
   (cards, lastCardId) => cards.filter((card) => card.id !== lastCardId),
 );
 
-export const getCurrentCardId = createSelector(
+export const getCurrentCard = createSelector(
   getActiveCards,
-  (activeCards) => activeCards[0]?.id,
+  (activeCards) => activeCards[0],
 );
+
+export const getCurrentCardId = createSelector(
+  getCurrentCard,
+  (card) => card?.id,
+);
+
+export const getDeckMeta = (state: RootReducer) =>
+  state.dogs.config.deckMeta;
 
 export const getRemainingLikes = (state: RootReducer) =>
   state.dogs.config.remainingLikes;

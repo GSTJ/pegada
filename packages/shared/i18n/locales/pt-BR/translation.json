@@ -11,6 +11,11 @@
     "count_one": "{{count}} curtida restante",
     "count_other": "{{count}} curtidas restantes"
   },
+  "distanceBanner": {
+    "nearest": "Os doguinhos mais próximos estão a {{km}} km. A Pegada está chegando em {{city}}.",
+    "upTo": "Mostrando doguinhos a até {{km}} km",
+    "dismiss": "Fechar"
+  },
   "liveStatus": {
     "title": "Curtidas recarregando",
     "body": "Suas curtidas grátis voltam quando o tempo acabar",
@@ -421,9 +426,19 @@
   "swipeRequestFeedback": {
     "emptyDescription": "Ainda tem pouca gente por perto. A gente te avisa quando chegar dog novo.",
     "emptyTitle": "Parece que os doguinhos acabaram!",
+    "filtersDescription": "Aumentar a distância pode trazer mais doguinhos.",
+    "filtersTitle": "Seus filtros estão bem fechados",
+    "notifyButton": "Me avise quando chegarem doguinhos",
+    "notifyDone": "A gente te avisa",
     "preferencesLink": "Ajustar preferências",
     "shareButtonFemale": "Compartilhar a {{name}}",
-    "shareButtonMale": "Compartilhar o {{name}}"
+    "shareButtonMale": "Compartilhar o {{name}}",
+    "sparseCount_one": "{{count}} doguinho a até 25 km",
+    "sparseCount_other": "{{count}} doguinhos a até 25 km",
+    "sparseFirst": "Seja o primeiro doguinho por aqui",
+    "sparseTitle": "Você chegou cedo em {{city}}",
+    "sparseTitleNoCity": "Você chegou cedo por aqui",
+    "widenButton": "Mostrar até {{km}} km"
   },
   "themes": {
     "automatic": "Automático",

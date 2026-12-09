@@ -11,6 +11,11 @@
     "count_one": "{{count}} like left",
     "count_other": "{{count}} likes left"
   },
+  "distanceBanner": {
+    "nearest": "Nearest dogs are {{km}} km away. Pegada is new around {{city}}.",
+    "upTo": "Showing dogs up to {{km}} km away",
+    "dismiss": "Dismiss"
+  },
   "liveStatus": {
     "title": "Likes recharging",
     "body": "Your free likes come back when the timer ends",
@@ -421,9 +426,19 @@
   "swipeRequestFeedback": {
     "emptyDescription": "Still not many people nearby. We'll let you know when a new dog shows up.",
     "emptyTitle": "We couldn't find any more dogs!",
+    "filtersDescription": "Widening the distance could bring more dogs in.",
+    "filtersTitle": "Your filters are pretty tight",
+    "notifyButton": "Notify me when new dogs arrive",
+    "notifyDone": "We'll let you know",
     "preferencesLink": "Adjust preferences",
     "shareButtonFemale": "Share {{name}}",
-    "shareButtonMale": "Share {{name}}"
+    "shareButtonMale": "Share {{name}}",
+    "sparseCount_one": "{{count}} dog within 25 km",
+    "sparseCount_other": "{{count}} dogs within 25 km",
+    "sparseFirst": "Be the first dog here",
+    "sparseTitle": "You're early in {{city}}",
+    "sparseTitleNoCity": "You're early here",
+    "widenButton": "Show dogs up to {{km}} km"
   },
   "themes": {
     "automatic": "Automatic",

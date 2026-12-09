@@ -1,4 +1,4 @@
-import type { SwipeDog } from "./swipe";
+import type { SwipeDeckMeta, SwipeDog } from "./swipe";
 import type { ActionType } from "typesafe-actions";
 
 import { produce } from "immer";
@@ -22,7 +22,11 @@ const asyncActions = createAsyncAction(
   ListAction.FetchDogsRequest,
   ListAction.FetchDogsSuccess,
   ListAction.FetchDogsFailure,
-)<void, { dogs: SwipeDog[]; hasMore: boolean }, { message: string }>();
+)<
+  void,
+  { dogs: SwipeDog[]; hasMore: boolean; meta?: SwipeDeckMeta },
+  { message: string }
+>();
 
 const refetch = createAction(ListAction.RefetchDogsRequest)();
 
@@ -63,6 +67,7 @@ const fetchUsersSuccess = (
     );
 
     draft.config.hasMore = payload.hasMore;
+    draft.config.deckMeta = payload.meta;
 
     return draft;
   });

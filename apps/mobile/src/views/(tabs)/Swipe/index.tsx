@@ -17,6 +17,7 @@ import { Actions } from "@/store/reducers/dogs";
 import { getCards, getCurrentCardId } from "@/store/selectors";
 
 import { ChangeLocation } from "./components/change-location";
+import { DistanceBanner } from "./components/DistanceBanner";
 import { LikesLeftPill } from "./components/LikesLeftPill";
 import SwipeBackButton from "./components/SwipeBackButton";
 import SwipeHandler, { swipeHandlerRef } from "./components/SwipeHandler";
@@ -90,6 +91,7 @@ const Matches = () => {
       edges={["left", "right"]}
     >
       <ChangeLocation />
+      <DistanceBanner />
       <Container style={styles.container} edges={["left", "right"]}>
         <SwipeBackButton />
         <SwipeRequestFeedback deckIsEmpty={!currentCardId} />

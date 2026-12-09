@@ -11,6 +11,9 @@ import {
 
 export type SwipeDog = RouterOutputs["swipe"]["all"][number];
 
+/** What the server said about the last page of the deck, besides its dogs. */
+export type SwipeDeckMeta = RouterOutputs["swipe"]["deck"]["meta"];
+
 type IInitialState = {
   request: {
     data: SwipeDog[];
@@ -29,6 +32,8 @@ type IInitialState = {
      * `undefined` until the first answer, `null` for a user with no limit.
      */
     remainingLikes?: number | null;
+    /** From the last page the server sent. Gone again on a refetch. */
+    deckMeta?: SwipeDeckMeta;
   };
 };
 
@@ -45,6 +50,7 @@ export const initialState: IInitialState = {
     likeLimit: undefined,
     likeLimitResetAt: undefined,
     remainingLikes: undefined,
+    deckMeta: undefined,
   },
 };
 

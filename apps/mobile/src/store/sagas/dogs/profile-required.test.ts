@@ -18,7 +18,7 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   getTrcpContext: () => ({
     client: {
       swipe: {
-        all: { query: mockQuery },
+        deck: { query: mockQuery },
         swipe: { mutate: mockMutate },
       },
     },
