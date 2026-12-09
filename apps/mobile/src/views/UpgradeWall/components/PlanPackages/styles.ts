@@ -13,6 +13,15 @@ export const styles = StyleSheet.create((theme) => ({
   container: {
     gap: theme.spacing[2.5],
   },
+  errorContainer: {
+    alignItems: "stretch",
+    gap: theme.spacing[3],
+    paddingTop: theme.spacing[4],
+    paddingBottom: theme.spacing[4],
+  },
+  errorText: {
+    textAlign: "center",
+  },
   planContainer: {
     borderWidth: theme.stroke.lg,
     borderColor: theme.colors.border,

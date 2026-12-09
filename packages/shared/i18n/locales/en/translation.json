@@ -326,10 +326,6 @@
     "restorePurchases": {
       "restore": "Restore"
     },
-    "errors": {
-      "fetchingOfferingsDevice": "An error occurred while fetching the offerings. Try on a real device.",
-      "fetchingOfferings": "An error occurred while fetching the offerings."
-    },
     "upgradeWall": {
       "getPremium": "Unlock Premium",
       "enjoyFullAccess": "Enjoy full access to all features and supercharge your doggie",
@@ -338,6 +334,19 @@
       "priceMonthly": "{{price}} per month, cancel anytime",
       "priceYearly": "{{price}} per year, cancel anytime",
       "priceWeekly": "{{price}} per week, cancel anytime"
+    },
+    "offeringsError": {
+      "title": "Couldn't load plans",
+      "description": "Check your connection and try again.",
+      "retry": "Try again"
+    },
+    "period": {
+      "multiple": {
+        "D": "{{value}} days",
+        "W": "{{value}} wks",
+        "M": "{{value}} mo",
+        "Y": "{{value}} yrs"
+      }
     }
   },
   "links": {

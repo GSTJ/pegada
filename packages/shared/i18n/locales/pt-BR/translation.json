@@ -361,10 +361,6 @@
     "restorePurchases": {
       "restore": "Restaurar compras"
     },
-    "errors": {
-      "fetchingOfferingsDevice": "Ocorreu um erro ao buscar as ofertas. Tente em um dispositivo real.",
-      "fetchingOfferings": "Ocorreu um erro ao buscar as ofertas."
-    },
     "upgradeWall": {
       "getPremium": "Desbloqueie o Premium",
       "enjoyFullAccess": "Aproveite o acesso total a todos os recursos e turbine o seu doguinho",
@@ -373,6 +369,19 @@
       "priceMonthly": "{{price}} por mês, cancele quando quiser",
       "priceYearly": "{{price}} por ano, cancele quando quiser",
       "priceWeekly": "{{price}} por semana, cancele quando quiser"
+    },
+    "offeringsError": {
+      "title": "Não foi possível carregar os planos",
+      "description": "Confira sua conexão e tente de novo.",
+      "retry": "Tentar de novo"
+    },
+    "period": {
+      "multiple": {
+        "D": "{{value}} dias",
+        "W": "{{value}} sem",
+        "M": "{{value}} meses",
+        "Y": "{{value}} anos"
+      }
     }
   },
   "networkBoundary": {

@@ -228,6 +228,44 @@ const buildMaestroSyntheticOfferings = (): PurchasesOffering => {
 
 const isIosSimulator = Platform.OS === "ios" && !Device.isDevice;
 
+/** How long the paywall waits on the store before it gives up and says so. */
+export const OFFERINGS_TIMEOUT_MS = 10_000;
+
+export type OfferingsFailureReason = "empty" | "error" | "timeout";
+
+/**
+ * Why the plan list could not be built. Thrown instead of returning null so
+ * the offerings query errors and the paywall shows a retry state, rather than
+ * an empty list above a CTA that spins forever.
+ */
+export class OfferingsUnavailableError extends Error {
+  readonly reason: OfferingsFailureReason;
+  readonly cause?: unknown;
+
+  constructor(reason: OfferingsFailureReason, cause?: unknown) {
+    super(`Offerings unavailable: ${reason}`);
+    this.name = "OfferingsUnavailableError";
+    this.reason = reason;
+    this.cause = cause;
+  }
+}
+
+const getOfferingsWithTimeout = async () => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new OfferingsUnavailableError("timeout"));
+    }, OFFERINGS_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([Purchases.getOfferings(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const getOfferings = async () => {
   // Maestro/sim fallback path. See `buildMaestroSyntheticOfferings` for the
   // full rationale — both Maestro CI and local sim development would
@@ -239,24 +277,30 @@ const getOfferings = async () => {
   }
 
   try {
-    const offerings = await Purchases.getOfferings();
+    const offerings = await getOfferingsWithTimeout();
 
     if (!offerings.current) {
       // Same fallback for real RC keys when running on an iOS simulator
-      // without a StoreKit configuration file attached. Returning null
-      // here would freeze the upgrade wall on a loading state with no
-      // user-visible explanation. The synthetic offering at least lets
-      // the screen render so a developer can verify layout and copy.
+      // without a StoreKit configuration file attached, so the screen at
+      // least renders for a developer to check layout and copy.
       if (isIosSimulator) {
         return buildMaestroSyntheticOfferings();
       }
-      return null;
+
+      // A real device with no current offering has nothing to sell. Say so
+      // instead of handing back an empty list.
+      throw new OfferingsUnavailableError("empty");
     }
 
     return offerings.current;
   } catch (error) {
-    sendError(error);
-    return null;
+    const failure =
+      error instanceof OfferingsUnavailableError
+        ? error
+        : new OfferingsUnavailableError("error", error);
+
+    sendError(failure);
+    throw failure;
   }
 };
 

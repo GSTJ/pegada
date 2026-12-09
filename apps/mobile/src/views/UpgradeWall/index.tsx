@@ -246,7 +246,9 @@ const UpgradeWall: React.FC = () => {
             if (selectedOffering) purchasePackage.mutate(selectedOffering);
           }}
           disabled={!selectedOffering}
-          loading={purchasePackage.isPending || !selectedOffering}
+          // Only a purchase in flight spins. With no plans (still loading, or
+          // the load failed) the button is disabled instead of spinning forever.
+          loading={purchasePackage.isPending}
         >
           {t("plans.upgradeWall.subscribe")}
         </Button>

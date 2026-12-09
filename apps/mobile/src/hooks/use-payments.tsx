@@ -89,6 +89,9 @@ export const useOfferings = () => {
   return useSuspenseQuery({
     queryFn: payments.getOfferings,
     queryKey: [PaymentCacheKey.Offerings],
+    // One retry so a failure reaches the paywall's retry state in a few
+    // seconds, rather than after the default three backoff attempts.
+    retry: 1,
     retryOnMount: true,
     refetchOnMount: false,
     refetchOnReconnect: false,

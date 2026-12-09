@@ -13,22 +13,7 @@ import {
   Price,
   styles as planPackagesStyles,
 } from "@/views/UpgradeWall/components/PlanPackages/styles";
-
-const getPeriodDetails = (
-  period: string,
-): {
-  periodUnit: "D" | "W" | "M" | "Y";
-  periodValue: number;
-} => {
-  const [, num, unit] = period.match(/P(\d+)(D|W|M|Y)/) ?? [];
-
-  if (!num || !unit) throw new Error("Invalid period format");
-
-  return {
-    periodUnit: unit as "D" | "W" | "M" | "Y",
-    periodValue: Math.trunc(Number(num)),
-  };
-};
+import { getPeriodDetails, getPeriodLabelKey } from "./plan-card-model";
 
 type PlanCardProps = {
   selected: boolean;
@@ -59,18 +44,31 @@ export const PlanCard: React.FC<PlanCardProps> = ({
     identifier,
   } = product;
 
-  const { periodUnit, periodValue } = getPeriodDetails(period || "");
+  // Null for an empty or unexpected period. The card then shows the bare
+  // store price with no suffix, and no per-period total.
+  const periodDetails = getPeriodDetails(period);
+  const periodLabel = periodDetails
+    ? (() => {
+        const { key, params } = getPeriodLabelKey(periodDetails);
+        return t(key, params);
+      })()
+    : null;
 
-  const totalPriceLabel = `${priceString}/${t(`plans.${periodUnit}`)}`;
+  const totalPriceLabel = periodLabel
+    ? `${priceString}/${periodLabel}`
+    : priceString;
 
   // `pricePerMonthString` is null for one-off products, where the total is the
   // only amount we can show.
-  const pricePerMonthLabel = pricePerMonthString
-    ? `${pricePerMonthString}/${t("plans.M")}`
-    : null;
+  const pricePerMonthLabel =
+    periodDetails && pricePerMonthString
+      ? `${pricePerMonthString}/${t("plans.M")}`
+      : null;
 
   // A single month already reads as "X/mo", so the total would just repeat it.
-  const showTotalPrice = !(periodUnit === "M" && periodValue === 1);
+  const showTotalPrice =
+    periodDetails !== null &&
+    !(periodDetails.periodUnit === "M" && periodDetails.periodValue === 1);
 
   // Keyed off the package type, not the product id: on Google Play a
   // RevenueCat product identifier is `subscriptionId:basePlanId`, so matching

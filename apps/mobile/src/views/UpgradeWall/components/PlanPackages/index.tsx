@@ -1,18 +1,15 @@
 import type { PurchasesPackage } from "react-native-purchases";
 
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import * as React from "react";
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
-import * as Device from "expo-device";
-import { useRouter } from "expo-router";
-
-import { useTranslation } from "react-i18next";
-import { magicToast } from "react-native-magic-toast";
+import { QueryErrorResetBoundary } from "@tanstack/react-query";
 
 import { useOfferings } from "@/hooks/use-payments";
 import { styles as planPackagesStyles } from "@/views/UpgradeWall/components/PlanPackages/styles";
 
+import { OfferingsErrorBoundary } from "./offerings-error-boundary";
 import { PlanCard } from "./plan-card";
 import { getYearlySavingPercent } from "./saving-percent";
 import { sortPlanPackages } from "./sort-packages";
@@ -22,25 +19,11 @@ type OfferingsProps = {
   setSelectedPackage: (pkg: PurchasesPackage) => void;
 };
 
-const PlanPackages: React.FC<OfferingsProps> = ({
+const PlanList: React.FC<OfferingsProps> = ({
   selectedPackage,
   setSelectedPackage,
 }) => {
-  const router = useRouter();
-  const { data: offeringsData, isError } = useOfferings();
-  const { t } = useTranslation();
-
-  useEffect(() => {
-    if (isError) {
-      magicToast.alert(
-        Device.isDevice
-          ? t("plans.errors.fetchingOfferingsDevice")
-          : t("plans.errors.fetchingOfferings"),
-      );
-
-      router.back();
-    }
-  }, [isError, router, t]);
+  const { data: offeringsData } = useOfferings();
 
   const packageList = offeringsData
     ? sortPlanPackages(offeringsData.availablePackages)
@@ -95,5 +78,23 @@ const PlanPackages: React.FC<OfferingsProps> = ({
     </View>
   );
 };
+
+/**
+ * `useOfferings` suspends and throws, so the list sits behind its own
+ * Suspense and error boundary. A failed fetch (no current offering, a store
+ * error, a timeout) lands on a retry state with the close button still usable.
+ * TODO(PEG-03): track `Offerings Failed {reason}` from the fallback.
+ */
+const PlanPackages: React.FC<OfferingsProps> = (props) => (
+  <QueryErrorResetBoundary>
+    {({ reset }) => (
+      <OfferingsErrorBoundary onReset={reset}>
+        <Suspense fallback={<ActivityIndicator />}>
+          <PlanList {...props} />
+        </Suspense>
+      </OfferingsErrorBoundary>
+    )}
+  </QueryErrorResetBoundary>
+);
 
 export default PlanPackages;
