@@ -527,7 +527,7 @@ const UpgradeWall: React.FC = () => {
           nothing but the close button. It floats over the hero's corner. */}
       <View
         pointerEvents="box-none"
-        style={[styles.closeRow, { top: topInset + theme.spacing[6] }]}
+        style={[styles.closeRow, { top: topInset + theme.spacing[10] }]}
       >
         <CloseButton
           testID="upgrade-wall-close"
