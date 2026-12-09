@@ -77,9 +77,21 @@ export const MatchCaption = Text;
 export const Confetti = withUnistyles(AnimatedLottieView);
 
 export const styles = StyleSheet.create((theme) => ({
+  /**
+   * The same quiet text link the empty deck uses under its buttons: centered,
+   * underlined, in the subtitle colour. The two buttons above are the pink.
+   */
   upsell: {
     alignItems: "center",
-    padding: theme.spacing[1],
+    justifyContent: "center",
+    minHeight: 44,
+    paddingRight: theme.spacing[4],
+    paddingLeft: theme.spacing[4],
+  },
+  upsellLabel: {
+    color: theme.colors.subtitle,
+    textAlign: "center",
+    textDecorationLine: "underline",
   },
   container: {
     backgroundColor: theme.colors.background,

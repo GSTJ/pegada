@@ -340,7 +340,11 @@ const NewMatch: React.FC = () => {
               onPress={handleUpsell}
               style={styles.upsell}
             >
-              <Text fontSize="xs" color="subtitle">
+              <Text
+                fontSize="sm"
+                fontWeight="medium"
+                style={styles.upsellLabel}
+              >
                 {t("ads.newMatchUpsell")}
               </Text>
             </PressableArea>
