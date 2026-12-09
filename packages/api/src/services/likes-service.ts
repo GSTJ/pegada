@@ -17,15 +17,16 @@ export const LIKES_PREVIEW_LIMIT = 6;
 
 /**
  * What a free account is allowed to learn about the dogs that liked it: that
- * they exist, how many there are, and what colour each tile is. Nothing here
- * identifies a dog, and nothing here can be used to look one up.
+ * they exist and how many there are. Nothing about any one of them leaves the
+ * server, not even a colour. The average colour of a photo is enough to match a
+ * tile against the deck, which serves every dog's full blurhash, so the client
+ * draws stock tiles and `previewCount` says how many.
  */
-export type LikesPreview = { blurhash: string | null };
-
 export type LikesReceivedLocked = {
   locked: true;
   count: number;
-  previews: LikesPreview[];
+  /** How many stock tiles to draw: the count, capped. Derived from the count alone. */
+  previewCount: number;
 };
 
 export type LikesReceivedUnlocked = {
@@ -55,39 +56,12 @@ const decodeCursor = (cursor: string) => {
   return { lastPositiveAt: new Date(Number(time)), id };
 };
 
-/**
- * Boil a blurhash down to its average colour.
- *
- * A blurhash is a header (the grid size and the AC scale), four characters of
- * average colour, then the detail. The deck serves the full hash for every dog
- * on it, so handing a free user the full hash of a dog that liked them would
- * let them match it against the deck and read off who it is. Keeping only the
- * average colour, as a 1x1 hash, leaves a tile that is still the right colour
- * and nothing worth comparing.
- */
-export const toAverageColorBlurhash = (blurhash: string | null) => {
-  if (!blurhash || !/^[\w#$%*+,\-.:;=?@[\]^{|}~]{6,}$/.test(blurhash)) {
-    return null;
-  }
-
-  return `00${blurhash.slice(2, 6)}`;
-};
-
 export class LikesService {
   /**
-   * The Likes You list for whoever is signed in. It resolves their dog and plan
-   * itself so no caller can pass a plan in, which is the whole point: the shape
-   * of the answer is decided here and nowhere upstream.
+   * Who is asking: their dog and their plan, read off the server's own records
+   * so no caller can pass either in.
    */
-  static async receivedForUser({
-    userId,
-    cursor,
-    limit = LIKES_PAGE_SIZE,
-  }: {
-    userId: string;
-    cursor?: string;
-    limit?: number;
-  }): Promise<LikesReceived> {
+  static async #resolve(userId: string) {
     const [user, dog] = await Promise.all([
       prisma.user.findFirst({
         where: { id: userId, deletedAt: null },
@@ -102,13 +76,37 @@ export class LikesService {
     if (!user) throw new AccountBlockedError();
     if (!dog) throw new DogProfileRequiredError();
 
-    return LikesService.received({
-      dogId: dog.id,
-      userId,
-      viewer: user,
-      cursor,
-      limit,
-    });
+    return { dogId: dog.id, viewer: user };
+  }
+
+  /**
+   * The Likes You list for whoever is signed in. It resolves their dog and plan
+   * itself so no caller can pass a plan in, which is the whole point: the shape
+   * of the answer is decided here and nowhere upstream.
+   */
+  static async receivedForUser({
+    userId,
+    cursor,
+    limit = LIKES_PAGE_SIZE,
+  }: {
+    userId: string;
+    cursor?: string;
+    limit?: number;
+  }): Promise<LikesReceived> {
+    const { dogId, viewer } = await LikesService.#resolve(userId);
+
+    return LikesService.received({ dogId, userId, viewer, cursor, limit });
+  }
+
+  /**
+   * Just the size of the list, for the tab badge. Same visibility rules as
+   * `received` (it is the same query), and it says nothing a free account is
+   * not already told by `received`, so it needs no plan check.
+   */
+  static async countForUser({ userId }: { userId: string }) {
+    const { dogId } = await LikesService.#resolve(userId);
+
+    return { count: await LikesService.#count({ dogId, userId }) };
   }
 
   static received({
@@ -144,7 +142,7 @@ export class LikesService {
    * `IN (SELECT "dogId" FROM "Image" WHERE status = ...)` over every image in
    * the table, where the deck's correlated `EXISTS` is an index-only probe of
    * `Image(dogId, status)` per candidate. With the `Interest(responderId,
-   * lastPositiveAt DESC, id)` index the page itself is one ordered range scan.
+   * lastPositiveAt, id)` index the page itself is one ordered range scan.
    *
    * Adoption, sample and showcase profiles are not a kind of Dog in this schema
    * and never send an Interest, so there is nothing to filter for them. If that
@@ -209,43 +207,13 @@ export class LikesService {
     dogId: string;
     userId: string;
   }): Promise<LikesReceivedLocked> {
-    const [count, rows] = await Promise.all([
-      LikesService.#count(scope),
-      prisma.$queryRaw<{ requesterId: string }[]>`
-        SELECT "Interest"."requesterId" ${LikesService.#receivedFrom(scope)}
-        ORDER BY "Interest"."lastPositiveAt" DESC, "Interest"."id" DESC
-        LIMIT ${LIKES_PREVIEW_LIMIT}
-      `,
-    ]);
-
-    // Dog ids stay in this function. The only thing read off each dog is the
-    // blurhash of its first photo, and it leaves here as an average colour.
-    const images =
-      rows.length > 0
-        ? await prisma.image.findMany({
-            where: {
-              dogId: { in: rows.map((row) => row.requesterId) },
-              status: IMAGE_STATUS.APPROVED,
-            },
-            orderBy: { position: "asc" },
-            select: { dogId: true, blurhash: true },
-          })
-        : [];
-    const firstBlurhash = new Map<string, string | null>();
-    for (const image of images) {
-      if (!firstBlurhash.has(image.dogId)) {
-        firstBlurhash.set(image.dogId, image.blurhash);
-      }
-    }
+    // One query, and nothing but a number comes out of it.
+    const count = await LikesService.#count(scope);
 
     return {
       locked: true,
       count,
-      previews: rows.map((row) => ({
-        blurhash: toAverageColorBlurhash(
-          firstBlurhash.get(row.requesterId) ?? null,
-        ),
-      })),
+      previewCount: Math.min(count, LIKES_PREVIEW_LIMIT),
     };
   }
 

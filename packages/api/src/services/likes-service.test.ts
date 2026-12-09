@@ -2,13 +2,8 @@ import prisma from "@pegada/database";
 import { breedData } from "@pegada/database/fixtures/breed-data";
 import { generateFakeUserWithDog } from "@pegada/database/fixtures/generate-fake-user-with-dog";
 import { PlanType, SwipeType } from "@prisma/client";
-import { decode, isBlurhashValid } from "blurhash";
 
-import {
-  LIKES_PREVIEW_LIMIT,
-  LikesService,
-  toAverageColorBlurhash,
-} from "./likes-service";
+import { LIKES_PREVIEW_LIMIT, LikesService } from "./likes-service";
 
 jest.setTimeout(30_000);
 
@@ -81,7 +76,7 @@ const setup = async (likers = 3) => {
 };
 
 describe("free accounts", () => {
-  it("get the real count and blurred tiles, and no dog identity", async () => {
+  it("get the real count and a tile count, and nothing from any dog", async () => {
     const { me, others } = await setup(3);
     await prisma.image.updateMany({
       where: { dogId: { in: others.map(({ dog }) => dog.id) } },
@@ -90,42 +85,52 @@ describe("free accounts", () => {
 
     const result = await LikesService.received(asViewer(me, PlanType.FREE));
 
-    expect(result).toEqual({
-      locked: true,
-      count: 3,
-      previews: [
-        { blurhash: "00HV6n" },
-        { blurhash: "00HV6n" },
-        { blurhash: "00HV6n" },
-      ],
-    });
+    // Exactly these keys and these values. A new field would have to be added
+    // here on purpose, which is the point of pinning the whole shape.
+    expect(result).toStrictEqual({ locked: true, count: 3, previewCount: 3 });
 
     // Belt and braces on the property that matters: nothing that names or
-    // locates a dog is anywhere in what a free account is handed.
+    // locates a dog is anywhere in what a free account is handed, and no part
+    // of a photo's blurhash, average colour included.
     const wire = JSON.stringify(result);
     for (const { dog, user } of others) {
       expect(wire).not.toContain(dog.id);
       expect(wire).not.toContain(user.id);
       expect(wire).not.toContain(dog.name);
+      expect(wire).not.toContain(dog.breed.name);
       for (const image of dog.images) expect(wire).not.toContain(image.url);
     }
-    expect(Object.keys(result)).toEqual(["locked", "count", "previews"]);
-    expect(
-      Object.keys(result.locked ? (result.previews[0] ?? {}) : {}),
-    ).toEqual(["blurhash"]);
+    expect(wire).not.toContain(FULL_BLURHASH.slice(0, 6));
+    expect(wire).not.toContain("blurhash");
   });
 
-  it("never hands out the full blurhash a deck card could be matched against", async () => {
-    const { me, others } = await setup(1);
+  it("send the same payload whatever the likers look like or the order they came in", async () => {
+    const { me, others } = await setup(4);
+    const viewer = asViewer(me, PlanType.FREE);
+    const likerIds = others.map(({ dog }) => dog.id);
+
     await prisma.image.updateMany({
-      where: { dogId: others[0]!.dog.id },
+      where: { dogId: { in: likerIds } },
       data: { blurhash: FULL_BLURHASH },
     });
+    const before = JSON.stringify(await LikesService.received(viewer));
 
-    const result = await LikesService.received(asViewer(me, PlanType.FREE));
+    // Reverse who liked first, and give every photo a different hash.
+    await Promise.all(
+      others.map(({ dog }, index) =>
+        prisma.interest.updateMany({
+          where: { requesterId: dog.id, responderId: me.dog.id },
+          data: { lastPositiveAt: new Date(Date.now() - (10 - index) * 60_000) },
+        }),
+      ),
+    );
+    await prisma.image.updateMany({
+      where: { dogId: { in: likerIds } },
+      data: { blurhash: "L6PZfSi_.AyE_3t7t7R**0o#DgR4" },
+    });
+    const after = JSON.stringify(await LikesService.received(viewer));
 
-    expect(JSON.stringify(result)).not.toContain(FULL_BLURHASH);
-    expect(JSON.stringify(result)).not.toContain(FULL_BLURHASH.slice(0, 12));
+    expect(after).toBe(before);
   });
 
   it("report an honest zero with no tiles", async () => {
@@ -133,7 +138,7 @@ describe("free accounts", () => {
 
     await expect(
       LikesService.received(asViewer(me, PlanType.FREE)),
-    ).resolves.toEqual({ locked: true, count: 0, previews: [] });
+    ).resolves.toStrictEqual({ locked: true, count: 0, previewCount: 0 });
   });
 
   it("see at most six tiles but the whole count", async () => {
@@ -141,19 +146,11 @@ describe("free accounts", () => {
 
     const result = await LikesService.received(asViewer(me, PlanType.FREE));
 
-    expect(result).toMatchObject({
+    expect(result).toStrictEqual({
       locked: true,
       count: LIKES_PREVIEW_LIMIT + 3,
+      previewCount: LIKES_PREVIEW_LIMIT,
     });
-    expect(result.locked && result.previews).toHaveLength(LIKES_PREVIEW_LIMIT);
-  });
-
-  it("get a tile without a colour when the photo has no blurhash", async () => {
-    const { me } = await setup(1);
-
-    await expect(
-      LikesService.received(asViewer(me, PlanType.FREE)),
-    ).resolves.toMatchObject({ previews: [{ blurhash: null }] });
   });
 
   it("cannot page: a cursor changes nothing", async () => {
@@ -237,6 +234,62 @@ describe("premium accounts", () => {
     expect(third.locked).toBe(false);
     if (third.locked) return;
     expect(third.items.map((dog) => dog.id)).toEqual([others[4]!.dog.id]);
+    expect(third.nextCursor).toBeNull();
+  });
+
+  it("page through likes that share a lastPositiveAt without repeating or skipping one", async () => {
+    const me = await generateFakeUserWithDog();
+    const others = [
+      await generateFakeUserWithDog(),
+      await generateFakeUserWithDog(),
+      await generateFakeUserWithDog(),
+    ];
+    // Two likes landing in the same millisecond, straddling the page boundary,
+    // with an older one behind them. Only the id tiebreak orders the pair.
+    const tied = new Date(Date.now() - 60_000);
+    await prisma.interest.createMany({
+      data: [
+        { from: others[0]!, at: tied },
+        { from: others[1]!, at: tied },
+        { from: others[2]!, at: new Date(tied.getTime() - 60_000) },
+      ].map(({ from, at }) => ({
+        requesterId: from.dog.id,
+        responderId: me.dog.id,
+        swipeType: SwipeType.INTERESTED,
+        lastPositiveAt: at,
+      })),
+    });
+    const rows = await prisma.interest.findMany({
+      where: { responderId: me.dog.id, lastPositiveAt: tied },
+      orderBy: { id: "desc" },
+    });
+    const expectedOrder = [
+      ...rows.map((row) => row.requesterId),
+      others[2]!.dog.id,
+    ];
+    const viewer = asViewer(me, PlanType.PREMIUM);
+
+    const first = await LikesService.received({ ...viewer, limit: 1 });
+    expect(first.locked).toBe(false);
+    if (first.locked) return;
+    const second = await LikesService.received({
+      ...viewer,
+      limit: 1,
+      cursor: first.nextCursor!,
+    });
+    expect(second.locked).toBe(false);
+    if (second.locked) return;
+    const third = await LikesService.received({
+      ...viewer,
+      limit: 1,
+      cursor: second.nextCursor!,
+    });
+    expect(third.locked).toBe(false);
+    if (third.locked) return;
+
+    expect(
+      [first, second, third].flatMap((page) => page.items.map((dog) => dog.id)),
+    ).toEqual(expectedOrder);
     expect(third.nextCursor).toBeNull();
   });
 });
@@ -403,22 +456,27 @@ describe("receivedForUser", () => {
   });
 });
 
-describe("toAverageColorBlurhash", () => {
-  it("keeps only the average colour, as a 1x1 hash", () => {
-    expect(toAverageColorBlurhash(FULL_BLURHASH)).toBe("00HV6n");
-  });
+describe("countForUser", () => {
+  it.each([PlanType.FREE, PlanType.PREMIUM])(
+    "gives a %s account only the count, by the same rules as the list",
+    async (plan) => {
+      const { me, others } = await setup(3);
+      await prisma.user.update({ where: { id: me.user.id }, data: { plan } });
+      await swipe(me, others[0]!, { type: SwipeType.NOT_INTERESTED });
 
-  it("produces a hash the blurhash decoder accepts", () => {
-    const hash = toAverageColorBlurhash(FULL_BLURHASH)!;
+      await expect(
+        LikesService.countForUser({ userId: me.user.id }),
+      ).resolves.toStrictEqual({ count: 2 });
+    },
+  );
 
-    expect(isBlurhashValid(hash)).toEqual({ result: true });
-    expect([...decode(hash, 1, 1)]).toEqual([151, 150, 149, 255]);
-  });
+  it("asks for a dog profile first", async () => {
+    const user = await prisma.user.create({
+      data: { email: "nodog-count@test.dev" },
+    });
 
-  it("returns null for nothing or for garbage", () => {
-    expect(toAverageColorBlurhash(null)).toBeNull();
-    expect(toAverageColorBlurhash("")).toBeNull();
-    expect(toAverageColorBlurhash("short")).toBeNull();
-    expect(toAverageColorBlurhash("has spaces in it!!")).toBeNull();
+    await expect(
+      LikesService.countForUser({ userId: user.id }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
   });
 });

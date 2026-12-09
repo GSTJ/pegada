@@ -100,10 +100,10 @@ it("gives a free user the count and nothing that identifies a dog", async () => 
   const response = await callerFor(me.user.id).likes.received();
   const wire = JSON.stringify(response);
 
-  expect(response).toEqual({
+  expect(response).toStrictEqual({
     locked: true,
     count: 3,
-    previews: expect.any(Array),
+    previewCount: 3,
   });
   for (const { dog, user } of others) {
     expect(wire).not.toContain(dog.id);
@@ -112,6 +112,24 @@ it("gives a free user the count and nothing that identifies a dog", async () => 
     expect(wire).not.toContain(user.email);
     for (const image of dog.images) expect(wire).not.toContain(image.url);
   }
+});
+
+it("gives a free user the badge count and only the count", async () => {
+  const { me } = await seedLikes(PlanType.FREE, 3);
+
+  await expect(callerFor(me.user.id).likes.count()).resolves.toStrictEqual({
+    count: 3,
+  });
+});
+
+it("rejects an anonymous caller on the count", async () => {
+  const caller = appRouter.createCaller(
+    createInnerTRPCContext({ session: null }),
+  );
+
+  await expect(caller.likes.count()).rejects.toMatchObject({
+    code: "UNAUTHORIZED",
+  });
 });
 
 it("cannot be talked into the full list by the request", async () => {

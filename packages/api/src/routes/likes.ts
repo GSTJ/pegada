@@ -24,4 +24,13 @@ export const likesRouter = createTRPCRouter({
         cursor: input?.cursor,
       }),
     ),
+
+  /**
+   * How many dogs are waiting, for the tab badge. A plain count with the same
+   * visibility rules as `received`, so the badge can poll often without paging
+   * through dogs it will never draw.
+   */
+  count: protectedProcedure.query(({ ctx }) =>
+    LikesService.countForUser({ userId: ctx.session.user.id }),
+  ),
 });
