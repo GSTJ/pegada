@@ -191,6 +191,22 @@ test("the property query only runs once the event names are known", async () => 
   assert.match(queries[3], /'Swipe'/);
 });
 
+test("truncated funnel payloads stop the run before a comment is written", async () => {
+  const world = fakeWorld();
+  const fetchImpl = (url, init) =>
+    JSON.parse(init.body ?? "{}").name?.endsWith("funnel property payloads")
+      ? json({ columns: ["event", "properties"], results: [] })
+      : world(url, init);
+  await assert.rejects(
+    runEventsAudit({ catalogue: CATALOGUE, env: ENV, fetchImpl, now: NOW }),
+    /Refusing incomplete property coverage/,
+  );
+  assert.equal(
+    world.calls.some((call) => !isPostHog(call.url)),
+    false,
+  );
+});
+
 test("a funnel event sent under another name is audited under that name", async () => {
   const fetchImpl = fakeWorld({ swipeName: "Swiped" });
   const result = await runEventsAudit({

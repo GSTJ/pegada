@@ -83,6 +83,14 @@ export async function runEventsAudit({
     buildPropertyPayloadsQuery(window, funnelNames),
   );
 
+  const expectedPayloads = totals
+    .filter((row) => funnelNames.includes(row.event))
+    .reduce((sum, row) => sum + Number(row.total), 0);
+  if (propertyPayloads.length !== expectedPayloads) {
+    throw new Error(
+      "Funnel payload count differs from event totals. Refusing incomplete property coverage.",
+    );
+  }
   const propertyKeys = countPropertyKeys(propertyPayloads);
 
   const body = buildReport({
