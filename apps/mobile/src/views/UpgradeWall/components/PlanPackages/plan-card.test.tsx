@@ -141,12 +141,15 @@ describe("in English", () => {
     await changeLanguage("en-US");
   });
 
-  it("quotes annual per week with the real charge below, a ribbon and the saving", () => {
+  it("leads annual with the billed amount, the per-week breakdown below, a ribbon and the saving", () => {
     const text = textOf(render(annual, 61));
 
     expect(text).toContain("Yearly");
+    expect(text).toContain("$39.99/yr");
     expect(text).toContain("$0.77/wk");
-    expect(text).toContain("billed $39.99/yr");
+    // The billed amount comes first, the breakdown follows it.
+    expect(text.indexOf("$39.99/yr")).toBeLessThan(text.indexOf("$0.77/wk"));
+    expect(text).not.toContain("billed");
     expect(text).toContain("Best value");
     expect(text).toContain("Save 61%");
   });
@@ -209,7 +212,7 @@ describe("in Brazilian Portuguese", () => {
     await changeLanguage("pt-BR");
   });
 
-  it("reads annual per week, with the trial in days", () => {
+  it("reads annual as the billed amount with a per-week breakdown, and the trial in days", () => {
     const brAnnual = withTrial(
       {
         ...annual,
@@ -223,8 +226,9 @@ describe("in Brazilian Portuguese", () => {
     );
     const text = textOf(render(brAnnual, 49));
 
+    expect(text).toContain("R$ 119,90/ano");
     expect(text).toContain("R$ 2,31/sem");
-    expect(text).toContain("cobrado R$ 119,90/ano");
+    expect(text).not.toContain("cobrado");
     expect(text).toContain("Melhor custo-benefício");
     expect(text).toContain("Economize 49%");
     expect(text).toContain("7 dias grátis");

@@ -45,7 +45,6 @@ export const getPeriodLabelKey = ({
 
 /** The keys the card passes to `t`, spelled out so a typo fails to compile. */
 type PlanLabelKey =
-  | "plans.card.billedYearly"
   | "plans.D"
   | "plans.M"
   | "plans.W"
@@ -57,7 +56,7 @@ type PlanLabelKey =
 
 type I18nLabel = {
   key: PlanLabelKey;
-  params: { price?: string; value?: number };
+  params: { value?: number };
 };
 
 /** The slice of a RevenueCat product the card prices itself from. */
@@ -78,18 +77,22 @@ export type PlanCardProduct = {
 export type PlanCardPricing = {
   /** The amount in the headline, exactly as the store formatted it. */
   price: string;
-  /** What follows the amount ("/wk"), null when the period is unknown. */
+  /** What follows the amount ("/yr"), null when the period is unknown. */
   suffix: I18nLabel | null;
-  /** The second line, "billed $39.99/yr", for a plan quoted per week. */
-  billed: I18nLabel | null;
+  /**
+   * The smaller line under the headline ("$0.77/wk"), for a plan that is
+   * billed up front but easier to compare per week. Never the headline.
+   */
+  breakdown: { price: string; suffix: I18nLabel } | null;
 };
 
 /**
  * What the headline of a plan card says, for each kind of plan.
  *
- * - Annual leads with the per-week price, so it sits against the weekly and
- *   monthly plans on one scale, with the real charge on a second line. If the
- *   store gave no per-week string it falls back to the per-month price.
+ * - Annual leads with the amount actually billed (`priceString` and "/yr"),
+ *   which is what the store charges and what Apple requires to be the most
+ *   prominent price. The per-week figure sits under it as a smaller breakdown,
+ *   falling back to per-month when the store gave no per-week string.
  * - Monthly reads "/mo" and weekly "/wk", each as the amount actually charged,
  *   with no conversion into another period.
  * - Anything else shows its own price and billing period.
@@ -105,44 +108,48 @@ export const getPlanCardPricing = (
 
   switch (packageType) {
     case "ANNUAL": {
-      const billed: I18nLabel = {
-        key: "plans.card.billedYearly",
-        params: { price: product.priceString },
-      };
+      const headline = {
+        price: product.priceString,
+        suffix: { key: "plans.Y", params: {} },
+      } as const;
 
       if (product.pricePerWeekString) {
         return {
-          billed,
-          price: product.pricePerWeekString,
-          suffix: { key: "plans.W", params: {} },
+          ...headline,
+          breakdown: {
+            price: product.pricePerWeekString,
+            suffix: { key: "plans.W", params: {} },
+          },
         };
       }
 
       if (product.pricePerMonthString) {
         return {
-          billed,
-          price: product.pricePerMonthString,
-          suffix: { key: "plans.M", params: {} },
+          ...headline,
+          breakdown: {
+            price: product.pricePerMonthString,
+            suffix: { key: "plans.M", params: {} },
+          },
         };
       }
 
-      return { billed: null, price: product.priceString, suffix: null };
+      return { ...headline, breakdown: null };
     }
     case "MONTHLY":
       return {
-        billed: null,
+        breakdown: null,
         price: product.priceString,
         suffix: { key: "plans.M", params: {} },
       };
     case "WEEKLY":
       return {
-        billed: null,
+        breakdown: null,
         price: product.priceString,
         suffix: { key: "plans.W", params: {} },
       };
     default:
       return {
-        billed: null,
+        breakdown: null,
         price: product.priceString,
         suffix: period ? getPeriodLabelKey(period) : null,
       };

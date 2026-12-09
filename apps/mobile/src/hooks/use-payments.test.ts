@@ -4,9 +4,25 @@
  * entitlement counts, and a missing cache entry reads as `unknown`.
  */
 
-import { QueryClient } from "@tanstack/react-query";
+import type { FC } from "react";
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const mockQueryClient = new QueryClient();
+
+// A pass-through spy, so the gating test can read the options each `useQuery`
+// call was made with. Server rendering never fetches, which makes the options
+// the only place `enabled` shows up.
+jest.mock<Record<string, unknown>>("@tanstack/react-query", () => {
+  const actual = jest.requireActual<typeof import("@tanstack/react-query")>(
+    "@tanstack/react-query",
+  );
+
+  return { ...actual, useQuery: jest.fn(actual.useQuery) };
+});
 
 jest.mock<Record<string, unknown>>("react-native", () => ({
   Alert: { alert: jest.fn() },
@@ -22,6 +38,8 @@ jest.mock<Record<string, unknown>>("react-native-purchases", () => ({
   default: {
     addCustomerInfoUpdateListener: jest.fn(),
     configure: jest.fn(),
+    getCustomerInfo: jest.fn(),
+    logIn: jest.fn(),
     logOut: jest.fn(),
     setLogLevel: jest.fn(async () => undefined),
   },
@@ -51,9 +69,23 @@ jest.mock<Record<string, unknown>>("@/services/query-client", () => ({
   },
 }));
 
-import { PaymentCacheKey } from "@/services/payments";
+import { useQuery } from "@tanstack/react-query";
+import Purchases from "react-native-purchases";
 
-import { getIsPremium, getPlanStatus } from "./use-payments";
+import {
+  OfferingsUnavailableError,
+  PaymentCacheKey,
+  payments,
+} from "@/services/payments";
+
+import {
+  getIsPremium,
+  getPlanStatus,
+  shouldRetryOfferings,
+  useCustomerInfo,
+  useCustomerPlan,
+  usePlanStatus,
+} from "./use-payments";
 
 const setCustomerInfo = (value: unknown) =>
   mockQueryClient.setQueryData([PaymentCacheKey.CustomerInfo], value);
@@ -91,5 +123,136 @@ describe("getPlanStatus", () => {
 
     expect(getPlanStatus()).toBe("premium");
     expect(getIsPremium()).toBe(true);
+  });
+});
+
+const mockLogIn = jest.mocked(Purchases.logIn);
+const mockGetCustomerInfo = jest.mocked(Purchases.getCustomerInfo);
+const mockUseQuery = jest.mocked(useQuery);
+
+const loginKey = [PaymentCacheKey.CustomerLogin];
+const customerInfoKey = [PaymentCacheKey.CustomerInfo];
+
+/** Runs the real `payments.logIn` against a Purchases that rejects it. */
+const failLogin = async () => {
+  mockLogIn.mockRejectedValue(new Error("network down"));
+
+  await mockQueryClient
+    .fetchQuery({ queryFn: payments.logIn, queryKey: loginKey, retry: false })
+    .catch(() => undefined);
+};
+
+const renderWithClient = (Probe: FC) =>
+  renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: mockQueryClient },
+      createElement(Probe),
+    ),
+  );
+
+const PlanRow: FC = () => {
+  const plan = useCustomerPlan();
+
+  if (plan.isLoading) return createElement("span", null, "loading");
+
+  return createElement("span", null, plan.data?.userPlan ?? "none");
+};
+
+describe("useCustomerInfo when the RevenueCat login fails", () => {
+  it("does not throw, and a plan row built on it renders free", async () => {
+    await failLogin();
+
+    // With the login failed, CustomerInfo is read as the anonymous user's.
+    mockGetCustomerInfo.mockResolvedValue({
+      entitlements: { active: {}, all: {} },
+    } as never);
+    await mockQueryClient.fetchQuery({
+      queryFn: payments.getCustomerInfo,
+      queryKey: customerInfoKey,
+    });
+
+    expect(mockQueryClient.getQueryState(loginKey)?.status).toBe("error");
+    expect(renderWithClient(PlanRow)).toBe("<span>FREE</span>");
+  });
+
+  it("reads a resolved null (nothing came back at all) as free", async () => {
+    await failLogin();
+
+    mockGetCustomerInfo.mockRejectedValue(new Error("offline"));
+    await mockQueryClient.fetchQuery({
+      queryFn: payments.getCustomerInfo,
+      queryKey: customerInfoKey,
+    });
+
+    expect(renderWithClient(PlanRow)).toBe("<span>FREE</span>");
+  });
+
+  it("reports loading, rather than suspending, until the login settles", () => {
+    const Probe: FC = () => {
+      const info = useCustomerInfo();
+
+      return createElement(
+        "span",
+        null,
+        `${info.isLoading}:${info.data === undefined}`,
+      );
+    };
+
+    expect(renderWithClient(Probe)).toBe("<span>true:true</span>");
+  });
+});
+
+describe("usePlanStatus gating on the login settling", () => {
+  /** The `enabled` flag the CustomerInfo query was last asked with. */
+  const customerInfoEnabled = () => {
+    const call = mockUseQuery.mock.calls
+      .map(([options]) => options as { enabled?: boolean; queryKey: unknown[] })
+      .filter((options) => options.queryKey[0] === PaymentCacheKey.CustomerInfo)
+      .at(-1);
+
+    return call?.enabled;
+  };
+
+  const Probe: FC = () => createElement("span", null, usePlanStatus());
+
+  it("holds CustomerInfo back, and reads unknown, while the login is pending", () => {
+    expect(renderWithClient(Probe)).toBe("<span>unknown</span>");
+    expect(customerInfoEnabled()).toBe(false);
+  });
+
+  it("asks for CustomerInfo once the login has succeeded", () => {
+    mockQueryClient.setQueryData(loginKey, { customerInfo: {} });
+
+    renderWithClient(Probe);
+
+    expect(customerInfoEnabled()).toBe(true);
+  });
+
+  it("asks for CustomerInfo once the login has failed all its retries", async () => {
+    await failLogin();
+
+    renderWithClient(Probe);
+
+    expect(customerInfoEnabled()).toBe(true);
+  });
+});
+
+describe("shouldRetryOfferings", () => {
+  it("retries a store error once", () => {
+    const error = new OfferingsUnavailableError("error");
+
+    expect(shouldRetryOfferings(0, error)).toBe(true);
+    expect(shouldRetryOfferings(1, error)).toBe(false);
+  });
+
+  it("never retries a timeout, so the error state shows after about 10s", () => {
+    expect(shouldRetryOfferings(0, new OfferingsUnavailableError("timeout"))).toBe(
+      false,
+    );
+  });
+
+  it("retries an unexpected error once", () => {
+    expect(shouldRetryOfferings(0, new Error("boom"))).toBe(true);
   });
 });

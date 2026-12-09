@@ -121,9 +121,10 @@ export const PlanCard: React.FC<PlanCardProps> = ({
             ? `/${t(pricing.suffix.key, pricing.suffix.params)}`
             : null}
         </Price>
-        {pricing.billed ? (
-          <Text color="subtitle" fontSize="sm">
-            {t(pricing.billed.key, pricing.billed.params)}
+        {pricing.breakdown ? (
+          <Text color="subtitle" fontSize="xs">
+            {pricing.breakdown.price}/
+            {t(pricing.breakdown.suffix.key, pricing.breakdown.suffix.params)}
           </Text>
         ) : null}
       </View>

@@ -47,10 +47,6 @@ const PlanList: React.FC<OfferingsProps> = ({
     offeringsData?.monthly ??
     packageList.find((pkg) => pkg.packageType === "MONTHLY");
 
-  const weeklyPackage =
-    offeringsData?.weekly ??
-    packageList.find((pkg) => pkg.packageType === "WEEKLY");
-
   // Yearly first: preselect the annual package when the offering has one, and
   // otherwise fall back to the first row in the list.
   // Both are stable references from the offerings query, so the effect below
@@ -63,10 +59,9 @@ const PlanList: React.FC<OfferingsProps> = ({
     }
   }, [defaultPackage, selectedPackage, setSelectedPackage]);
 
-  // What a year of paying as you go would cost against the yearly price.
+  // What a year of monthly charges would cost against the yearly price.
   const yearlySavingPercent = getYearlySavingPercent({
     monthlyPrice: monthlyPackage?.product.price,
-    weeklyPrice: weeklyPackage?.product.price,
     yearlyPrice: annualPackage?.product.price,
   });
 

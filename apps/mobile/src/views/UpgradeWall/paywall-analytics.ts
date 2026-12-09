@@ -11,19 +11,30 @@ type AnalyticsPackage = {
   };
 };
 
-const PAYWALL_TRIGGERS: readonly PaywallTrigger[] = [
-  "ad_close",
+/**
+ * The one canonical list of paywall triggers. The `PaywallTrigger` type in
+ * `@pegada/shared/analytics/events` is what keeps it honest: add or rename a
+ * trigger there and this list stops compiling until it matches.
+ */
+export const PAYWALL_TRIGGERS = [
   "like_limit",
+  "swipe_back",
+  "profile_plan",
   "likes_you",
   "new_match",
+  "remove_ads",
   "onboarding",
   "other",
-  "profile_plan",
-  "swipe_back",
-];
+] as const satisfies readonly PaywallTrigger[];
+
+// Fails to compile when a `PaywallTrigger` is missing from the list above.
+type MissingTrigger = Exclude<PaywallTrigger, (typeof PAYWALL_TRIGGERS)[number]>;
+export const assertEveryTriggerListed: [MissingTrigger] extends [never]
+  ? true
+  : never = true;
 
 export const isPaywallTrigger = (value: unknown): value is PaywallTrigger =>
-  PAYWALL_TRIGGERS.some((trigger) => trigger === value);
+  (PAYWALL_TRIGGERS as readonly unknown[]).includes(value);
 
 /**
  * The paywall route reads its trigger from a search param, which expo-router

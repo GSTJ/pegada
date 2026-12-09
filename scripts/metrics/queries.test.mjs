@@ -671,13 +671,13 @@ test("a breakdown can count only one stage of an event", () => {
 
   const query = buildBreakdownQuery(buildWindows(NOW), started);
   assert.match(query, /AND event = 'Upgrade'/);
-  assert.match(query, /AND toString\(properties\.type\) = 'start'/);
+  assert.match(query, /AND ifNull\(toString\(properties\.type\), ''\) = 'start'/);
 
   const success = buildBreakdownQuery(
     buildWindows(NOW),
     breakdownById("upgrade_success_trigger"),
   );
-  assert.match(success, /AND toString\(properties\.type\) = 'success'/);
+  assert.match(success, /AND ifNull\(toString\(properties\.type\), ''\) = 'success'/);
 
   // A breakdown with no `where` stays exactly as it was.
   assert.doesNotMatch(
@@ -702,4 +702,51 @@ test("a stage filter value is quoted, not interpolated", () => {
     where: { property: "type", value: "o'brien" },
   });
   assert.match(query, /= 'o\\'brien'/);
+});
+
+test("the funnel counts distinct people for started and succeeded", () => {
+  for (const id of ["upgrade_started_trigger", "upgrade_success_trigger"]) {
+    const query = buildBreakdownQuery(buildWindows(NOW), breakdownById(id));
+    assert.match(query, /count\(DISTINCT person_id\) AS total/);
+    assert.doesNotMatch(query, /count\(\) AS total/);
+  }
+
+  // Plain breakdowns still count events.
+  const plain = buildBreakdownQuery(
+    buildWindows(NOW),
+    breakdownById("paywall_trigger"),
+  );
+  assert.match(plain, /count\(\) AS total/);
+});
+
+test("the succeeded step leaves out sandbox and Maestro mock purchases", () => {
+  const query = buildBreakdownQuery(
+    buildWindows(NOW),
+    breakdownById("upgrade_success_trigger"),
+  );
+
+  assert.match(query, /AND ifNull\(toString\(properties\.source\), ''\) = 'store'/);
+  assert.match(
+    query,
+    /AND ifNull\(toString\(properties\.is_sandbox\), ''\) != 'true'/,
+  );
+
+  // Started is a tap, not a purchase, so it carries no store or sandbox filter.
+  const started = buildBreakdownQuery(
+    buildWindows(NOW),
+    breakdownById("upgrade_started_trigger"),
+  );
+  assert.doesNotMatch(started, /properties\.source/);
+  assert.doesNotMatch(started, /properties\.is_sandbox/);
+});
+
+test("a differs-from condition is quoted too", () => {
+  const query = buildBreakdownQuery(buildWindows(NOW), {
+    event: EVENTS.UPGRADE,
+    id: "x",
+    property: "trigger",
+    title: "x",
+    where: [{ property: "source", value: "o'brien", not: true }],
+  });
+  assert.match(query, /!= 'o\\'brien'/);
 });

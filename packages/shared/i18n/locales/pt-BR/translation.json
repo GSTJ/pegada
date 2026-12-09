@@ -423,7 +423,6 @@
     },
     "card": {
       "bestValue": "Melhor custo-benefício",
-      "billedYearly": "cobrado {{price}}/ano",
       "morePlans": "Mais planos",
       "trialDays_one": "{{count}} dia grátis",
       "trialDays_other": "{{count}} dias grátis",
