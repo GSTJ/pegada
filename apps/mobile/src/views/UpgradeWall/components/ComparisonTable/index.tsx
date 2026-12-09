@@ -56,15 +56,16 @@ const ComparisonRow: React.FC<{
 }> = ({ row }) => {
   const { t } = useTranslation();
 
-  // Variants are per component, so each row resolves its own highlight.
-  styles.useVariants({ highlighted: row.highlighted });
-
   return (
     <View
       testID={`upgrade-wall-comparison-${row.id}`}
       style={[styles.row, styles.dataRow]}
     >
-      <Text fontSize="sm" fontWeight="semibold" style={styles.label}>
+      <Text
+        fontSize="sm"
+        fontWeight={row.highlighted ? "bold" : "medium"}
+        style={styles.label}
+      >
         {t(row.labelKey)}
       </Text>
       <View style={styles.column}>
@@ -78,15 +79,17 @@ const ComparisonRow: React.FC<{
 };
 
 /**
- * Free against Premium, one row per benefit. The row for the reason the
- * paywall opened gets a tint, so someone who just ran out of likes sees the
- * likes row first.
+ * Free against Premium, one row per benefit, on a quiet card. The row for the
+ * reason the paywall opened leads the table in bold, so someone who just ran
+ * out of likes reads the likes row first.
  */
 export const ComparisonTable: React.FC<ComparisonTableProps> = ({
   trigger,
 }) => {
   const { t } = useTranslation();
-  const rows = getComparisonRows(trigger);
+  const rows = [...getComparisonRows(trigger)].sort(
+    (a, b) => Number(b.highlighted) - Number(a.highlighted),
+  );
 
   return (
     <View testID="upgrade-wall-comparison" style={styles.container}>
@@ -118,29 +121,26 @@ export const ComparisonTable: React.FC<ComparisonTableProps> = ({
 
 const styles = StyleSheet.create((theme) => ({
   container: {
-    gap: theme.spacing[1],
+    paddingTop: theme.spacing[1],
+    paddingBottom: theme.spacing[1],
+    borderTopLeftRadius: theme.radii.md,
+    borderTopRightRadius: theme.radii.md,
+    borderBottomRightRadius: theme.radii.md,
+    borderBottomLeftRadius: theme.radii.md,
+    backgroundColor: theme.colors.card,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingTop: theme.spacing[1.5],
-    paddingRight: theme.spacing[3],
-    paddingBottom: theme.spacing[1.5],
-    paddingLeft: theme.spacing[3],
+    minHeight: 44,
+    paddingTop: theme.spacing[2],
+    paddingRight: theme.spacing[2],
+    paddingBottom: theme.spacing[2],
+    paddingLeft: theme.spacing[4],
   },
   dataRow: {
-    borderTopLeftRadius: theme.radii.sm,
-    borderTopRightRadius: theme.radii.sm,
-    borderBottomRightRadius: theme.radii.sm,
-    borderBottomLeftRadius: theme.radii.sm,
-    variants: {
-      highlighted: {
-        true: {
-          backgroundColor: theme.colors.border,
-        },
-        default: {},
-      },
-    },
+    borderTopWidth: theme.stroke.sm,
+    borderTopColor: theme.colors.border,
   },
   label: {
     flexGrow: 1,

@@ -68,7 +68,6 @@ import {
   CloseButton,
   CloseIcon,
   GradientEffect,
-  Header,
   HeroImage,
   styles,
   Subtitle,
@@ -464,9 +463,9 @@ const UpgradeWall: React.FC = () => {
       })
     : null;
 
-  const paddingTop =
-    Platform.OS === "ios" ? theme.spacing[2] : insets.top + theme.spacing[2];
-  const headerHeight = 40 + paddingTop;
+  // On iOS the paywall is a sheet that starts below the status bar; Android
+  // draws it full screen, under the status bar.
+  const topInset = Platform.OS === "ios" ? 0 : insets.top;
 
   return (
     <View testID="upgrade-wall-screen" style={styles.container}>
@@ -479,7 +478,7 @@ const UpgradeWall: React.FC = () => {
           // The footer floats over the scroll, so its height is reserved here
           // and the last row can always scroll clear of it.
           paddingBottom: footerHeight + theme.spacing[4],
-          paddingTop: theme.spacing[3] + headerHeight,
+          paddingTop: topInset + theme.spacing[4],
         }}
       >
         <HeroImage
@@ -524,19 +523,16 @@ const UpgradeWall: React.FC = () => {
         <ComparisonTable trigger={paywallTrigger} />
       </ScrollView>
 
-      <Header
-        intensity={100}
-        style={[
-          styles.header,
-          {
-            height: headerHeight,
-            paddingTop,
-          },
-        ]}
+      {/* No header bar: with Restore down in the footer, a bar would hold
+          nothing but the close button. It floats over the hero's corner. */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.closeRow, { top: topInset + theme.spacing[6] }]}
       >
         <CloseButton
           testID="upgrade-wall-close"
           disabled={locked}
+          style={styles.closeOnHero}
           // Generous hitSlop — the visible target is 32x32 (theme.spacing[8])
           // which is below Apple's 44pt minimum; Maestro's tap-by-id resolves
           // to the *center* of the view, but human taps (and validator
@@ -551,7 +547,7 @@ const UpgradeWall: React.FC = () => {
         >
           <CloseIcon />
         </CloseButton>
-      </Header>
+      </View>
 
       <GradientEffect style={styles.gradientEffect} />
 

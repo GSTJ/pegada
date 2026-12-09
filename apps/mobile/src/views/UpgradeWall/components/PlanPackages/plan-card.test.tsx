@@ -141,7 +141,7 @@ describe("in English", () => {
     await changeLanguage("en-US");
   });
 
-  it("leads annual with the billed amount, the per-week breakdown below, a ribbon and the saving", () => {
+  it("leads annual with the billed amount, the per-week breakdown after it, and one ribbon with the saving", () => {
     const text = textOf(render(annual, 61));
 
     expect(text).toContain("Yearly");
@@ -150,8 +150,13 @@ describe("in English", () => {
     // The billed amount comes first, the breakdown follows it.
     expect(text.indexOf("$39.99/yr")).toBeLessThan(text.indexOf("$0.77/wk"));
     expect(text).not.toContain("billed");
-    expect(text).toContain("Best value");
     expect(text).toContain("Save 61%");
+    // One ribbon only: the saving says more than "Best value" when it exists.
+    expect(text).not.toContain("Best value");
+  });
+
+  it("falls back to the best value ribbon on annual when there is no saving to state", () => {
+    expect(textOf(render(annual))).toContain("Best value");
   });
 
   it("quotes monthly as the monthly charge, with no ribbon and no conversion", () => {
@@ -231,7 +236,7 @@ describe("in Brazilian Portuguese", () => {
     expect(text).toContain("R$ 119,90/ano");
     expect(text).toContain("R$ 2,31/sem");
     expect(text).not.toContain("cobrado");
-    expect(text).toContain("Melhor custo-benefício");
+    expect(text).not.toContain("Melhor custo-benefício");
     expect(text).toContain("Economize 49%");
     expect(text).toContain("7 dias grátis");
   });
