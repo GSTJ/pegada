@@ -36,8 +36,7 @@ type CopyBucket = keyof typeof COPY_KEYS;
 
 /**
  * `profile_plan` and `other` (and anything a caller invents) read the default
- * copy. Takes a plain string so the post-ad trigger works under either of its
- * names while the rename lands.
+ * copy. Takes a plain string so a trigger nobody has copy for still resolves.
  */
 export const getCopyBucket = (trigger: PaywallTrigger | string): CopyBucket => {
   switch (trigger) {

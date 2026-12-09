@@ -76,7 +76,7 @@ export const PREMIUM_BENEFITS: readonly BenefitRow[] = [
     labelKey: "plans.comparison.rows.noAds",
     free: () => ({ kind: "none" }),
     premium: { kind: "included" },
-    highlightFor: ["remove_ads", "ad_close"],
+    highlightFor: ["remove_ads"],
   },
 ];
 

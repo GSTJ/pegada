@@ -75,6 +75,12 @@ jest.mock<Record<string, unknown>>("./plan-card", () => {
   };
 });
 
+// The store lookup behind the trial badge is not what this file is about.
+jest.mock<Record<string, unknown>>(
+  "@/views/UpgradeWall/use-intro-eligibility",
+  () => ({ useIntroEligibilityMap: () => ({}) }),
+);
+
 const mockOfferings = { current: undefined as unknown };
 
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
