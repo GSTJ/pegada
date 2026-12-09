@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import prisma from "@pegada/database";
 import { Language } from "@pegada/shared/i18n/types/types";
 
@@ -61,7 +63,7 @@ type EventInput = {
   productId?: string | null;
   purchasedAt?: Date;
   countryCode?: string;
-  raw?: Record<string, unknown>;
+  raw?: Prisma.InputJsonObject;
 };
 
 const seedEvent = (userId: string | null, input: EventInput = {}) => {
@@ -426,7 +428,9 @@ describe("TrialReminderService.run", () => {
 
     expect(enqueuePushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: expect.stringContaining("cancel before then, in Google Play > Subscriptions."),
+        body: expect.stringContaining(
+          "cancel before then, in Google Play > Subscriptions.",
+        ),
       }),
     );
   });
@@ -596,7 +600,9 @@ describe("selection filters in the query", () => {
       seedUser(),
       seedUser(),
     ]);
-    const done = await seedEvent(reminded.id, { expirationAt: hoursFromNow(37) });
+    const done = await seedEvent(reminded.id, {
+      expirationAt: hoursFromNow(37),
+    });
     await claimTrialReminder(done.id, NOW);
     await seedEvent(cancelled.id, { expirationAt: hoursFromNow(37) });
     await seedEvent(cancelled.id, {

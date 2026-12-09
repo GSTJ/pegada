@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
-import i18n from "@/i18n";
 import { getTrcpContext } from "@/contexts/trcp-context";
+import i18n from "@/i18n";
 import { sendError } from "@/services/error-tracking";
 import { createLanguageSync } from "@/services/sync-language";
 

@@ -4,12 +4,12 @@ import { resolveRecipientLanguage } from "./recipient-language";
 
 describe("resolveRecipientLanguage", () => {
   it("prefers the recipient's own language over the sender's", () => {
-    expect(
-      resolveRecipientLanguage({ language: "en-US" }, Language.PtBr),
-    ).toBe(Language.EnUs);
-    expect(
-      resolveRecipientLanguage({ language: "pt-BR" }, Language.EnUs),
-    ).toBe(Language.PtBr);
+    expect(resolveRecipientLanguage({ language: "en-US" }, Language.PtBr)).toBe(
+      Language.EnUs,
+    );
+    expect(resolveRecipientLanguage({ language: "pt-BR" }, Language.EnUs)).toBe(
+      Language.PtBr,
+    );
   });
 
   it("prefers the recipient's language over their country", () => {

@@ -1,6 +1,5 @@
-import type { User } from "@prisma/client";
-
 import type { Language } from "@pegada/shared/i18n/types/types";
+import type { User } from "@prisma/client";
 
 import prisma from "@pegada/database";
 

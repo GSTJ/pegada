@@ -261,8 +261,7 @@ describe("re-engagement push", () => {
 
     const candidates = await selectUnansweredMatchCandidates(NOW);
     const byUser = new Map(
-      candidates
-        .map((candidate) => [candidate.userId, candidate]),
+      candidates.map((candidate) => [candidate.userId, candidate]),
     );
 
     const bodyFor = (lng: Language, name: string) =>
@@ -278,9 +277,13 @@ describe("re-engagement push", () => {
       bodyFor(Language.PtBr, partner.dog.name),
     );
     expect(byUser.get(english.user.id)?.title).toBe(
-      t("server:notification.reengagement.unansweredMatch.title", Language.EnUs, {
-        name: partner.dog.name,
-      }),
+      t(
+        "server:notification.reengagement.unansweredMatch.title",
+        Language.EnUs,
+        {
+          name: partner.dog.name,
+        },
+      ),
     );
   });
 });

@@ -257,7 +257,12 @@ export class ImageService {
           select: {
             name: true,
             user: {
-              select: { id: true, pushToken: true, language: true, country: true },
+              select: {
+                id: true,
+                pushToken: true,
+                language: true,
+                country: true,
+              },
             },
           },
         },
