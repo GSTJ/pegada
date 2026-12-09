@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import { CloseIcon, styles as pickerStyles } from "@/components/Picker/styles";
 import { Text } from "@/components/text";
 
-import { formatBannerDistance, getDeviceDistanceUnit } from "./distance-unit";
 import { dismissDistanceBanner } from "./dismissed-store";
+import { formatBannerDistance, getDeviceDistanceUnit } from "./distance-unit";
 import { DismissButton, styles } from "./styles";
 import { useDistanceBanner } from "./use-distance-banner";
 
