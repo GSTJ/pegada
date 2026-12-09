@@ -27,7 +27,9 @@ const eligibilityQuery = (pkg: PurchasesPackage) => ({
  * Whether the user can still claim this plan's free trial. False until the
  * store has answered, so the trial UI never flashes in and back out.
  */
-export const useIntroEligibility = (pkg: PurchasesPackage | null | undefined) => {
+export const useIntroEligibility = (
+  pkg: PurchasesPackage | null | undefined,
+) => {
   const query = useQuery({
     ...(pkg
       ? eligibilityQuery(pkg)

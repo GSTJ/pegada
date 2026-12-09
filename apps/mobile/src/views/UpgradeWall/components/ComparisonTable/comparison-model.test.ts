@@ -6,18 +6,18 @@ describe("getComparisonRows", () => {
   it("compares the free like limit against unlimited", () => {
     const likes = getComparisonRows("other").find((row) => row.id === "likes");
 
-    expect(likes?.free).toEqual({
+    expect(likes?.free).toStrictEqual({
       kind: "limit",
       value: FREE_DAILY_SWIPE_LIMIT,
     });
-    expect(likes?.premium).toEqual({ kind: "unlimited" });
+    expect(likes?.premium).toStrictEqual({ kind: "unlimited" });
   });
 
   it("includes seeing who liked your dog, which free does not get", () => {
     const row = getComparisonRows("other").find((r) => r.id === "likes_you");
 
-    expect(row?.free).toEqual({ kind: "none" });
-    expect(row?.premium).toEqual({ kind: "included" });
+    expect(row?.free).toStrictEqual({ kind: "none" });
+    expect(row?.premium).toStrictEqual({ kind: "included" });
   });
 
   it.each([
@@ -31,7 +31,7 @@ describe("getComparisonRows", () => {
       .filter((row) => row.highlighted)
       .map((row) => row.id);
 
-    expect(highlighted).toEqual([id]);
+    expect(highlighted).toStrictEqual([id]);
   });
 
   it("highlights nothing for a trigger with no row of its own", () => {

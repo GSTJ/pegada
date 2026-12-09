@@ -188,9 +188,11 @@ describe("in English", () => {
 
     expect(free).toContain("7 days free");
     // The offer exists, but the store says this user already used it.
-    expect(
-      textOf(render(withTrial(annual, freeWeek), undefined, false)),
-    ).not.toContain("free");
+    const alreadyUsed = textOf(
+      render(withTrial(annual, freeWeek), undefined, false),
+    );
+
+    expect(alreadyUsed).not.toContain("free");
     expect(discounted).not.toContain("free");
     expect(none).not.toContain("free");
   });

@@ -71,7 +71,8 @@ jest.mock<Record<string, unknown>>(
 
     return {
       __esModule: true,
-      default: () => createElement("a", { "data-testid": "restore" }, "Restore"),
+      default: () =>
+        createElement("a", { "data-testid": "restore" }, "Restore"),
     };
   },
 );
@@ -80,12 +81,14 @@ beforeAll(async () => {
   await initI18n(use(initReactI18next));
 });
 
-const render = (props: Partial<React.ComponentProps<typeof LegalFooter>> = {}) =>
+const render = (
+  props: Partial<React.ComponentProps<typeof LegalFooter>> = {},
+) =>
   renderToStaticMarkup(
     <LegalFooter periodSuffix="/yr" price="$39.99" trial={false} {...props} />,
   );
 
-it("shows the renewal sentence with the store price, Terms, Privacy and Restore", () => {
+test("shows the renewal sentence with the store price, Terms, Privacy and Restore", () => {
   const html = render();
 
   expect(html).toContain("Renews automatically at $39.99/yr until you cancel");
@@ -95,18 +98,18 @@ it("shows the renewal sentence with the store price, Terms, Privacy and Restore"
   expect(html).toContain('data-testid="restore"');
 });
 
-it("says the renewal follows the free trial when there is one", () => {
+test("says the renewal follows the free trial when there is one", () => {
   expect(render({ trial: true })).toContain("After the free trial");
 });
 
-it("leaves the renewal sentence out while no plan is picked, keeping the links", () => {
+test("leaves the renewal sentence out while no plan is picked, keeping the links", () => {
   const html = render({ price: null });
 
   expect(html).not.toContain("Renews automatically");
   expect(html).toContain('data-testid="upgrade-wall-terms"');
 });
 
-it("reads in Brazilian Portuguese", async () => {
+test("reads in Brazilian Portuguese", async () => {
   await changeLanguage("pt-BR");
 
   const html = render();

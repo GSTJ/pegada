@@ -46,7 +46,7 @@ describe("mapPurchaseError", () => {
   });
 });
 
-it("reads a PurchaseNotActiveError as not_active", () => {
+test("reads a PurchaseNotActiveError as not_active", () => {
   const error = new Error("charged, not active");
   error.name = "PurchaseNotActiveError";
 

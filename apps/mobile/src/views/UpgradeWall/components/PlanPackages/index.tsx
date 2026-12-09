@@ -11,10 +11,9 @@ import { PressableArea } from "@/components/pressable-area";
 import { Text } from "@/components/text";
 import { useOfferings } from "@/hooks/use-payments";
 import { styles as planPackagesStyles } from "@/views/UpgradeWall/components/PlanPackages/styles";
-
-import { OfferingsErrorBoundary } from "./offerings-error-boundary";
 import { useIntroEligibilityMap } from "@/views/UpgradeWall/use-intro-eligibility";
 
+import { OfferingsErrorBoundary } from "./offerings-error-boundary";
 import { PlanCard } from "./plan-card";
 import { getYearlySavingPercent } from "./saving-percent";
 import { partitionPlanPackages, sortPlanPackages } from "./sort-packages";

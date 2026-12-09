@@ -9,7 +9,7 @@ import { router } from "expo-router";
 
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useUnistyles } from "react-native-unistyles";
+import { StyleSheet, useUnistyles } from "react-native-unistyles";
 
 import { PressableArea } from "@/components/pressable-area";
 import { Text } from "@/components/text";
@@ -141,9 +141,7 @@ const RestorePurchases: React.FC<RestorePurchasesProps> = ({
           color={variant === "footer" ? "subtitle" : "text"}
           fontWeight="medium"
           fontSize={variant === "footer" ? "xs" : "sm"}
-          style={
-            variant === "footer" ? { textDecorationLine: "underline" } : undefined
-          }
+          style={variant === "footer" ? styles.underlined : undefined}
         >
           {t("plans.restorePurchases.restore")}
         </Text>
@@ -151,5 +149,9 @@ const RestorePurchases: React.FC<RestorePurchasesProps> = ({
     </PressableArea>
   );
 };
+
+const styles = StyleSheet.create({
+  underlined: { textDecorationLine: "underline" },
+});
 
 export default RestorePurchases;

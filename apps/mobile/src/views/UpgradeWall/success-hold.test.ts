@@ -11,14 +11,16 @@ afterEach(() => {
 const track = (promise: Promise<void>) => {
   const state = { closed: false };
 
-  promise.then(() => {
-    state.closed = true;
-  });
+  promise
+    .then(() => {
+      state.closed = true;
+    })
+    .catch(() => undefined);
 
   return state;
 };
 
-it("holds for the minimum even when the server answers at once", async () => {
+test("holds for the minimum even when the server answers at once", async () => {
   const { done } = holdSuccessOverlay(Promise.resolve({ confirmed: true }));
   const state = track(done);
 
@@ -29,7 +31,7 @@ it("holds for the minimum even when the server answers at once", async () => {
   expect(state.closed).toBe(true);
 });
 
-it("closes when the server answers between the minimum and the cap", async () => {
+test("closes when the server answers between the minimum and the cap", async () => {
   let answer: (value: unknown) => void = () => undefined;
   const activation = new Promise((resolve) => {
     answer = resolve;
@@ -44,8 +46,10 @@ it("closes when the server answers between the minimum and the cap", async () =>
   expect(state.closed).toBe(true);
 });
 
-it("gives up waiting at the cap while the activation keeps going", async () => {
-  const activation = new Promise(() => undefined);
+test("gives up waiting at the cap while the activation keeps going", async () => {
+  const activation = new Promise(() => {
+    // Never settles: the server never answers.
+  });
   const state = track(holdSuccessOverlay(activation).done);
 
   await jest.advanceTimersByTimeAsync(3400);
@@ -55,17 +59,19 @@ it("gives up waiting at the cap while the activation keeps going", async () => {
   expect(state.closed).toBe(true);
 });
 
-it("treats a failed activation as an answer", async () => {
-  const state = track(
-    holdSuccessOverlay(Promise.reject(new Error("offline"))).done,
-  );
+test("treats a failed activation as an answer", async () => {
+  const failed = Promise.reject(new Error("offline"));
+  const state = track(holdSuccessOverlay(failed).done);
 
   await jest.advanceTimersByTimeAsync(1600);
   expect(state.closed).toBe(true);
 });
 
-it("cancel closes it and clears the timers", async () => {
-  const { cancel, done } = holdSuccessOverlay(new Promise(() => undefined));
+test("cancel closes it and clears the timers", async () => {
+  const pending = new Promise(() => {
+    // Never settles: cancel is the only way out.
+  });
+  const { cancel, done } = holdSuccessOverlay(pending);
   const state = track(done);
 
   cancel();

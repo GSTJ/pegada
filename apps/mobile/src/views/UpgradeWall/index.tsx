@@ -1,4 +1,7 @@
-import type { PaywallExitReason } from "@pegada/shared/analytics/events";
+import type {
+  PaywallExitReason,
+  PaywallTrigger,
+} from "@pegada/shared/analytics/events";
 import type { CustomerInfo, PurchasesPackage } from "react-native-purchases";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,6 +32,10 @@ import { queryClient } from "@/services/query-client";
 import { ComparisonTable } from "@/views/UpgradeWall/components/ComparisonTable";
 import { LegalFooter } from "@/views/UpgradeWall/components/LegalFooter";
 import PlanPackages from "@/views/UpgradeWall/components/PlanPackages";
+import {
+  getPeriodDetails,
+  getPeriodLabelKey,
+} from "@/views/UpgradeWall/components/PlanPackages/plan-card-model";
 import { PurchaseSuccess } from "@/views/UpgradeWall/components/PurchaseSuccess";
 import { TrialTimeline } from "@/views/UpgradeWall/components/TrialTimeline";
 import {
@@ -55,10 +62,6 @@ import {
   getCachedIntroEligibility,
   useIntroEligibility,
 } from "@/views/UpgradeWall/use-intro-eligibility";
-import {
-  getPeriodDetails,
-  getPeriodLabelKey,
-} from "@/views/UpgradeWall/components/PlanPackages/plan-card-model";
 
 import {
   CancelAnytime,
@@ -89,11 +92,49 @@ const usePeriodSuffix = (pkg: PurchasesPackage | null | undefined) => {
   return `/${t(key, params)}`;
 };
 
+/**
+ * The headline and subtitle for this entry point: the translation, with the
+ * dog's name filled in, unless the current RevenueCat offering carries its own
+ * copy for the trigger (see `getCopyOverride`).
+ */
+const usePaywallCopy = (paywallTrigger: PaywallTrigger) => {
+  const { i18n, t } = useTranslation();
+
+  const { data: myDog } = api.myDog.get.useQuery(undefined, {
+    refetchOnMount: false,
+  });
+  // Shares its cache entry with the plan list's own offerings query.
+  const { data: offering } = useQuery({
+    queryFn: payments.getOfferings,
+    queryKey: [PaymentCacheKey.Offerings],
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+
+  const copyKeys = getCopyKeys(paywallTrigger);
+  const copyParams = { name: myDog?.name ?? t("plans.upgradeWall.yourDog") };
+  const copyOverride = getCopyOverride(
+    offering?.metadata,
+    paywallTrigger,
+    i18n.language,
+  );
+  const headline =
+    interpolateCopy(copyOverride.headline, copyParams) ??
+    t(copyKeys.headline, copyParams);
+  const subtitle =
+    interpolateCopy(copyOverride.subtitle, copyParams) ??
+    t(copyKeys.subtitle, copyParams);
+
+  return { headline, subtitle };
+};
+
 const UpgradeWall: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useUnistyles();
   const router = useRouter();
-  const { i18n, t } = useTranslation();
+  const { t } = useTranslation();
   const { activate } = usePremiumActivation();
 
   // Every caller passes its own reason (see the three `router.push` sites), so
@@ -409,32 +450,7 @@ const UpgradeWall: React.FC = () => {
 
   const [footerHeight, setFooterHeight] = useState(0);
 
-  const { data: myDog } = api.myDog.get.useQuery(undefined, {
-    refetchOnMount: false,
-  });
-  // Shares its cache entry with the plan list's own offerings query.
-  const { data: offering } = useQuery({
-    queryFn: payments.getOfferings,
-    queryKey: [PaymentCacheKey.Offerings],
-    refetchOnMount: false,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
-    retry: 1,
-  });
-
-  const copyKeys = getCopyKeys(paywallTrigger);
-  const copyParams = { name: myDog?.name ?? t("plans.upgradeWall.yourDog") };
-  const copyOverride = getCopyOverride(
-    offering?.metadata,
-    paywallTrigger,
-    i18n.language,
-  );
-  const headline =
-    interpolateCopy(copyOverride.headline, copyParams) ??
-    t(copyKeys.headline, copyParams);
-  const subtitle =
-    interpolateCopy(copyOverride.subtitle, copyParams) ??
-    t(copyKeys.subtitle, copyParams);
+  const { headline, subtitle } = usePaywallCopy(paywallTrigger);
 
   const product = selectedOffering?.product;
   const trialDays = product

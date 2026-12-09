@@ -23,9 +23,7 @@ describe("getTrialDays", () => {
   });
 
   it("leaves a month-long trial out, since the timeline counts days", () => {
-    expect(
-      getTrialDays({ ...freeWeek, periodUnit: "MONTH" }, true),
-    ).toBeNull();
+    expect(getTrialDays({ ...freeWeek, periodUnit: "MONTH" }, true)).toBeNull();
   });
 });
 
@@ -37,12 +35,12 @@ describe("getPurchaseLabels", () => {
       trialDays: 7,
     });
 
-    expect(labels.cta).toEqual({
+    expect(labels.cta).toStrictEqual({
       key: "plans.upgradeWall.cta.trial",
       params: { count: 7 },
     });
     expect(labels.priceLine.key).toBe("plans.upgradeWall.priceLine.trial");
-    expect(labels.priceLine.params).toEqual({
+    expect(labels.priceLine.params).toStrictEqual({
       count: 7,
       period: "/yr",
       price: "$39.99",
@@ -57,7 +55,7 @@ describe("getPurchaseLabels", () => {
     });
 
     expect(labels.cta.key).toBe("plans.upgradeWall.cta.continue");
-    expect(labels.cta.params).toEqual({ period: "/mo", price: "$7.99" });
+    expect(labels.cta.params).toStrictEqual({ period: "/mo", price: "$7.99" });
     expect(labels.priceLine.key).toBe(
       "plans.upgradeWall.priceLine.cancelAnytime",
     );
