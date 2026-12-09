@@ -101,7 +101,8 @@ export const CurrentPlanConfig = () => {
                 {` · ${t("profile.plan.upgradeToPremium")}`}
               </Config.Description>
             </Config.Description>
-          ) : userPlan ? (
+          ) : null}
+          {userPlan && !isFree ? (
             <Config.Description>{t(`plans.${userPlan}`)}</Config.Description>
           ) : null}
           {hasDate(status) ? (
@@ -138,7 +139,7 @@ export const CurrentPlanConfig = () => {
   );
 };
 
-const styles = StyleSheet.create((theme) => ({
+const styles = StyleSheet.create(() => ({
   planLoading: {
     width: 18,
     height: 18,
