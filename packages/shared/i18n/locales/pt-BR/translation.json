@@ -99,6 +99,10 @@
     "year": "{{unit}} ano",
     "years": "{{unit}} anos"
   },
+  "distance": {
+    "km": "{{value}} km",
+    "mi": "{{value}} mi"
+  },
   "dogProfile": {
     "profileInfoError": "⚠️ Oops. Tente novamente mais tarde.",
     "cancel": "Cancelar",
@@ -335,8 +339,12 @@
       "currentPlan": "Plano atual",
       "errorLoading": "Erro ao carregar o plano",
       "clickToRetry": "Tente novamente",
-      "upgradeToPremium": "Atualize para Premium",
-      "until": "Até {{date}}"
+      "upgradeToPremium": "Assinar Premium",
+      "freeBenefit": "Curtidas ilimitadas e sem anúncios",
+      "renews": "Renova em {{date}}",
+      "ends": "Termina em {{date}}",
+      "trialEnds": "Teste termina em {{date}}",
+      "manageSubscription": "Gerenciar assinatura"
     }
   },
   "plans": {

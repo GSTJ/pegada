@@ -99,6 +99,10 @@
     "year": "{{unit}} year",
     "years": "{{unit}} years"
   },
+  "distance": {
+    "km": "{{value}} km",
+    "mi": "{{value}} mi"
+  },
   "dogProfile": {
     "profileInfoError": "⚠️ Loading Error. Try again later.",
     "cancel": "Cancel",
@@ -376,7 +380,11 @@
       "errorLoading": "Error loading plan details",
       "clickToRetry": "Click to Retry",
       "upgradeToPremium": "Upgrade to Premium",
-      "until": "Until {{date}}"
+      "freeBenefit": "Unlimited likes and no ads",
+      "renews": "Renews on {{date}}",
+      "ends": "Ends on {{date}}",
+      "trialEnds": "Trial ends {{date}}",
+      "manageSubscription": "Manage subscription"
     }
   },
   "networkBoundary": {
