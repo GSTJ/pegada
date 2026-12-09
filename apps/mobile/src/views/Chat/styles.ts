@@ -16,6 +16,11 @@ export const styles = StyleSheet.create((theme) => ({
     flexBasis: 0,
     backgroundColor: theme.colors.background,
   },
+  maskedList: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+  },
   centeredView: {
     flexGrow: 1,
     flexShrink: 1,

@@ -35,7 +35,7 @@ const DogProfileInfo = ({
     getTrcpContext().dog.get.setData({ id: dogId }, dog);
     router.push({
       pathname: `${SceneName.Profile}/[id]`,
-      params: { matchId, id: dogId },
+      params: { matchId, id: dogId, source: "chat" },
     });
   };
 
@@ -67,7 +67,7 @@ const useNavigateToDogProfile = () => {
   return () =>
     router.push({
       pathname: `${SceneName.Profile}/[id]`,
-      params: { matchId: matchId ?? "", id: dogId as string },
+      params: { matchId: matchId ?? "", id: dogId as string, source: "chat" },
     });
 };
 

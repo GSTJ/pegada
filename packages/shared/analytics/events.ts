@@ -21,6 +21,7 @@ export const ANALYTICS_EVENTS = {
   APP_REVIEW: "App Review",
   APP_REVIEW_REQUEST: "App Review Request",
   APP_REVIEW_SKIPPED: "App Review Skipped",
+  CARD_PHOTO_BROWSED: "Card Photo Browsed",
   CHAT_OPENED: "Chat Opened",
   COMPLETE_DOG_PROFILE: "Complete Dog Profile",
   CREATE_DOG_PROFILE: "Create Dog Profile",
@@ -32,6 +33,7 @@ export const ANALYTICS_EVENTS = {
   DOG_LINK_OPENED: "Dog Link Opened",
   DOG_LINK_PROFILE_OPENED: "Dog Link Profile Opened",
   DOG_LINK_SIGN_IN_BANNER_SHOWN: "Dog Link Sign In Banner Shown",
+  DOG_PROFILE_VIEWED: "Dog Profile Viewed",
   EMPTY_DECK_ACTION_TAPPED: "Empty Deck Action Tapped",
   EMPTY_DECK_SHOWN: "Empty Deck Shown",
   FAKE_DOOR_NOTIFY_TOGGLED: "Fake Door Notify Toggled",
@@ -96,6 +98,22 @@ export type AnalyticsEventName =
 
 /** Where a swipe came from, so gesture and button rates can be compared. */
 export type SwipeSource = "button" | "gesture";
+
+/**
+ * Which surface opened a dog's full profile.
+ *
+ * `likes_you` is the Likes tab grid. `match` is reserved for the new-match
+ * screen, which does not open a profile today; it is in the union so the
+ * property does not change shape the day it does. `link` is a shared
+ * `/dog/<id>` link, kept apart from `deck` so a share does not inflate the
+ * browsing numbers.
+ */
+export type DogProfileSource =
+  | "chat"
+  | "deck"
+  | "likes_you"
+  | "link"
+  | "match";
 
 /** The three swipe outcomes, in the app's own words rather than the enum's. */
 export type SwipeKind = "like" | "maybe" | "pass";
@@ -320,7 +338,18 @@ export type MobileEventProperties = {
     reason: ReviewSkipReason;
     trigger: ReviewTrigger;
   };
-  [ANALYTICS_EVENTS.CHAT_OPENED]: { match_id: string };
+  /**
+   * One per tap on a card's photo edge that lands on an index the card has
+   * not shown before. Going back to a photo already seen does not count, so
+   * the number is how deep people look and not how much they fidget.
+   */
+  [ANALYTICS_EVENTS.CARD_PHOTO_BROWSED]: { index: number };
+  /**
+   * Fired once the conversation has loaded, not on mount, so `has_messages`
+   * separates matches somebody opened to say hello from the ones that were
+   * already talking.
+   */
+  [ANALYTICS_EVENTS.CHAT_OPENED]: { has_messages: boolean; match_id: string };
   [ANALYTICS_EVENTS.COMPLETE_DOG_PROFILE]: {
     has_birth_date: boolean;
     has_breed: boolean;
@@ -341,6 +370,11 @@ export type MobileEventProperties = {
   [ANALYTICS_EVENTS.DOG_LINK_OPENED]: { authenticated: boolean };
   [ANALYTICS_EVENTS.DOG_LINK_PROFILE_OPENED]: undefined;
   [ANALYTICS_EVENTS.DOG_LINK_SIGN_IN_BANNER_SHOWN]: undefined;
+  /** The full profile screen, once the dog has loaded. */
+  [ANALYTICS_EVENTS.DOG_PROFILE_VIEWED]: {
+    dog_id: string;
+    source: DogProfileSource;
+  };
   /**
    * One per tap on an empty deck action. The share ask on that screen is not
    * one of them: it reports through `Share Prompt Tapped`, so counting it
@@ -925,6 +959,7 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.APP_REVIEW,
   ANALYTICS_EVENTS.APP_REVIEW_REQUEST,
   ANALYTICS_EVENTS.APP_REVIEW_SKIPPED,
+  ANALYTICS_EVENTS.CARD_PHOTO_BROWSED,
   ANALYTICS_EVENTS.CHAT_OPENED,
   ANALYTICS_EVENTS.COMPLETE_DOG_PROFILE,
   ANALYTICS_EVENTS.CREATE_DOG_PROFILE,
@@ -935,6 +970,7 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.DOG_LINK_OPENED,
   ANALYTICS_EVENTS.DOG_LINK_PROFILE_OPENED,
   ANALYTICS_EVENTS.DOG_LINK_SIGN_IN_BANNER_SHOWN,
+  ANALYTICS_EVENTS.DOG_PROFILE_VIEWED,
   ANALYTICS_EVENTS.EMPTY_DECK_ACTION_TAPPED,
   ANALYTICS_EVENTS.EMPTY_DECK_SHOWN,
   ANALYTICS_EVENTS.FAKE_DOOR_NOTIFY_TOGGLED,
