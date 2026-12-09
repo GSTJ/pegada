@@ -96,9 +96,9 @@ export type SwipeSource = "button" | "gesture";
 /**
  * Which surface opened a dog's full profile.
  *
- * `match` and `likes_you` are reserved for the new-match screen and a likes
- * list, neither of which opens a profile today; they are in the union so the
- * property does not change shape the day one of them does. `link` is a shared
+ * `likes_you` is the Likes tab grid. `match` is reserved for the new-match
+ * screen, which does not open a profile today; it is in the union so the
+ * property does not change shape the day it does. `link` is a shared
  * `/dog/<id>` link, kept apart from `deck` so a share does not inflate the
  * browsing numbers.
  */
