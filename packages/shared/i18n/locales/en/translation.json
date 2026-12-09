@@ -322,7 +322,12 @@
       "noAdsDescription": "Enjoy the app without disruptions"
     },
     "restorePurchases": {
-      "restore": "Restore"
+      "restore": "Restore purchases",
+      "restoredTitle": "Premium restored",
+      "restoredMessage": "Welcome back. Premium is on for this account.",
+      "emptyTitle": "No purchases found",
+      "emptyMessage": "We couldn't find an active subscription for this Apple ID or Google account.",
+      "errorMessage": "We couldn't restore your purchases. Check your connection and try again."
     },
     "upgradeWall": {
       "getPremium": "Unlock Premium",

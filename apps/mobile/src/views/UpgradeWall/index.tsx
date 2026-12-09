@@ -1,3 +1,4 @@
+import type { PaywallExitReason } from "@pegada/shared/analytics/events";
 import type { CustomerInfo, PurchasesPackage } from "react-native-purchases";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -105,23 +106,27 @@ const UpgradeWall: React.FC = () => {
     latestOffering.current = selectedOffering;
   }, [selectedOffering]);
 
-  const trackDismissed = useCallback(() => {
-    if (hasExited.current) return;
-    hasExited.current = true;
+  const trackDismissed = useCallback(
+    (exitReason: PaywallExitReason = "system") => {
+      if (hasExited.current) return;
+      hasExited.current = true;
 
-    analytics.track({
-      event_type: "Paywall Dismissed",
-      event_properties: {
-        selected_package: latestOffering.current?.product.identifier ?? null,
-        seconds_on_screen: getSecondsOnScreen(mountedAt.current, Date.now()),
-        trigger: paywallTrigger,
-      },
-    });
-  }, [paywallTrigger]);
+      analytics.track({
+        event_type: "Paywall Dismissed",
+        event_properties: {
+          exit_reason: exitReason,
+          selected_package: latestOffering.current?.product.identifier ?? null,
+          seconds_on_screen: getSecondsOnScreen(mountedAt.current, Date.now()),
+          trigger: paywallTrigger,
+        },
+      });
+    },
+    [paywallTrigger],
+  );
 
   // Leaving without buying by any other route (swipe down, hardware back)
   // counts as a dismiss too.
-  useEffect(() => trackDismissed, [trackDismissed]);
+  useEffect(() => () => trackDismissed("system"), [trackDismissed]);
 
   // Fires for the user's own toggles only. The first selection is the
   // preselected plan, which is not a choice anybody made.
@@ -347,7 +352,14 @@ const UpgradeWall: React.FC = () => {
           },
         ]}
       >
-        <RestorePurchases disabled={locked} />
+        <RestorePurchases
+          disabled={locked}
+          // A restore that brings Premium back leaves the paywall too, and
+          // that is not a dismissal.
+          onRestored={() => {
+            hasExited.current = true;
+          }}
+        />
         <CloseButton
           testID="upgrade-wall-close"
           disabled={locked}
@@ -359,7 +371,7 @@ const UpgradeWall: React.FC = () => {
           // ~64x64 covers safe-area + finger drift without changing layout.
           hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
           onPress={() => {
-            trackDismissed();
+            trackDismissed("close_button");
             router.back();
           }}
         >
