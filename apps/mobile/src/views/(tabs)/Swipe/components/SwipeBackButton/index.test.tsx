@@ -83,10 +83,13 @@ jest.mock<Record<string, unknown>>("react-redux", () => ({
     }),
 }));
 
-jest.mock<Record<string, unknown>>("@/assets/images/SwipeBackArrow.svg", () => ({
-  __esModule: true,
-  default: () => null,
-}));
+jest.mock<Record<string, unknown>>(
+  "@/assets/images/SwipeBackArrow.svg",
+  () => ({
+    __esModule: true,
+    default: () => null,
+  }),
+);
 
 jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
   api: {

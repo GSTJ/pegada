@@ -171,8 +171,7 @@ describe("likes left", () => {
 describe("undoSwipe", () => {
   const shippedLimit = config.FREE_DAILY_LIKE_LIMIT;
 
-  const premium = () =>
-    generateFakeUserWithDog({}, { plan: PlanType.PREMIUM });
+  const premium = () => generateFakeUserWithDog({}, { plan: PlanType.PREMIUM });
 
   const undo = (requester: Person, responder: Person) =>
     new SwipeService({}).undoSwipe({

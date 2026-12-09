@@ -261,7 +261,10 @@ export class SwipeService {
           : null;
 
         if (!interest || !previous) {
-          return { undone: false, ...(await this.getLikeQuota({ userId, db: tx })) };
+          return {
+            undone: false,
+            ...(await this.getLikeQuota({ userId, db: tx })),
+          };
         }
 
         const swipedAt = new Date(previous.swipedAt);
@@ -321,13 +324,18 @@ export class SwipeService {
               lastPositiveAt: previous.lastPositiveAt
                 ? new Date(previous.lastPositiveAt)
                 : null,
-              deletedAt: previous.deletedAt ? new Date(previous.deletedAt) : null,
+              deletedAt: previous.deletedAt
+                ? new Date(previous.deletedAt)
+                : null,
               previousState: Prisma.DbNull,
             },
           });
         }
 
-        return { undone: true, ...(await this.getLikeQuota({ userId, db: tx })) };
+        return {
+          undone: true,
+          ...(await this.getLikeQuota({ userId, db: tx })),
+        };
       },
       { timeout: 10_000 },
     );
@@ -476,11 +484,7 @@ export class SwipeService {
             sendLikeNotification:
               canSendNotifications &&
               newlyCounted &&
-              (await SwipeService.claimLikePush(
-                tx,
-                requester.id,
-                responderId,
-              )),
+              (await SwipeService.claimLikePush(tx, requester.id, responderId)),
           };
         }
 
@@ -586,7 +590,8 @@ export class SwipeService {
           kind: "updated",
           swipedAt,
           swipeType: existingInterest.swipeType,
-          lastPositiveAt: existingInterest.lastPositiveAt?.toISOString() ?? null,
+          lastPositiveAt:
+            existingInterest.lastPositiveAt?.toISOString() ?? null,
           deletedAt: existingInterest.deletedAt?.toISOString() ?? null,
         }
       : { kind: "created", swipedAt };

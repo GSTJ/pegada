@@ -1,5 +1,5 @@
 import { initI18n } from "@pegada/shared/i18n/i18n";
-import { createInstance } from "i18next";
+import { createInstance, type TFunction } from "i18next";
 
 import { formatWaitLabel } from "./format-wait";
 
@@ -8,10 +8,7 @@ const translatorFor = async (lng: "en" | "pt-BR") => {
   await initI18n(i18n);
   await i18n.changeLanguage(lng);
 
-  return i18n.t.bind(i18n) as (
-    key: string,
-    options?: Record<string, unknown>,
-  ) => string;
+  return i18n.t.bind(i18n) as TFunction;
 };
 
 describe("formatWaitLabel", () => {

@@ -36,9 +36,9 @@ export const hasAttributePreferences = (
 ) =>
   Boolean(
     dog &&
-      (dog.preferredBreedId ||
-        dog.preferredColor ||
-        dog.preferredSize ||
-        dog.preferredMinAge ||
-        dog.preferredMaxAge),
+    (dog.preferredBreedId ||
+      dog.preferredColor ||
+      dog.preferredSize ||
+      dog.preferredMinAge ||
+      dog.preferredMaxAge),
   );

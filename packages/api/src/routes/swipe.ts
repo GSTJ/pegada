@@ -58,16 +58,11 @@ export const swipeRouter = createTRPCRouter({
 
       const { user, ...dog } = found;
 
-      return SuggestionService.getDeck(
-        dog,
-        input.limit,
-        input.notIn ?? [],
-        {
-          city: user.city,
-          latitude: user.latitude,
-          longitude: user.longitude,
-        },
-      );
+      return SuggestionService.getDeck(dog, input.limit, input.notIn ?? [], {
+        city: user.city,
+        latitude: user.latitude,
+        longitude: user.longitude,
+      });
     }),
   /**
    * The free allowance as it stands now, for the deck's first paint. After

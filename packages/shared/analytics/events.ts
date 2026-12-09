@@ -123,15 +123,18 @@ export type PermissionStatus = "denied" | "granted";
 export type ShareOption = "copy_link" | "link" | "story";
 
 /**
- * What the user picked on the empty swipe deck.
- *
- * One value, and it stays a union so a second action can be added without
- * the property changing shape in the warehouse. The screen's other control
+ * What the user picked on the empty swipe deck. A union, so an action can be
+ * added without the property changing shape in the warehouse. The screen's
+ * other control
  * is the share ask, and that reports through `Share Prompt Tapped` with the
  * `empty_deck` placement so it joins the rest of the share funnel rather
  * than forking a second one.
  */
-export type EmptyDeckAction = "notify_me" | "preferences" | "widen_radius";
+export type EmptyDeckAction =
+  | "loosen_filters"
+  | "notify_me"
+  | "preferences"
+  | "widen_radius";
 
 /**
  * Which scheduled nudge the re-engagement cron sent.

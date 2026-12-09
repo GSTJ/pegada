@@ -1180,7 +1180,9 @@ describe("SuggestionService radius steps", () => {
 
     test("climbs every bounded rung in one query", async () => {
       const { dog } = await viewer();
-      await Promise.all([10, 40, 90, 250].map((distance) => female(km(distance))));
+      await Promise.all(
+        [10, 40, 90, 250].map((distance) => female(km(distance))),
+      );
       const queries = jest.spyOn(prisma, "$queryRaw");
 
       const { items } = await SuggestionService.getDeck(dog, LIMIT, []);
@@ -1301,10 +1303,7 @@ describe("SuggestionService radius steps", () => {
     });
 
     test("sees across the antimeridian", async () => {
-      const { dog } = await viewer(
-        {},
-        { latitude: 0, longitude: 179.9 },
-      );
+      const { dog } = await viewer({}, { latitude: 0, longitude: 179.9 });
       // 0.2 degrees of longitude on the equator, about 22 km, on the other side.
       const across = await female({ latitude: 0, longitude: -179.9 });
 
@@ -1316,10 +1315,7 @@ describe("SuggestionService radius steps", () => {
     });
 
     test("sees across a pole", async () => {
-      const { dog } = await viewer(
-        {},
-        { latitude: 89.9, longitude: 0 },
-      );
+      const { dog } = await viewer({}, { latitude: 89.9, longitude: 0 });
       // Same latitude, the opposite meridian: 0.2 degrees over the pole.
       const across = await female({ latitude: 89.9, longitude: 180 });
 
@@ -1343,8 +1339,7 @@ describe("SuggestionService radius steps", () => {
         [45, 55].flatMap((distance) =>
           bearings.map(({ dLat, dLng }) =>
             female({
-              latitude:
-                HOME.latitude + (dLat * distance) / KM_PER_DEGREE,
+              latitude: HOME.latitude + (dLat * distance) / KM_PER_DEGREE,
               longitude:
                 HOME.longitude +
                 (dLng * distance) /

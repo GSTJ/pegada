@@ -203,14 +203,14 @@ describe("a swipe in flight", () => {
   };
 
   const deferred = <T>() => {
-    let resolve!: (value: T) => void;
-    let reject!: (reason: unknown) => void;
-    const promise = new Promise<T>((res, rej) => {
-      resolve = res;
-      reject = rej;
+    let settle!: (value: T) => void;
+    let fail!: (reason: unknown) => void;
+    const promise = new Promise<T>((resolve, reject) => {
+      settle = resolve;
+      fail = reject;
     });
 
-    return { promise, reject, resolve };
+    return { promise, reject: fail, resolve: settle };
   };
 
   it("keeps the rewind off until the server has answered the swipe", async () => {
