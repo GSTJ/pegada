@@ -314,7 +314,18 @@ describe("the ad request slot", () => {
 describe("selectAdRequest", () => {
   const keywords = ["dog"];
 
-  it("builds a real interstitial only for a confirmed free user", () => {
+  // Whether a request is the real one is read from what it does, not from what
+  // it is made of: the real one puts the ad up, the inert one never touches it.
+  const showsAnAd = async (request: ReturnType<typeof selectAdRequest>) => {
+    mockAd.show.mockClear();
+    mockAd.loaded = true;
+
+    await request.safeLoadAndShow();
+
+    return mockAd.show.mock.calls.length > 0;
+  };
+
+  it("builds a real interstitial only for a confirmed free user", async () => {
     const request = selectAdRequest(
       createAdRequestSlot(),
       "free",
@@ -322,7 +333,7 @@ describe("selectAdRequest", () => {
       keywords,
     );
 
-    expect(request.interstitial).toBe(mockAd);
+    await expect(showsAnAd(request)).resolves.toBe(true);
   });
 
   it.each(["unknown", "premium"] as const)(
@@ -335,28 +346,26 @@ describe("selectAdRequest", () => {
         keywords,
       );
 
-      expect(request.interstitial).not.toBe(mockAd);
-      await expect(request.safeLoadAndShow()).resolves.toBeUndefined();
-      expect(mockAd.show).not.toHaveBeenCalled();
+      await expect(showsAnAd(request)).resolves.toBe(false);
     },
   );
 
-  it("swaps in the real interstitial when unknown resolves to free", () => {
+  it("swaps in the real interstitial when unknown resolves to free", async () => {
     const slot = createAdRequestSlot();
 
     const whileUnknown = selectAdRequest(slot, "unknown", AD_IDS, keywords);
     const afterResolve = selectAdRequest(slot, "free", AD_IDS, keywords);
 
-    expect(whileUnknown.interstitial).not.toBe(mockAd);
-    expect(afterResolve.interstitial).toBe(mockAd);
+    await expect(showsAnAd(whileUnknown)).resolves.toBe(false);
+    await expect(showsAnAd(afterResolve)).resolves.toBe(true);
   });
 
-  it("swaps the real interstitial out after an upgrade", () => {
+  it("swaps the real interstitial out after an upgrade", async () => {
     const slot = createAdRequestSlot();
 
     selectAdRequest(slot, "free", AD_IDS, keywords);
     const afterUpgrade = selectAdRequest(slot, "premium", AD_IDS, keywords);
 
-    expect(afterUpgrade.interstitial).not.toBe(mockAd);
+    await expect(showsAnAd(afterUpgrade)).resolves.toBe(false);
   });
 });
