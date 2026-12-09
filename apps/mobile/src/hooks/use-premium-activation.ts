@@ -1,3 +1,5 @@
+import type { ActivationResult, ActivationSource } from "./premium-activation";
+
 import { useCallback } from "react";
 
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
@@ -5,11 +7,10 @@ import { useDispatch } from "react-redux";
 
 import { api } from "@/contexts/trpc-provider";
 import { analytics } from "@/services/analytics";
-import { endLikeLimitLiveStatus } from "@/services/live-status";
 import { sendError } from "@/services/error-tracking";
+import { endLikeLimitLiveStatus } from "@/services/live-status";
 import { Actions } from "@/store/reducers";
 
-import type { ActivationResult, ActivationSource } from "./premium-activation";
 import { runPremiumActivation } from "./premium-activation";
 
 /**

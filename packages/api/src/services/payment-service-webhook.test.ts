@@ -445,7 +445,9 @@ describe("refunds", () => {
       premiumUntil: LIFETIME_PREMIUM_UNTIL,
     });
 
-    await deliver(stamped(revenuecat.refund("evt_refund_life", user.id), T2, T2));
+    await deliver(
+      stamped(revenuecat.refund("evt_refund_life", user.id), T2, T2),
+    );
 
     await expect(read(user.id)).resolves.toMatchObject({
       plan: PlanType.FREE,
@@ -481,7 +483,9 @@ describe("refunds", () => {
       planEventAt: new Date(T3),
     });
 
-    await deliver(stamped(revenuecat.refund("evt_refund_old", user.id), T2, T2));
+    await deliver(
+      stamped(revenuecat.refund("evt_refund_old", user.id), T2, T2),
+    );
 
     await expect(read(user.id)).resolves.toMatchObject({
       plan: PlanType.PREMIUM,
@@ -602,7 +606,10 @@ describe("transfers", () => {
       stubEntitlement(null);
 
       await deliver(
-        at(revenuecat.transfer("evt_transfer_inactive", [from.id], [to.id]), T2),
+        at(
+          revenuecat.transfer("evt_transfer_inactive", [from.id], [to.id]),
+          T2,
+        ),
       );
 
       await expect(read(to.id)).resolves.toMatchObject({
