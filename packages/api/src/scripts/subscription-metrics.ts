@@ -8,8 +8,11 @@ import { getSubscriptionMetrics } from "../services/subscription-metrics-service
  *   pnpm api metrics:subscriptions
  *   pnpm api metrics:subscriptions --from 2026-09-01 --to 2026-09-30
  *
- * Prints the counts as JSON and exits. Sandbox events are left out unless
- * `--include-sandbox` is passed.
+ * Prints the counts as JSON and exits: the lifecycle counts, active
+ * subscribers, MRR (USD), revenue by product and currency, net new, churn and
+ * trial to paid rate. `autoRenewOff` is subscribers who turned auto renew off
+ * and still have access; it is not churn, `churned` is. Sandbox events are left
+ * out unless `--include-sandbox` is passed.
  */
 
 const DAYS = 30;
