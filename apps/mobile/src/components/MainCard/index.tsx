@@ -20,10 +20,10 @@ import { analytics } from "@/services/analytics";
 import { haptics } from "@/services/haptics";
 import { SceneName } from "@/types/scene-name";
 
-import { createPhotoBrowseTracker } from "./photo-browse-tracker";
 import Distance from "./components/Distance";
 import Pagination from "./components/Pagination";
 import PersonalInfo from "./components/PersonalInfo";
+import { createPhotoBrowseTracker } from "./photo-browse-tracker";
 import { Container, Picture, Scrim, styles } from "./styles";
 
 const EDGE_TILT = 0.8;

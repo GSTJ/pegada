@@ -102,12 +102,7 @@ export type SwipeSource = "button" | "gesture";
  * `/dog/<id>` link, kept apart from `deck` so a share does not inflate the
  * browsing numbers.
  */
-export type DogProfileSource =
-  | "chat"
-  | "deck"
-  | "likes_you"
-  | "link"
-  | "match";
+export type DogProfileSource = "chat" | "deck" | "likes_you" | "link" | "match";
 
 /** The three swipe outcomes, in the app's own words rather than the enum's. */
 export type SwipeKind = "like" | "maybe" | "pass";
