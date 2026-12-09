@@ -256,7 +256,11 @@ export type SharePromptPlacement = "empty_deck" | "first_match";
  * above share the user's own dog too, so `is_own_dog` on its own can no longer
  * tell a prompted share from the profile button.
  */
-export type ShareSource = SharePromptPlacement | "dog_profile" | "own_profile";
+export type ShareSource =
+  | SharePromptPlacement
+  | "dog_profile"
+  | "likes_you"
+  | "own_profile";
 
 /**
  * Where `/store` sent a visitor, picked from the user agent. Mirrors

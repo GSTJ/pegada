@@ -20,8 +20,8 @@ tags:
 # full diagnosis). EditProfile input testIDs DO work because they back
 # onto plain RN TextInput primitives whose accessibility labels the
 #
-#   - Profile tab            : 83%, 95% (rightmost bottom-tab icon - same as 21/22/23/26)
-#   - Swipe tab              : 17%, 95% (leftmost bottom-tab icon)
+#   - Profile tab            : id "tab-profile" (last bottom-tab icon)
+#   - Swipe tab              : id "tab-swipe" (first bottom-tab icon)
 #     (same scroll gesture as flow 26: 50%,80% -> 50%,30% duration 500ms)
 - launchApp:
     clearState: true

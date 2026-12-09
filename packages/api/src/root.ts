@@ -4,6 +4,7 @@ import { dogRouter } from "./routes/dog";
 import { echoRouter } from "./routes/echo";
 import { featureInterestRouter } from "./routes/feature-interest";
 import { imageRouter } from "./routes/image";
+import { likesRouter } from "./routes/likes";
 import { matchRouter } from "./routes/match";
 import { messageRouter } from "./routes/message";
 import { myDogRouter } from "./routes/my-dog";
@@ -27,6 +28,7 @@ export const appRouter = createTRPCRouter({
   payment: paymentRouter,
   featureInterest: featureInterestRouter,
   report: reportRouter,
+  likes: likesRouter,
 });
 
 // export type definition of API
