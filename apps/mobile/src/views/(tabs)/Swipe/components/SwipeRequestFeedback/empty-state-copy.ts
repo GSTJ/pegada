@@ -4,6 +4,8 @@ type EmptyStateInput = {
   city: string | null | undefined;
   /** Dogs within 25 km, for the sparse message. */
   nearby: number;
+  /** That 25 km, already in the device's unit: "25 km" or "16 mi". */
+  nearbyRadius: string;
 };
 
 type Copy<Key extends string, Params = undefined> = Params extends undefined
@@ -19,7 +21,10 @@ type TitleCopy =
 type DescriptionCopy =
   | Copy<"swipeRequestFeedback.emptyDescription">
   | Copy<"swipeRequestFeedback.filtersDescription">
-  | Copy<"swipeRequestFeedback.sparseCount", { count: number }>
+  | Copy<
+      "swipeRequestFeedback.sparseCount",
+      { count: number; distance: string }
+    >
   | Copy<"swipeRequestFeedback.sparseFirst">;
 
 const getSparseTitle = (city: string | null | undefined): TitleCopy =>
@@ -27,9 +32,15 @@ const getSparseTitle = (city: string | null | undefined): TitleCopy =>
     ? { key: "swipeRequestFeedback.sparseTitle", params: { city } }
     : { key: "swipeRequestFeedback.sparseTitleNoCity" };
 
-const getSparseDescription = (nearby: number): DescriptionCopy =>
+const getSparseDescription = (
+  nearby: number,
+  nearbyRadius: string,
+): DescriptionCopy =>
   nearby > 0
-    ? { key: "swipeRequestFeedback.sparseCount", params: { count: nearby } }
+    ? {
+        key: "swipeRequestFeedback.sparseCount",
+        params: { count: nearby, distance: nearbyRadius },
+      }
     : { key: "swipeRequestFeedback.sparseFirst" };
 
 /** The headline of the empty deck, from why the server says it is empty. */
@@ -44,11 +55,12 @@ export const getEmptyTitle = ({ reason, city }: EmptyStateInput): TitleCopy => {
 export const getEmptyDescription = ({
   reason,
   nearby,
+  nearbyRadius,
 }: EmptyStateInput): DescriptionCopy => {
   if (reason === "filters") {
     return { key: "swipeRequestFeedback.filtersDescription" };
   }
-  if (reason === "sparse") return getSparseDescription(nearby);
+  if (reason === "sparse") return getSparseDescription(nearby, nearbyRadius);
 
   return { key: "swipeRequestFeedback.emptyDescription" };
 };

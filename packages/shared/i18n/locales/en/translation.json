@@ -441,12 +441,12 @@
     "preferencesLink": "Adjust preferences",
     "shareButtonFemale": "Share {{name}}",
     "shareButtonMale": "Share {{name}}",
-    "sparseCount_one": "{{count}} dog within 25 km",
-    "sparseCount_other": "{{count}} dogs within 25 km",
+    "sparseCount_one": "{{count}} dog within {{distance}}",
+    "sparseCount_other": "{{count}} dogs within {{distance}}",
     "sparseFirst": "Be the first dog here",
     "sparseTitle": "You're early in {{city}}",
     "sparseTitleNoCity": "You're early here",
-    "widenButton": "Show dogs up to {{km}} km"
+    "widenButton": "Show dogs up to {{distance}}"
   },
   "themes": {
     "automatic": "Automatic",

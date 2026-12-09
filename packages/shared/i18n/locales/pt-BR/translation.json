@@ -441,12 +441,12 @@
     "preferencesLink": "Ajustar preferências",
     "shareButtonFemale": "Compartilhar a {{name}}",
     "shareButtonMale": "Compartilhar o {{name}}",
-    "sparseCount_one": "{{count}} doguinho a até 25 km",
-    "sparseCount_other": "{{count}} doguinhos a até 25 km",
+    "sparseCount_one": "{{count}} doguinho a até {{distance}}",
+    "sparseCount_other": "{{count}} doguinhos a até {{distance}}",
     "sparseFirst": "Seja o primeiro doguinho por aqui",
     "sparseTitle": "Você chegou cedo em {{city}}",
     "sparseTitleNoCity": "Você chegou cedo por aqui",
-    "widenButton": "Mostrar até {{km}} km"
+    "widenButton": "Mostrar até {{distance}}"
   },
   "themes": {
     "automatic": "Automático",
