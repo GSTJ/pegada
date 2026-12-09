@@ -69,7 +69,7 @@ const FeedbackCard: React.FC<FeedbackCardProps> = ({
   return (
     <Container isFirst={isFirst}>
       <AbsolutePosition pointerEvents="auto">
-        <StyledMainCard dog={dog} />
+        <StyledMainCard dog={dog} isTopCard={isFirst} />
       </AbsolutePosition>
       <AbsolutePosition style={maybeOpacity}>
         <MaybeFeedback />

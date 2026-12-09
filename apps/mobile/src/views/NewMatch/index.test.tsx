@@ -344,6 +344,52 @@ describe("NewMatch exits", () => {
   });
 });
 
+describe("pressing an exit twice", () => {
+  it("runs Keep Swiping once when it is pressed again while the ad is up", async () => {
+    render();
+
+    const first = mockHandlers.get("new-match-skip")?.();
+    const second = mockHandlers.get("new-match-skip")?.();
+
+    await Promise.all([first, second]);
+
+    expect(mockSafeLoadAndShow).toHaveBeenCalledTimes(1);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs Send a message once when it is pressed twice", async () => {
+    render();
+    await settle();
+
+    await mockHandlers.get("new-match-send")?.();
+    await mockHandlers.get("new-match-send")?.();
+
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores the upsell while an exit is on its way", async () => {
+    render();
+
+    const skipping = mockHandlers.get("new-match-skip")?.();
+
+    await mockHandlers.get("new-match-upsell")?.();
+    await skipping;
+
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("still lets the user keep swiping after coming back from the upsell", async () => {
+    render();
+    await settle();
+
+    await mockHandlers.get("new-match-upsell")?.();
+    await mockHandlers.get("new-match-skip")?.();
+
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the interstitial on Keep Swiping", () => {
   it("shows the ad before popping when the frequency cap allows one", async () => {
     render();

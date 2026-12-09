@@ -8,39 +8,63 @@ jest.mock<Record<string, unknown>>("expo-image", () => ({
   },
 }));
 
-import { getPhotoUrls, prefetchPhotos } from "./prefetch-photos";
+import {
+  getNextPhotoUrl,
+  getPrefetchUrls,
+  prefetchPhotos,
+} from "./prefetch-photos";
 
 beforeEach(() => {
   mockPrefetch.mockClear();
   mockPrefetch.mockResolvedValue(true);
 });
 
-describe("getPhotoUrls", () => {
-  it("keeps every photo, in order", () => {
-    expect(
-      getPhotoUrls([{ url: "https://a/1" }, { url: "https://a/2" }]),
-    ).toStrictEqual(["https://a/1", "https://a/2"]);
+describe("getNextPhotoUrl", () => {
+  const images = [{ url: "https://a/1" }, { url: "https://a/2" }, {}];
+
+  it("returns the photo after the current one", () => {
+    expect(getNextPhotoUrl(images, 0)).toBe("https://a/2");
   });
 
-  it("drops empty and repeated urls", () => {
-    expect(
-      getPhotoUrls([
-        { url: "https://a/1" },
-        { url: "" },
-        { url: null },
-        {},
-        { url: "https://a/1" },
-      ]),
-    ).toStrictEqual(["https://a/1"]);
+  it("returns nothing on the last photo", () => {
+    expect(getNextPhotoUrl(images, 2)).toBeUndefined();
+    expect(getNextPhotoUrl(images, 5)).toBeUndefined();
+  });
+
+  it("returns nothing when the next photo has no url", () => {
+    expect(getNextPhotoUrl(images, 1)).toBeUndefined();
   });
 
   it("copes with a card that has no images", () => {
-    expect(getPhotoUrls(undefined)).toStrictEqual([]);
+    expect(getNextPhotoUrl(undefined, 0)).toBeUndefined();
+  });
+});
+
+describe("getPrefetchUrls", () => {
+  it("keeps the next photo and the next card's first photo, in that order", () => {
+    expect(
+      getPrefetchUrls({
+        nextPhotoUrl: "https://a/2",
+        nextCardPhotoUrl: "https://b/1",
+      }),
+    ).toStrictEqual(["https://a/2", "https://b/1"]);
+  });
+
+  it("drops the empty and repeated ones", () => {
+    expect(
+      getPrefetchUrls({ nextPhotoUrl: "", nextCardPhotoUrl: null }),
+    ).toStrictEqual([]);
+    expect(
+      getPrefetchUrls({
+        nextPhotoUrl: "https://a/1",
+        nextCardPhotoUrl: "https://a/1",
+      }),
+    ).toStrictEqual(["https://a/1"]);
   });
 });
 
 describe("prefetchPhotos", () => {
-  it("prefetches all the photos with the memory-disk policy the card reads with", async () => {
+  it("prefetches the given photos with the memory-disk policy the card reads with", async () => {
     await prefetchPhotos(["https://a/1", "https://a/2"]);
 
     expect(mockPrefetch).toHaveBeenCalledWith(

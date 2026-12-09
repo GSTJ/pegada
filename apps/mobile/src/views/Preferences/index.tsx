@@ -26,7 +26,7 @@ import { getTrcpContext } from "@/contexts/trcp-context";
 import { api } from "@/contexts/trpc-provider";
 import { analytics } from "@/services/analytics";
 import { colors, sizes } from "@/services/consts";
-import { formatDistanceRange } from "@/services/distance";
+import { formatDistance, formatDistanceRange } from "@/services/distance";
 import { sendError } from "@/services/error-tracking";
 import { Actions } from "@/store/reducers";
 import { SceneName } from "@/types/scene-name";
@@ -293,6 +293,9 @@ const Preferences: React.FC = () => {
                 min={1}
                 max={MAX_FILTER_DISTANCE}
                 step={5}
+                formatValue={(km) =>
+                  formatDistance(km, { locale: i18n.language, translate: t })
+                }
                 onValuesChange={onChange}
                 onValuesChangeFinish={onBlur}
               />

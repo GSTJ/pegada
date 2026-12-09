@@ -343,7 +343,7 @@
       "freeBenefit": "Curtidas ilimitadas e sem anúncios",
       "renews": "Renova em {{date}}",
       "ends": "Termina em {{date}}",
-      "trialEnds": "Teste termina em {{date}}",
+      "trialEnds": "Seu teste grátis termina em {{date}}",
       "manageSubscription": "Gerenciar assinatura"
     }
   },

@@ -62,7 +62,7 @@ const mockConsent: {
 };
 
 jest.mock<Record<string, unknown>>("./consent", () => ({
-  gatherAdConsent: () => mockConsent.gather(),
+  readAdConsent: () => mockConsent.gather(),
 }));
 
 const mockCreateForAdRequest = jest.fn(

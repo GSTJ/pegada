@@ -59,11 +59,13 @@ export const CurrentPlanConfig = () => {
       });
     }
 
-    return openManageSubscription();
+    // Premium has nothing to do on this row: the row under it, "Manage
+    // subscription", is the one that opens the store page.
+    return undefined;
   };
 
-  // testID disambiguates the upgrade CTA vs the manage-subscription CTA
-  // so Maestro can assert on the pre/post-purchase state of this row.
+  // testID disambiguates the upgrade CTA vs the plan summary shown to a
+  // premium user, so Maestro can assert on the pre/post-purchase state.
   const testID =
     userPlan === UserPlan.Premium
       ? "profile-current-plan-premium"
@@ -71,12 +73,16 @@ export const CurrentPlanConfig = () => {
 
   const isFree = userPlan === UserPlan.Free;
 
+  // A premium row is a summary, not an action. It has no handler and no arrow,
+  // so it cannot open the same store page as the "Manage subscription" row.
+  const isActionable = userPlan !== UserPlan.Premium;
+
   return (
     <>
       <Config.Root
         testID={testID}
-        disabled={plan.isLoading}
-        onPress={handlePress}
+        disabled={plan.isLoading || !isActionable}
+        onPress={isActionable ? handlePress : undefined}
         style={isFree ? styles.highlightedRow : undefined}
       >
         <Premium width={22} height={22} fill={theme.colors.text} />
@@ -118,7 +124,7 @@ export const CurrentPlanConfig = () => {
             {plan.isError ? t("profile.plan.clickToRetry") : null}
           </Config.Description>
         )}
-        <Config.Arrow />
+        {isActionable ? <Config.Arrow /> : null}
       </Config.Root>
       {userPlan === UserPlan.Premium ? (
         <Config.Root

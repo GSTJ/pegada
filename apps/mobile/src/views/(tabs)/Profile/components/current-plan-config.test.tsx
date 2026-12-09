@@ -203,6 +203,17 @@ describe("the plan row", () => {
 });
 
 describe("manage subscription", () => {
+  it("keeps the plan row for premium users from opening the store page", () => {
+    render({ userPlan: "PREMIUM", willRenew: true, expirationDate: EXPIRES });
+
+    expect(mockPresses.has("profile-current-plan-premium")).toBe(false);
+    expect(mockPresses.has("profile-manage-subscription")).toBe(true);
+
+    mockPresses.get("profile-manage-subscription")?.();
+
+    expect(mockOpenURL).toHaveBeenCalledTimes(1);
+  });
+
   it("is a row for premium users and opens RevenueCat's management URL", () => {
     const html = render({
       userPlan: "PREMIUM",

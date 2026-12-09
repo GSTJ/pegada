@@ -12,7 +12,7 @@ import { analytics } from "@/services/analytics";
 import { isMaestroE2EBuild } from "@/services/e2e";
 import { sendError } from "@/services/error-tracking";
 
-import { gatherAdConsent } from "./consent";
+import { readAdConsent } from "./consent";
 
 const DEFAULT_AD_KEYWORDS = ["dog", "animals", "pets", "puppies"];
 
@@ -105,12 +105,15 @@ export const createForAdRequestTracked = (
   const adId = __DEV__ ? TestIds.INTERSTITIAL : (interstitialAdId ?? "");
 
   /**
-   * The ad object only exists once consent has answered: no `InterstitialAd`
+   * The ad object only exists once consent has answered (it is gathered when
+   * the Swipe screen mounts, and only read here): no `InterstitialAd`
    * is built, and so no ad request is made, for a user who has not agreed to
    * one. Built at most once per request object.
    */
   const build = async () => {
-    const consent = await gatherAdConsent();
+    // Read, never gathered: the consent form is the Swipe screen's job, so
+    // it cannot land on top of a match.
+    const consent = await readAdConsent();
 
     if (!consent.canRequestAds) return undefined;
 

@@ -86,6 +86,13 @@ const NewMatch: React.FC = () => {
   // ad's close button, the CLOSED event the CTA is awaiting never arrived,
   // and the screen sat there with no way forward.
   const exitStartedRef = useRef(false);
+
+  // Set when "Send a message" or "Keep swiping" is taken, and never undone: a
+  // second press while the first is still on its way out (the ad is up, the
+  // route is changing) must not run the exit again. Apart from the ref above
+  // on purpose, because the upsell also flips that one and then hands the
+  // screen back, and "Keep swiping" has to keep working after it.
+  const leavingRef = useRef(false);
   const reviewTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Set only when the review modal actually went up on this screen. The two
@@ -119,6 +126,9 @@ const NewMatch: React.FC = () => {
   // Never behind an ad: this is the moment the match turns into a
   // conversation, and a frozen button here costs more than the ad earns.
   const handleSendMessage = useCallback(() => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+
     cancelReviewPrompt();
 
     analytics.track({
@@ -143,6 +153,9 @@ const NewMatch: React.FC = () => {
   }, [cancelReviewPrompt, matchDogId, matchId, promptMatchShare, router]);
 
   const handleSkip = useCallback(async () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+
     cancelReviewPrompt();
 
     analytics.track({
@@ -168,6 +181,8 @@ const NewMatch: React.FC = () => {
   }, [cancelReviewPrompt, promptMatchShare, router, safeLoadAndShow]);
 
   const handleUpsell = useCallback(() => {
+    if (leavingRef.current) return;
+
     cancelReviewPrompt();
 
     analytics.track({
