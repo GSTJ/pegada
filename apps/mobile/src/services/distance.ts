@@ -45,6 +45,9 @@ const formatNumber = (value: number, locale: string) => {
   }
 };
 
+const formatKilometers = (km: number, unit: DistanceUnit, locale: string) =>
+  formatNumber(toDisplayValue(kilometersToUnit(km, unit)), locale);
+
 type FormatOptions = {
   locale: string;
   translate: DistanceTranslate;
@@ -62,10 +65,7 @@ type FormatOptions = {
 export const formatDistance = (
   km: number,
   { locale, translate, unit = getDeviceDistanceUnit() }: FormatOptions,
-) =>
-  translate(unitKey(unit), {
-    value: formatNumber(toDisplayValue(kilometersToUnit(km, unit)), locale),
-  });
+) => translate(unitKey(unit), { value: formatKilometers(km, unit, locale) });
 
 /**
  * The preference slider's "1-300+ km" caption, in the device's unit. The
@@ -76,14 +76,8 @@ export const formatDistanceRange = (
   maxKm: number,
   { locale, translate, unit = getDeviceDistanceUnit() }: FormatOptions,
 ) => {
-  const min = formatNumber(
-    toDisplayValue(kilometersToUnit(minKm, unit)),
-    locale,
-  );
-  const max = formatNumber(
-    toDisplayValue(kilometersToUnit(maxKm, unit)),
-    locale,
-  );
+  const min = formatKilometers(minKm, unit, locale);
+  const max = formatKilometers(maxKm, unit, locale);
 
   return translate(unitKey(unit), { value: `${min}-${max}+` });
 };
