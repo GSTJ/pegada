@@ -314,17 +314,22 @@ const EmptyState = () => {
             >
               {t(description.key, description.params)}
             </Description>
-            {reason === "filters" ? (
-              <>
-                {loosenFilters ? <LoosenFiltersButton /> : null}
-                {widenedKm === null ? null : (
-                  <WidenRadiusButton km={widenedKm} secondary={loosenFilters} />
-                )}
-              </>
-            ) : (
-              <ShareOwnDogButton />
-            )}
-            {reason === "sparse" && <NotifyMeButton />}
+            <View style={styles.actions}>
+              {reason === "filters" ? (
+                <>
+                  {loosenFilters ? <LoosenFiltersButton /> : null}
+                  {widenedKm === null ? null : (
+                    <WidenRadiusButton
+                      km={widenedKm}
+                      secondary={loosenFilters}
+                    />
+                  )}
+                </>
+              ) : (
+                <ShareOwnDogButton />
+              )}
+              {reason === "sparse" && <NotifyMeButton />}
+            </View>
             {/*
               A link rather than a second button. Preferences is the fallback
               for the people the share ask does not land on, and an outlined

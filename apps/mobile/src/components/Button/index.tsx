@@ -29,7 +29,16 @@ export const Button: React.FC<ButtonProps> = ({ children, ...props }) => {
       {props.loading ? (
         <Loading inverse />
       ) : (
-        <ButtonText fontWeight="bold" fontSize="lg" variant={props.variant}>
+        <ButtonText
+          fontWeight="bold"
+          fontSize="lg"
+          variant={props.variant}
+          // A label that does not fit scales down instead of being cut off
+          // mid-word: the button has a fixed height, so wrapping would clip.
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+        >
           {children}
         </ButtonText>
       )}

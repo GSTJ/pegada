@@ -14,8 +14,8 @@
     "count_other": "{{count}} likes left"
   },
   "distanceBanner": {
-    "beyond": "This dog is {{km}} km away, beyond your {{radius}} km",
-    "nearest": "Nearest dogs are {{km}} km away · Pegada is new around {{city}}",
+    "beyond": "This dog is {{distance}} away, beyond your {{radius}}",
+    "nearest": "Nearest dogs are {{distance}} away · Pegada is new around {{city}}",
     "dismiss": "Dismiss"
   },
   "swipeBack": {
@@ -436,7 +436,7 @@
     "filtersButton": "Loosen filters",
     "filtersDescription": "Breed, size, age or color is hiding dogs near you. Loosening one could bring more in.",
     "filtersTitle": "Your filters are pretty tight",
-    "notifyButton": "Notify me when new dogs arrive",
+    "notifyButton": "Notify me",
     "notifyDone": "We'll let you know",
     "preferencesLink": "Adjust preferences",
     "shareButtonFemale": "Share {{name}}",

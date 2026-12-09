@@ -146,6 +146,7 @@ jest.mock<Record<string, unknown>>("./styles", () => {
       illustration: {},
       title: {},
       description: {},
+      actions: {},
       preferencesLink: {},
       preferencesLinkLabel: {},
     },
