@@ -22,6 +22,8 @@ import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
 import { PlanType } from "@prisma/client";
 
 import { captureEvent } from "../shared/analytics";
+import { config } from "../shared/config";
+import { RevenueCatSyncError } from "./revenuecat-sync-error";
 import {
   findNonAnonymousUserIds,
   isAnonymous,
@@ -101,6 +103,80 @@ const readSubscriptionFields = (event: Event) => {
     // CANCELLATION calls it `cancel_reason`, EXPIRATION calls it
     // `expiration_reason`. Same question, so they share one column.
     cancel_reason: details.cancel_reason ?? details.expiration_reason ?? null,
+  };
+};
+
+const REVENUECAT_SUBSCRIBER_URL = "https://api.revenuecat.com/v1/subscribers/";
+const REVENUECAT_TIMEOUT_MS = 8_000;
+/** One RevenueCat call per user per this long; the rest read the database. */
+export const SYNC_THROTTLE_MS = 5_000;
+
+/**
+ * Last RevenueCat call per user, in this process only. A serverless fleet has
+ * many processes so this is a politeness limit against a hammering client, not
+ * a guarantee. The sync is idempotent, so a second call that slips through
+ * costs one extra request and nothing else.
+ */
+const lastSyncAt = new Map<string, number>();
+
+type RevenueCatEntitlementInfo = {
+  expires_date?: string | null;
+  grace_period_expires_date?: string | null;
+};
+
+type RevenueCatSubscriberResponse = {
+  request_date_ms?: number;
+  subscriber?: {
+    entitlements?: Record<string, RevenueCatEntitlementInfo | undefined>;
+  };
+};
+
+export type PlanSyncResult = {
+  plan: PlanType;
+  premiumUntil: Date | null;
+  /** `revenuecat` when RevenueCat was asked, `db` when we answered from our own row. */
+  source: "revenuecat" | "db";
+};
+
+const parseDate = (value: string | null | undefined) => {
+  if (!value) return null;
+  const parsed = new Date(value);
+
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+/**
+ * Is the `premium` entitlement paying out right now?
+ *
+ * A missing `expires_date` is a non-expiring grant (lifetime or promotional).
+ * An unparseable one is treated as inactive: this feeds an upgrade, and an
+ * upgrade must be backed by a date we can read. A billing-retry grace period
+ * keeps access, so it counts the same way the store does.
+ */
+export const readActivePremium = (
+  entitlement: RevenueCatEntitlementInfo | undefined,
+  now: Date,
+): { active: false } | { active: true; premiumUntil: Date | null } => {
+  if (!entitlement) return { active: false };
+
+  const { expires_date: expires, grace_period_expires_date: grace } =
+    entitlement;
+
+  if (expires === null || expires === undefined) {
+    return { active: true, premiumUntil: null };
+  }
+
+  const expiresAt = parseDate(expires);
+  const graceAt = parseDate(grace);
+  const candidates = [expiresAt, graceAt].filter(
+    (date): date is Date => date !== null && date.getTime() > now.getTime(),
+  );
+
+  if (candidates.length === 0) return { active: false };
+
+  return {
+    active: true,
+    premiumUntil: new Date(Math.max(...candidates.map((d) => d.getTime()))),
   };
 };
 
@@ -184,6 +260,100 @@ class PaymentService {
         UserService.updateUserById(toUserID, { plan: PlanType.PREMIUM }),
       ),
     ]);
+  }
+
+  /**
+   * Asks RevenueCat directly whether this user is subscribed and, if so,
+   * makes the database agree. The webhook still owns the lifecycle; this only
+   * closes the gap between the purchase sheet closing and the webhook
+   * landing, during which the app believes it is premium and the swipe quota
+   * does not.
+   *
+   * Upgrade only. An inactive answer changes nothing: demotion belongs to the
+   * EXPIRATION webhook, so a slow or partial REST answer can never cost a
+   * subscriber their plan.
+   *
+   * `userID` must come from the session. It is the RevenueCat app user id, and
+   * letting a client choose it would let one account read another's billing.
+   * That also means an anonymous `$RCAnonymousID:` is never queried.
+   */
+  async syncFromRevenueCat(userID: string): Promise<PlanSyncResult> {
+    const secret = config.REVENUECAT_SECRET_API_KEY;
+
+    if (!secret || isAnonymous(userID)) return this.readStoredPlan(userID);
+
+    const now = Date.now();
+    const previous = lastSyncAt.get(userID);
+
+    if (previous !== undefined && now - previous < SYNC_THROTTLE_MS) {
+      return this.readStoredPlan(userID);
+    }
+
+    for (const [id, at] of lastSyncAt) {
+      if (now - at >= SYNC_THROTTLE_MS) lastSyncAt.delete(id);
+    }
+    lastSyncAt.set(userID, now);
+
+    let response: Response;
+    try {
+      response = await fetch(
+        `${REVENUECAT_SUBSCRIBER_URL}${encodeURIComponent(userID)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${secret}`,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(REVENUECAT_TIMEOUT_MS),
+        },
+      );
+    } catch (error) {
+      throw new RevenueCatSyncError(
+        `RevenueCat request failed: ${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
+
+    if (!response.ok) {
+      throw new RevenueCatSyncError(
+        `RevenueCat answered ${response.status}`,
+        response.status,
+      );
+    }
+
+    let body: RevenueCatSubscriberResponse;
+    try {
+      body = (await response.json()) as RevenueCatSubscriberResponse;
+    } catch {
+      throw new RevenueCatSyncError("RevenueCat answered with invalid JSON");
+    }
+
+    const premium = readActivePremium(
+      body.subscriber?.entitlements?.[RevenueCatEntitlement.PREMIUM],
+      new Date(now),
+    );
+
+    if (!premium.active) {
+      return { ...(await this.readStoredPlan(userID)), source: "revenuecat" };
+    }
+
+    const user = await UserService.updateUserById(userID, {
+      plan: PlanType.PREMIUM,
+      premiumUntil: premium.premiumUntil,
+    });
+
+    return {
+      plan: user.plan,
+      premiumUntil: user.premiumUntil,
+      source: "revenuecat",
+    };
+  }
+
+  private async readStoredPlan(userID: string): Promise<PlanSyncResult> {
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userID },
+      select: { plan: true, premiumUntil: true },
+    });
+
+    return { plan: user.plan, premiumUntil: user.premiumUntil, source: "db" };
   }
 }
 
