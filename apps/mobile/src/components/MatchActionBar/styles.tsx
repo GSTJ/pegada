@@ -92,6 +92,34 @@ export const HeartEyesEmoji = ({ style, ...props }: LocalImageProps) => (
   />
 );
 
+/**
+ * The count on the like button: the tab bar's badge, ringed in white so it
+ * stays legible on any photo.
+ */
+export const badgeStyles = StyleSheet.create((theme) => ({
+  badge: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    minWidth: 22,
+    height: 22,
+    paddingRight: theme.spacing[1],
+    paddingLeft: theme.spacing[1],
+    alignItems: "center",
+    justifyContent: "center",
+    borderTopLeftRadius: theme.radii.round,
+    borderTopRightRadius: theme.radii.round,
+    borderBottomRightRadius: theme.radii.round,
+    borderBottomLeftRadius: theme.radii.round,
+    borderTopWidth: 2,
+    borderRightWidth: 2,
+    borderBottomWidth: 2,
+    borderLeftWidth: 2,
+    borderColor: theme.colors.white,
+    backgroundColor: theme.colors.primary,
+  },
+}));
+
 const styles = StyleSheet.create((theme) => ({
   container: {
     width: "100%",

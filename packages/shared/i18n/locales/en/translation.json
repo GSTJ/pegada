@@ -14,8 +14,9 @@
     "count_other": "{{count}} likes left"
   },
   "distanceBanner": {
-    "beyond": "This dog is {{distance}} away, beyond your {{radius}}",
-    "nearest": "Nearest dogs are {{distance}} away · Pegada is new around {{city}}",
+    "nearestTitle": "Pegada is new around {{city}}",
+    "nearestBody": "Nearest dogs are {{distance}} away",
+    "pastRadius": "past your radius",
     "dismiss": "Dismiss"
   },
   "swipeBack": {

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import * as React from "react";
 import { StyleSheet } from "react-native";
 
+import { useTranslation } from "react-i18next";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   interpolate,
@@ -20,9 +21,9 @@ import { ACTION_OFFSET } from "@/constants";
 import { analytics } from "@/services/analytics";
 import { useDidMountEffect } from "@/services/utils";
 import { Actions } from "@/store/reducers";
-import { getCurrentCardId } from "@/store/selectors";
+import { getCurrentCardId, getDeckMeta } from "@/store/selectors";
 
-import { useDistanceBanner } from "../DistanceBanner/use-distance-banner";
+import { isPastRadius } from "../DistanceBanner/banner-state";
 import { SNAP_BACK_SPRING, useSwipeGesture } from "./hooks/use-swipe-gesture";
 
 const ROTATION_DEG = 8;
@@ -53,9 +54,17 @@ const SwipeHandler: React.FC<SwipeHandlerProps> = ({ card }) => {
   const currentCardId = useSelector(getCurrentCardId);
 
   const isFirstCard = card.id === currentCardId;
-  // The banner states the top card's distance and floats over the very corner
-  // the chip sits in, so while it is up the chip steps aside.
-  const hideDistance = useDistanceBanner() !== null;
+  const { t } = useTranslation();
+  const preferredRadiusKm = useSelector(getDeckMeta)?.preferredRadiusKm;
+
+  // A card the deck had to reach past the radius for says so in its own
+  // distance chip, so the photo never carries a second layer for it.
+  const distanceNote = isPastRadius({
+    distance: card.distance,
+    preferredRadiusKm,
+  })
+    ? t("distanceBanner.pastRadius")
+    : undefined;
 
   // Every swipe in the app lands here, gesture or button, which is what makes
   // one event per swipe possible without counting a card twice.
@@ -129,7 +138,7 @@ const SwipeHandler: React.FC<SwipeHandlerProps> = ({ card }) => {
       <Animated.View style={[StyleSheet.absoluteFill, transform]}>
         <FeedbackCard
           isFirst={isFirstCard}
-          hideDistance={hideDistance}
+          distanceNote={distanceNote}
           dog={card}
           translation={translation}
         />

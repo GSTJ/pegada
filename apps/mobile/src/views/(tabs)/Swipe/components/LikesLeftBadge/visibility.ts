@@ -1,8 +1,8 @@
-/** The pill appears at this many likes left, so nobody meets the wall blind. */
-export const PILL_VISIBLE_AT = 5;
-
-/** From here the pill stops being informational and starts asking for attention. */
-export const PILL_URGENT_AT = 3;
+/**
+ * The count shows from here down. Above it the limit is not worth a pixel of
+ * the card; at three it is close enough that nobody should meet the wall blind.
+ */
+export const LIKES_LEFT_VISIBLE_AT = 3;
 
 /**
  * `remaining` is `undefined` before the server has answered and `null` for a
@@ -19,7 +19,4 @@ export const shouldShowLikesLeft = ({
   !isPremium &&
   typeof remaining === "number" &&
   remaining >= 0 &&
-  remaining <= PILL_VISIBLE_AT;
-
-export const isLikesLeftUrgent = (remaining: number) =>
-  remaining <= PILL_URGENT_AT;
+  remaining <= LIKES_LEFT_VISIBLE_AT;

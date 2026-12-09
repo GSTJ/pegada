@@ -11,8 +11,11 @@ import { Container, DistanceText, styles } from "./styles";
 
 type DistanceProps = {
   dog: SwipeDog;
-  /** Keeps the slot, so nothing under it moves, but draws no chip. */
-  hidden?: boolean;
+  /**
+   * A few words after the distance, inside the same chip: the deck uses it to
+   * say a card is past the person's radius ("6 km · past your radius").
+   */
+  note?: string;
 };
 
 // TODO: Use i18n properly
@@ -37,10 +40,10 @@ const formatDistance = (distance: number, locale: string) => {
   );
 };
 
-const Distance: React.FC<DistanceProps> = ({ dog, hidden = false }) => {
+const Distance: React.FC<DistanceProps> = ({ dog, note }) => {
   const [_t, i18n] = useTranslation();
 
-  if (hidden || dog.distance === null || dog.distance === undefined) {
+  if (dog.distance === null || dog.distance === undefined) {
     return (
       <Container style={styles.container}>
         <View />
@@ -58,6 +61,11 @@ const Distance: React.FC<DistanceProps> = ({ dog, hidden = false }) => {
           fontSize="sm"
         >
           {formatDistance(dog.distance ?? 0, i18n.language)}
+          {note ? (
+            <DistanceText style={styles.note} fontWeight="medium" fontSize="sm">
+              {` · ${note}`}
+            </DistanceText>
+          ) : null}
         </DistanceText>
       </View>
     </Container>

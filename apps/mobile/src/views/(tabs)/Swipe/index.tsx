@@ -19,7 +19,7 @@ import { getCards, getCurrentCardId } from "@/store/selectors";
 
 import { ChangeLocation } from "./components/change-location";
 import { DistanceBanner } from "./components/DistanceBanner";
-import { LikesLeftPill } from "./components/LikesLeftPill";
+import { useLikesLeftBadge } from "./components/LikesLeftBadge";
 import SwipeBackButton from "./components/SwipeBackButton";
 import SwipeHandler, { swipeHandlerRef } from "./components/SwipeHandler";
 import { Swipe } from "./components/SwipeHandler/hooks/use-swipe-gesture";
@@ -33,6 +33,7 @@ export const useCustomTopInset = () => {
 
 const MatchActionBarWrapper = () => {
   const currentCard = useSelector(getCurrentCardId);
+  const likesLeft = useLikesLeftBadge();
 
   if (!currentCard) return null;
 
@@ -41,6 +42,7 @@ const MatchActionBarWrapper = () => {
       onNope={() => swipeHandlerRef.current?.gotoDirection(Swipe.Dislike)}
       onYep={() => swipeHandlerRef.current?.gotoDirection(Swipe.Like)}
       onMaybe={() => swipeHandlerRef.current?.gotoDirection(Swipe.Maybe)}
+      likeBadge={likesLeft}
       animated
     />
   );
@@ -74,11 +76,11 @@ const Matches = () => {
 
     dispatch(Actions.list.refetch());
     // After the refetch, which keeps the count rather than resetting it, so
-    // the pill is right on first paint.
+    // the like button count is right on first paint.
     dispatch(Actions.swipe.loadRemainingLikes());
 
     // The allowance is a rolling 24 hours: likes fall out of it while the app
-    // sits in the background, so what the pill last said is stale by the time
+    // sits in the background, so what the count last said is stale by the time
     // the person comes back.
     const appStateSubscription = AppState.addEventListener(
       "change",
@@ -100,10 +102,8 @@ const Matches = () => {
       edges={["left", "right"]}
     >
       <ChangeLocation />
-      {/* Same rule as the action bar: nothing to warn about with no card. */}
-      {currentCardId ? <LikesLeftPill /> : null}
+      <DistanceBanner top={topInset} />
       <Container style={styles.container} edges={["left", "right"]}>
-        <DistanceBanner />
         <SwipeBackButton />
         <SwipeRequestFeedback deckIsEmpty={!currentCardId} />
         {cards
