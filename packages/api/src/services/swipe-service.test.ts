@@ -1,6 +1,10 @@
 import prisma from "@pegada/database";
 import { breedData } from "@pegada/database/fixtures/breed-data";
 import { generateFakeUserWithDog } from "@pegada/database/fixtures/generate-fake-user-with-dog";
+import {
+  PremiumRequiredError,
+  SwipeUndoNotAllowedError,
+} from "@pegada/shared/errors/errors";
 import { PlanType } from "@prisma/client";
 
 import { config } from "../shared/config";
@@ -161,5 +165,327 @@ describe("likes left", () => {
     await expect(
       new SwipeService({}).getLikeQuota({ userId: requester.user.id }),
     ).resolves.toEqual({ likeLimit: 5, remainingLikes: null });
+  });
+});
+
+describe("undoSwipe", () => {
+  const shippedLimit = config.FREE_DAILY_LIKE_LIMIT;
+
+  const premium = () =>
+    generateFakeUserWithDog({}, { plan: PlanType.PREMIUM });
+
+  const undo = (requester: Person, responder: Person) =>
+    new SwipeService({}).undoSwipe({
+      responderId: responder.dog.id,
+      userId: requester.user.id,
+    });
+
+  const interestOf = (requester: Person, responder: Person) =>
+    prisma.interest.findUnique({
+      where: {
+        requesterId_responderId: {
+          requesterId: requester.dog.id,
+          responderId: responder.dog.id,
+        },
+      },
+    });
+
+  beforeEach(() => {
+    config.FREE_DAILY_LIKE_LIMIT = 5;
+  });
+
+  afterEach(() => {
+    config.FREE_DAILY_LIKE_LIMIT = shippedLimit;
+  });
+
+  it("removes the interest a like created, so the other dog no longer sees it", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target);
+
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: true,
+    });
+
+    await expect(interestOf(requester, target)).resolves.toBeNull();
+    // What the target's Likes You is built from.
+    await expect(
+      prisma.interest.count({ where: { responderId: target.dog.id } }),
+    ).resolves.toBe(0);
+  });
+
+  it("lets the same dog be liked again afterwards", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target);
+    await undo(requester, target);
+
+    await expect(swipe(requester, target)).resolves.toMatchObject({
+      interest: expect.objectContaining({ swipeType: "INTERESTED" }),
+    });
+  });
+
+  it("refunds the like against the daily limit", async () => {
+    const requester = await generateFakeUserWithDog();
+    const [a, b] = await Promise.all([
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, a);
+    await swipe(requester, b);
+    const service = new SwipeService({});
+
+    await expect(
+      service.getLikeQuota({ userId: requester.user.id }),
+    ).resolves.toMatchObject({ remainingLikes: 3 });
+
+    // Premium is what allows the rewind; the quota is what is read afterwards.
+    await prisma.user.update({
+      where: { id: requester.user.id },
+      data: { plan: PlanType.PREMIUM },
+    });
+    const result = await undo(requester, b);
+    await prisma.user.update({
+      where: { id: requester.user.id },
+      data: { plan: PlanType.FREE },
+    });
+
+    expect(result.undone).toBe(true);
+    await expect(
+      service.getLikeQuota({ userId: requester.user.id }),
+    ).resolves.toMatchObject({ remainingLikes: 4 });
+  });
+
+  it("puts a changed row back exactly, a pass turned into a like included", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target, "NOT_INTERESTED");
+    const passed = await interestOf(requester, target);
+
+    await swipe(requester, target, "INTERESTED");
+    await expect(interestOf(requester, target)).resolves.toMatchObject({
+      swipeType: "INTERESTED",
+    });
+
+    await undo(requester, target);
+
+    await expect(interestOf(requester, target)).resolves.toMatchObject({
+      id: passed?.id,
+      swipeType: "NOT_INTERESTED",
+      lastPositiveAt: null,
+      deletedAt: null,
+      previousState: null,
+    });
+  });
+
+  it("keeps the original like's clock when a maybe replaced it", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target, "INTERESTED");
+    const liked = await interestOf(requester, target);
+
+    await swipe(requester, target, "MAYBE");
+    await undo(requester, target);
+
+    await expect(interestOf(requester, target)).resolves.toMatchObject({
+      swipeType: "INTERESTED",
+      lastPositiveAt: liked?.lastPositiveAt,
+    });
+  });
+
+  it("takes back a pass, which brings the dog back to the deck", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target, "NOT_INTERESTED");
+
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: true,
+    });
+
+    await expect(interestOf(requester, target)).resolves.toBeNull();
+  });
+
+  it("refuses to undo a swipe that made a match", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await prisma.interest.create({
+      data: {
+        requesterId: target.dog.id,
+        responderId: requester.dog.id,
+        swipeType: "INTERESTED",
+      },
+    });
+    const response = await swipe(requester, target);
+    expect(response.match).toBeDefined();
+
+    await expect(undo(requester, target)).rejects.toMatchObject({
+      name: SwipeUndoNotAllowedError.name,
+      reason: "match",
+    });
+
+    await expect(interestOf(requester, target)).resolves.not.toBeNull();
+    await expect(
+      prisma.match.count({ where: { deletedAt: null } }),
+    ).resolves.toBe(1);
+  });
+
+  it("refuses to undo a pass that closed a match", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await prisma.interest.create({
+      data: {
+        requesterId: target.dog.id,
+        responderId: requester.dog.id,
+        swipeType: "INTERESTED",
+      },
+    });
+    await swipe(requester, target);
+    await swipe(requester, target, "NOT_INTERESTED");
+
+    await expect(undo(requester, target)).rejects.toMatchObject({
+      reason: "match",
+    });
+  });
+
+  it("refuses a swipe older than ten minutes", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target);
+    const eleven = new Date(Date.now() - 11 * 60 * 1000);
+    await prisma.$executeRaw`UPDATE "Interest" SET "updatedAt" = ${eleven} WHERE "requesterId" = ${requester.dog.id}`;
+
+    await expect(undo(requester, target)).rejects.toMatchObject({
+      reason: "expired",
+    });
+    await expect(interestOf(requester, target)).resolves.not.toBeNull();
+  });
+
+  it("only takes back the latest swipe", async () => {
+    const [requester, first, second] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, first);
+    await swipe(requester, second);
+
+    await expect(undo(requester, first)).rejects.toMatchObject({
+      reason: "not_latest",
+    });
+    await expect(interestOf(requester, first)).resolves.not.toBeNull();
+
+    await expect(undo(requester, second)).resolves.toMatchObject({
+      undone: true,
+    });
+  });
+
+  it("is a no-op the second time, so a double tap cannot undo twice", async () => {
+    const [requester, target, earlier] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, earlier);
+    await swipe(requester, target);
+
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: true,
+    });
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: false,
+    });
+
+    // The swipe before it was never the one being asked for.
+    await expect(interestOf(requester, earlier)).resolves.not.toBeNull();
+  });
+
+  it("leaves a restored row alone when the undo is repeated", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target, "NOT_INTERESTED");
+    await swipe(requester, target, "INTERESTED");
+    await undo(requester, target);
+    const restored = await interestOf(requester, target);
+
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: false,
+    });
+
+    await expect(interestOf(requester, target)).resolves.toStrictEqual(
+      restored,
+    );
+  });
+
+  it("undoes once when two taps arrive together", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target);
+
+    const results = await Promise.all([
+      undo(requester, target),
+      undo(requester, target),
+    ]);
+
+    expect(results.map(({ undone }) => undone).sort()).toStrictEqual([
+      false,
+      true,
+    ]);
+    await expect(interestOf(requester, target)).resolves.toBeNull();
+  });
+
+  it("answers nothing to undo for a dog never swiped", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: false,
+    });
+  });
+
+  it("is a Premium feature", async () => {
+    const [requester, target] = await Promise.all([
+      generateFakeUserWithDog(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target);
+
+    await expect(undo(requester, target)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: PremiumRequiredError.message,
+    });
+    await expect(interestOf(requester, target)).resolves.not.toBeNull();
+  });
+
+  it("never sends the rewind bookkeeping to the app", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+
+    const response = await swipe(requester, target);
+
+    expect(response.interest).not.toHaveProperty("previousState");
   });
 });

@@ -1,17 +1,20 @@
 import type { DogService } from "./dog-service";
 import type { Language } from "@pegada/shared/i18n/types/types";
-import type { Prisma } from "@prisma/client";
 
 import prisma from "@pegada/database";
 import {
   AccountBlockedError,
+  DogProfileRequiredError,
   DogUnavailableError,
   LikeLimitReachedError,
+  PremiumRequiredError,
+  SwipeUndoNotAllowedError,
 } from "@pegada/shared/errors/errors";
 import { IMAGE_STATUS } from "@pegada/shared/schemas/dog-schema";
-import { PlanType } from "@prisma/client";
+import { PlanType, Prisma } from "@prisma/client";
 import { addDays } from "date-fns/addDays";
 import { subDays } from "date-fns/subDays";
+import { z } from "zod";
 
 import { sendError } from "../errors/errors";
 import { config } from "../shared/config";
@@ -30,6 +33,36 @@ const lockTransaction = async (db: Prisma.TransactionClient, key: string) => {
 
 const swipePairKey = (firstDogId: string, secondDogId: string) =>
   [firstDogId, secondDogId].sort().join(":");
+
+/**
+ * How long after a swipe it can be taken back. Long enough to catch a slip and
+ * short enough that it is still the swipe the person just made.
+ */
+export const UNDO_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * What an Interest looked like before its latest swipe, kept on the row so a
+ * rewind can put it back. `created` means the swipe made the row, so undoing it
+ * removes the row; `updated` carries what the swipe replaced.
+ */
+const previousStateSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("created") }),
+  z.object({
+    kind: z.literal("updated"),
+    swipeType: z.enum(["NOT_INTERESTED", "MAYBE", "INTERESTED"]),
+    lastPositiveAt: z.string().nullable(),
+    deletedAt: z.string().nullable(),
+  }),
+]);
+
+type PreviousState = z.infer<typeof previousStateSchema>;
+
+/** Null for a row nothing was recorded on, or one that was already rewound. */
+const parsePreviousState = (value: Prisma.JsonValue | null) => {
+  const parsed = previousStateSchema.safeParse(value);
+
+  return parsed.success ? parsed.data : null;
+};
 
 /**
  * What the app shows as "likes left". Premium users have no allowance, and
@@ -151,6 +184,123 @@ export class SwipeService {
     });
 
     return { likeLimit, remainingLikes: toRemainingLikes(remainingSwipes) };
+  }
+
+  /**
+   * Takes back the swipe on `responderId`, for Premium.
+   *
+   * Only the latest swipe, only inside {@link UNDO_WINDOW_MS}, and never one
+   * that made or unmade a match (that is what unmatching is for). A row the
+   * swipe created is removed; one it changed goes back to the swipe type and
+   * timestamps it had, so the like it counted is refunded because the quota
+   * is read off these rows.
+   *
+   * Safe to repeat. It runs under the same locks as a swipe, and once the swipe
+   * is undone there is nothing recorded to undo, so a second call, or a double
+   * tap, answers `undone: false` and changes nothing. A like push that already
+   * went out cannot be recalled, but the recipient's Likes You no longer lists
+   * it.
+   */
+  async undoSwipe({
+    responderId,
+    userId,
+  }: {
+    responderId: string;
+    userId: string;
+  }) {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { plan: true },
+    });
+
+    if (!user) throw new AccountBlockedError();
+    if (user.plan === PlanType.FREE) throw new PremiumRequiredError();
+
+    const requester = await prisma.dog.findFirst({
+      where: { userId, banned: false, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!requester) throw new DogProfileRequiredError();
+
+    return prisma.$transaction(
+      async (tx) => {
+        await lockTransaction(tx, `swipe-user:${userId}`);
+        await lockTransaction(
+          tx,
+          `swipe-pair:${swipePairKey(requester.id, responderId)}`,
+        );
+
+        const interest = await tx.interest.findUnique({
+          where: {
+            requesterId_responderId: {
+              requesterId: requester.id,
+              responderId,
+            },
+          },
+        });
+
+        const previous = interest
+          ? parsePreviousState(interest.previousState)
+          : null;
+
+        if (!interest || !previous) {
+          return { undone: false, ...(await this.getLikeQuota({ userId, db: tx })) };
+        }
+
+        if (Date.now() - interest.updatedAt.getTime() > UNDO_WINDOW_MS) {
+          throw new SwipeUndoNotAllowedError("expired");
+        }
+
+        const newerSwipe = await tx.interest.findFirst({
+          where: {
+            requesterId: requester.id,
+            id: { not: interest.id },
+            updatedAt: { gt: interest.updatedAt },
+          },
+          select: { id: true },
+        });
+
+        if (newerSwipe) throw new SwipeUndoNotAllowedError("not_latest");
+
+        // A match that is live, or one this very swipe closed, is not this
+        // swipe's to undo: putting the interest back would leave the two out of
+        // step with each other.
+        const match = await tx.match.findFirst({
+          where: {
+            OR: [
+              { requesterId: requester.id, responderId },
+              { requesterId: responderId, responderId: requester.id },
+            ],
+            AND: {
+              OR: [{ deletedAt: null }, { deletedAt: { gte: interest.updatedAt } }],
+            },
+          },
+          select: { id: true },
+        });
+
+        if (match) throw new SwipeUndoNotAllowedError("match");
+
+        if (previous.kind === "created") {
+          await tx.interest.delete({ where: { id: interest.id } });
+        } else {
+          await tx.interest.update({
+            where: { id: interest.id },
+            data: {
+              swipeType: previous.swipeType,
+              lastPositiveAt: previous.lastPositiveAt
+                ? new Date(previous.lastPositiveAt)
+                : null,
+              deletedAt: previous.deletedAt ? new Date(previous.deletedAt) : null,
+              previousState: Prisma.DbNull,
+            },
+          });
+        }
+
+        return { undone: true, ...(await this.getLikeQuota({ userId, db: tx })) };
+      },
+      { timeout: 10_000 },
+    );
   }
 
   async swipeDog({
@@ -325,8 +475,11 @@ export class SwipeService {
     // `remainingLikes` and `likeLimit` ride along on every like or maybe so the
     // app can keep its counter without a second request. A pass does not touch
     // the allowance, so it carries neither.
+    // The rewind bookkeeping is the server's own, not part of the response.
+    const { previousState: _previousState, ...interest } = result.interest;
+
     return {
-      interest: result.interest,
+      interest,
       ...result.quota,
       ...(result.match ? { match: result.match } : {}),
     };
@@ -355,6 +508,17 @@ export class SwipeService {
         ? existingInterest?.lastPositiveAt
         : (recentPositiveAt ?? new Date());
 
+    // What this swipe is about to overwrite, kept so a Premium rewind can put
+    // the row back the way it was.
+    const previousState: PreviousState = existingInterest
+      ? {
+          kind: "updated",
+          swipeType: existingInterest.swipeType,
+          lastPositiveAt: existingInterest.lastPositiveAt?.toISOString() ?? null,
+          deletedAt: existingInterest.deletedAt?.toISOString() ?? null,
+        }
+      : { kind: "created" };
+
     const interest = await db.interest.upsert({
       where: {
         requesterId_responderId: { requesterId, responderId },
@@ -364,11 +528,13 @@ export class SwipeService {
         responderId,
         swipeType,
         lastPositiveAt,
+        previousState,
       },
       update: {
         swipeType,
         deletedAt: null,
         lastPositiveAt,
+        previousState,
       },
     });
 

@@ -16,6 +16,11 @@
     "upTo": "Mostrando doguinhos a até {{km}} km",
     "dismiss": "Fechar"
   },
+  "swipeBack": {
+    "failed": "Não foi possível desfazer. Tente de novo.",
+    "matched": "Vocês deram match, então não dá para desfazer",
+    "unavailable": "Não dá mais para desfazer essa escolha"
+  },
   "liveStatus": {
     "title": "Curtidas recarregando",
     "body": "Suas curtidas grátis voltam quando o tempo acabar",

@@ -4,7 +4,11 @@ import { DogService } from "../services/dog-service";
 import { SuggestionService } from "../services/SuggestionService/suggestion-service";
 import { SwipeService } from "../services/swipe-service";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
-import { swipeInputSchema, swipeQueryInputSchema } from "./input-schemas";
+import {
+  swipeInputSchema,
+  swipeQueryInputSchema,
+  swipeUndoInputSchema,
+} from "./input-schemas";
 
 export const swipeRouter = createTRPCRouter({
   /**
@@ -78,4 +82,19 @@ export const swipeRouter = createTRPCRouter({
 
       return swipe;
     }),
+  /**
+   * Premium rewind: takes back the caller's latest swipe on `id`, refunds the
+   * like and removes it from the other dog's Likes You. Answers
+   * `{ undone, remainingLikes, likeLimit }`; `undone` is false when there is
+   * nothing left to undo (a repeat call), and a swipe that cannot be undone is
+   * refused with `SWIPE_UNDO_NOT_ALLOWED` and a reason.
+   */
+  undo: protectedProcedure
+    .input(swipeUndoInputSchema)
+    .mutation(({ ctx, input }) =>
+      new SwipeService({ language: ctx.language }).undoSwipe({
+        responderId: input.id,
+        userId: ctx.session.user.id,
+      }),
+    ),
 });

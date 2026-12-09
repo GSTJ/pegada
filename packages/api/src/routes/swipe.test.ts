@@ -136,3 +136,39 @@ describe("swipe.remainingLikes", () => {
     ).resolves.toMatchObject({ remainingLikes: null });
   });
 });
+
+describe("swipe.undo", () => {
+  it("answers FORBIDDEN to a free user who calls it directly", async () => {
+    const viewer = await generateFakeUserWithDog();
+    const target = await generateFakeUserWithDog();
+    const caller = callerFor(viewer.user.id);
+    await caller.swipe.swipe({ id: target.dog.id, swipeType: "INTERESTED" });
+
+    await expect(
+      caller.swipe.undo({ id: target.dog.id }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await expect(
+      prisma.interest.count({ where: { requesterId: viewer.dog.id } }),
+    ).resolves.toBe(1);
+  });
+
+  it("takes back a premium user's like and says what is left", async () => {
+    const viewer = await generateFakeUserWithDog(
+      {},
+      { plan: PlanType.PREMIUM },
+    );
+    const target = await generateFakeUserWithDog();
+    const caller = callerFor(viewer.user.id);
+    await caller.swipe.swipe({ id: target.dog.id, swipeType: "INTERESTED" });
+
+    await expect(caller.swipe.undo({ id: target.dog.id })).resolves.toEqual({
+      likeLimit: expect.any(Number),
+      remainingLikes: null,
+      undone: true,
+    });
+    await expect(
+      prisma.interest.count({ where: { requesterId: viewer.dog.id } }),
+    ).resolves.toBe(0);
+  });
+});

@@ -375,6 +375,13 @@ model Interest {
   deletedAt      DateTime?
   lastPositiveAt DateTime?
 
+  /// What this row looked like before its latest swipe: `{ "kind": "created" }`
+  /// when the swipe made the row, or the swipe type and timestamps it
+  /// replaced. It is what lets a Premium rewind put the row back exactly,
+  /// including the like it counted against the daily limit. Cleared by the
+  /// rewind, so a second one finds nothing to undo.
+  previousState Json?
+
   matchId String? @unique(map: "interest_matchid_key")
   match   Match?  @relation(fields: [matchId], references: [id])
 

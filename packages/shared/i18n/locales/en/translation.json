@@ -16,6 +16,11 @@
     "upTo": "Showing dogs up to {{km}} km away",
     "dismiss": "Dismiss"
   },
+  "swipeBack": {
+    "failed": "Couldn't undo that swipe. Try again.",
+    "matched": "You matched with this dog, so it can't be undone",
+    "unavailable": "This swipe can't be undone anymore"
+  },
   "liveStatus": {
     "title": "Likes recharging",
     "body": "Your free likes come back when the timer ends",
