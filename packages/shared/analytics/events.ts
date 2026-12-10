@@ -210,7 +210,8 @@ export type PushKind =
   | "like"
   | "match"
   | "message"
-  | "photo_rejected";
+  | "photo_rejected"
+  | "trial_reminder";
 
 /**
  * Expo's answer about one push, at whichever of the two checkpoints asked.

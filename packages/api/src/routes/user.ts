@@ -1,3 +1,4 @@
+import { Language } from "@pegada/shared/i18n/types/types";
 import { z } from "zod";
 
 import { UserService } from "../services/user-service";
@@ -16,6 +17,8 @@ export const userSchema = z.object({
   pushToken: z.string().optional().nullable(),
 });
 
+const setLanguageSchema = z.object({ language: z.enum(Language) });
+
 export const userRouter = createTRPCRouter({
   update: protectedProcedure
     .input(userSchema)
@@ -30,6 +33,19 @@ export const userRouter = createTRPCRouter({
       const { lastActiveAt: _lastActiveAt, ...user } = updatedUser;
 
       return user;
+    }),
+
+  /**
+   * The language the app is shown in, so pushes to this user are written in
+   * it. The app sends it on start and whenever the user changes it. Only the
+   * languages we have copy for are accepted: the app normalises the device
+   * locale before calling.
+   */
+  setLanguage: protectedProcedure
+    .input(setLanguageSchema)
+    .mutation(({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      return UserService.setLanguage(userId, input.language);
     }),
 
   /**
