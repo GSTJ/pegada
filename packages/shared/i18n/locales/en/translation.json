@@ -12,6 +12,10 @@
     "ready": "Likes are back!",
     "channelName": "Like limit countdown"
   },
+  "ads": {
+    "newMatchUpsell": "Get seen first with Premium",
+    "removeAds": "Remove ads with Premium"
+  },
   "appReview": {
     "areYouLikingTheAppModal": {
       "description": "We would love to know your opinion!",
@@ -94,6 +98,10 @@
     "months": "{{unit}} months",
     "year": "{{unit}} year",
     "years": "{{unit}} years"
+  },
+  "distance": {
+    "km": "{{value}}\u00a0km",
+    "mi": "{{value}}\u00a0mi"
   },
   "dogProfile": {
     "profileInfoError": "⚠️ Loading Error. Try again later.",
@@ -404,8 +412,11 @@
       "currentPlan": "Current Plan",
       "errorLoading": "Error loading plan details",
       "clickToRetry": "Click to Retry",
-      "upgradeToPremium": "Upgrade to Premium",
-      "until": "Until {{date}}"
+      "upgradeToPremium": "See Premium",
+      "renews": "Renews on {{date}}",
+      "ends": "Ends on {{date}}",
+      "trialEnds": "Trial ends {{date}}",
+      "manageSubscription": "Manage subscription"
     }
   },
   "networkBoundary": {

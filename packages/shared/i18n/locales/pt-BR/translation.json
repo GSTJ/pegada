@@ -12,6 +12,10 @@
     "ready": "Curtidas de volta!",
     "channelName": "Contagem do limite de curtidas"
   },
+  "ads": {
+    "newMatchUpsell": "Apareça primeiro com o Premium",
+    "removeAds": "Tire os anúncios com o Premium"
+  },
   "appReview": {
     "areYouLikingTheAppModal": {
       "description": "Queremos saber sua opinião, você é um dos melhores doguinhos!",
@@ -94,6 +98,10 @@
     "months": "{{unit}} meses",
     "year": "{{unit}} ano",
     "years": "{{unit}} anos"
+  },
+  "distance": {
+    "km": "{{value}}\u00a0km",
+    "mi": "{{value}}\u00a0mi"
   },
   "dogProfile": {
     "profileInfoError": "⚠️ Oops. Tente novamente mais tarde.",
@@ -349,8 +357,11 @@
       "currentPlan": "Plano atual",
       "errorLoading": "Erro ao carregar o plano",
       "clickToRetry": "Tente novamente",
-      "upgradeToPremium": "Atualize para Premium",
-      "until": "Até {{date}}"
+      "upgradeToPremium": "Conheça o Premium",
+      "renews": "Renova em {{date}}",
+      "ends": "Termina em {{date}}",
+      "trialEnds": "Seu teste grátis termina em {{date}}",
+      "manageSubscription": "Gerenciar assinatura"
     }
   },
   "plans": {

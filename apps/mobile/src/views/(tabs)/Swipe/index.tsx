@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDispatch, useSelector } from "react-redux";
 
 import { MatchActionBar } from "@/components/MatchActionBar";
+import { RemoveAdsPrompt } from "@/components/RemoveAdsPrompt";
+import { gatherAdConsent } from "@/services/advertisement/consent";
 import { sendError } from "@/services/error-tracking";
 import { trackUser } from "@/services/get-initial-route-name";
 import {
@@ -71,6 +73,10 @@ const Matches = () => {
 
     dispatch(Actions.list.refetch());
 
+    // The UMP form belongs here, on the deck, and not on the match
+    // celebration. Once per session: later calls share the first answer.
+    gatherAdConsent().catch(sendError);
+
     return () => {
       processLinksSubscription.remove();
     };
@@ -92,6 +98,7 @@ const Matches = () => {
           .reverse()}
       </Container>
       <MatchActionBarWrapper />
+      <RemoveAdsPrompt />
     </Container>
   );
 };

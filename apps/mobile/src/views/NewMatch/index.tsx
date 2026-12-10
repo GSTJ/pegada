@@ -10,10 +10,17 @@ import { useUnistyles } from "react-native-unistyles";
 
 import { Button } from "@/components/Button";
 import { NetworkBoundary } from "@/components/NetworkBoundary";
+import { PressableArea } from "@/components/pressable-area";
+import { showRemoveAdsPrompt } from "@/components/RemoveAdsPrompt/prompt-store";
 import { showSharePromptModal } from "@/components/SharePromptCard";
 import { runMatchSharePrompt } from "@/components/SharePromptCard/match-gate";
 import { Text } from "@/components/text";
 import { api } from "@/contexts/trpc-provider";
+import { usePlanStatus } from "@/hooks/use-payments";
+import {
+  recordInterstitialShown,
+  recordMatch,
+} from "@/services/advertisement/frequency";
 import { useForAdRequestTracked } from "@/services/advertisement/interstitial";
 import { analytics } from "@/services/analytics";
 import { handleRequestAppReview } from "@/services/app-review";
@@ -48,10 +55,14 @@ const NewMatch: React.FC = () => {
   const { data: matches } = api.match.getAll.useQuery();
   const matchCount = matches?.length;
 
-  const { safeLoadAndShow } = useForAdRequestTracked({
+  const { interstitial, safeLoadAndShow } = useForAdRequestTracked({
     ios: "ca-app-pub-6276873083446538/8154113808",
     android: "ca-app-pub-6276873083446538/5719522151",
   });
+
+  // An unknown plan reads as premium, so neither the ad nor the upsell line
+  // below shows until we know this user is on the free plan.
+  const isPremium = usePlanStatus() !== "free";
 
   const { theme } = useUnistyles();
 
@@ -59,16 +70,29 @@ const NewMatch: React.FC = () => {
 
   const router = useRouter();
 
+  // Settles with whether an interstitial is due after THIS match, per the
+  // frequency cap. Counting the match and asking happen in one step, once per
+  // screen, so a re-render cannot count it twice.
+  const adDueRef = useRef<Promise<boolean>>(undefined);
+
   // Flipped the instant a CTA is pressed, before anything is awaited.
   //
-  // Both CTAs wait on the interstitial, which keeps this screen mounted for
-  // as long as the ad takes to load and for the whole time it is up. The
+  // "Keep Swiping" waits on the interstitial when one is due, which keeps this
+  // screen mounted for as long as the ad takes to load and for the whole time
+  // it is up. The
   // review prompt is a magic modal, and outside the Maestro build those
   // render in RNScreens' FullWindowOverlay, a separate native window. Landing
   // one on top of a full screen ad meant the user could no longer reach the
   // ad's close button, the CLOSED event the CTA is awaiting never arrived,
   // and the screen sat there with no way forward.
   const exitStartedRef = useRef(false);
+
+  // Set when "Send a message" or "Keep swiping" is taken, and never undone: a
+  // second press while the first is still on its way out (the ad is up, the
+  // route is changing) must not run the exit again. Apart from the ref above
+  // on purpose, because the upsell also flips that one and then hands the
+  // screen back, and "Keep swiping" has to keep working after it.
+  const leavingRef = useRef(false);
   const reviewTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Set only when the review modal actually went up on this screen. The two
@@ -99,7 +123,12 @@ const NewMatch: React.FC = () => {
     });
   }, []);
 
-  const handleSendMessage = useCallback(async () => {
+  // Never behind an ad: this is the moment the match turns into a
+  // conversation, and a frozen button here costs more than the ad earns.
+  const handleSendMessage = useCallback(() => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+
     cancelReviewPrompt();
 
     analytics.track({
@@ -108,8 +137,6 @@ const NewMatch: React.FC = () => {
         action: "Send Message",
       },
     });
-
-    await safeLoadAndShow();
 
     // `replace`, not `push`. This screen is a one-shot celebration: the swipe
     // saga pushes it the moment the API answers a like with `{ match }`, and
@@ -123,16 +150,12 @@ const NewMatch: React.FC = () => {
     });
 
     promptMatchShare();
-  }, [
-    cancelReviewPrompt,
-    matchDogId,
-    matchId,
-    promptMatchShare,
-    router,
-    safeLoadAndShow,
-  ]);
+  }, [cancelReviewPrompt, matchDogId, matchId, promptMatchShare, router]);
 
   const handleSkip = useCallback(async () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+
     cancelReviewPrompt();
 
     analytics.track({
@@ -142,12 +165,38 @@ const NewMatch: React.FC = () => {
       },
     });
 
-    await safeLoadAndShow();
+    // Only the matches the frequency cap lets through wait on an ad. Anything
+    // that goes wrong deciding that is "no ad", never "no navigation".
+    const adDue = (await adDueRef.current) ?? false;
+    const adShown = adDue ? await safeLoadAndShow() : false;
+
+    if (adShown) recordInterstitialShown().catch(sendError);
 
     router.back();
 
+    // After the pop, because the link lives on the deck the user lands on.
+    if (adShown) showRemoveAdsPrompt();
+
     promptMatchShare();
   }, [cancelReviewPrompt, promptMatchShare, router, safeLoadAndShow]);
+
+  const handleUpsell = useCallback(() => {
+    if (leavingRef.current) return;
+
+    cancelReviewPrompt();
+
+    analytics.track({
+      event_type: "New Match",
+      event_properties: {
+        action: "Upsell",
+      },
+    });
+
+    router.push({
+      pathname: SceneName.UpgradeWall,
+      params: { trigger: "new_match" },
+    });
+  }, [cancelReviewPrompt, router]);
 
   // Assume 'skip' if the user presses the back button.
   // This is pertinent to Android devices only.
@@ -174,6 +223,24 @@ const NewMatch: React.FC = () => {
       return () => subscription.remove();
     }, [handleSkip]),
   );
+
+  // Counts this match toward the ad cap and, when an ad is due after it,
+  // starts loading it now so it is ready by the time "Keep Swiping" is pressed.
+  useEffect(() => {
+    if (adDueRef.current) return;
+
+    adDueRef.current = recordMatch()
+      .then((due) => {
+        if (due) interstitial.load();
+
+        return due;
+      })
+      .catch((error) => {
+        sendError(error);
+
+        return false;
+      });
+  }, [interstitial]);
 
   // Pairs with the confetti Lottie — celebrates the match as the screen appears.
   useEffect(() => {
@@ -266,6 +333,22 @@ const NewMatch: React.FC = () => {
           >
             {t("newMatch.keepSwiping")}
           </Button>
+          {isPremium ? null : (
+            <PressableArea
+              testID="new-match-upsell"
+              accessibilityRole="link"
+              onPress={handleUpsell}
+              style={styles.upsell}
+            >
+              <Text
+                fontSize="sm"
+                fontWeight="medium"
+                style={styles.upsellLabel}
+              >
+                {t("ads.newMatchUpsell")}
+              </Text>
+            </PressableArea>
+          )}
         </View>
       </Content>
     </View>

@@ -1,6 +1,6 @@
 import type { ImageProps, ImageSource } from "expo-image";
 
-const DEFAULT_CACHE_POLICY = "memory-disk" as const;
+export const DEFAULT_CACHE_POLICY = "memory-disk" as const;
 
 /**
  * Crossfade length for a photo arriving over the network, in ms.

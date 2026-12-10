@@ -15,7 +15,14 @@ import Animated, {
 import { Text } from "@/components/text";
 import { useDisableSwipeBack } from "@/hooks/use-disable-swipe-back";
 
-import { MARKER_SIZE, WIDTH, styles } from "./styles";
+import { labelText } from "./label-text";
+import {
+  LABEL_EDGE,
+  MARKER_SIZE,
+  TRIANGLE_SIZE,
+  WIDTH,
+  styles,
+} from "./styles";
 
 // Crisp, no-bounce settle for values that change programmatically (filters
 // syncing from elsewhere) — a spring retargets smoothly if a value change
@@ -42,28 +49,53 @@ const Title: React.FC<TitleProps> = ({ title, subtitle }) => (
 );
 
 type CustomLabelProps = {
+  /** Where the marker sits along the track, which the bubble points at. */
   left: number;
+  /** Track length, so the bubble can stay on screen near either end. */
+  sliderLength?: number;
   children: string | number;
 };
 
-const CustomLabel: React.FC<CustomLabelProps> = ({ left, children }) => {
+const CustomLabel: React.FC<CustomLabelProps> = ({
+  left,
+  sliderLength,
+  children,
+}) => {
   // Makes the label text more optically center aligned
   const ADJUSTMENT_PADDING = 3;
+  const [width, setWidth] = React.useState(WIDTH);
+
+  // Centered on the marker, then nudged back inside the screen near the ends.
+  // The triangle follows the marker, not the bubble.
+  const centered = left - width / 2;
+  const bubbleLeft =
+    sliderLength === undefined
+      ? centered
+      : Math.max(
+          -LABEL_EDGE,
+          Math.min(sliderLength + LABEL_EDGE - width, centered),
+        );
 
   return (
     <View
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={[
         styles.labelContainer,
         {
-          left: left - WIDTH / 2,
+          left: bubbleLeft,
           paddingBottom: ADJUSTMENT_PADDING,
         },
       ]}
     >
-      <Text color="background" fontWeight="semibold">
+      <Text color="background" fontWeight="semibold" numberOfLines={1}>
         {children}
       </Text>
-      <View style={styles.triangle} />
+      <View
+        style={[
+          styles.triangle,
+          { left: left - bubbleLeft - TRIANGLE_SIZE / 2 },
+        ]}
+      />
     </View>
   );
 };
@@ -111,9 +143,6 @@ const positionToValue = (
   const snapped = Math.round(raw / step) * step;
   return clamp(snapped, min, max);
 };
-
-const labelText = (value: number, max: number) =>
-  value >= max ? "∞" : String(value);
 
 type MarkerProps = {
   position: SharedValue<number>;
@@ -214,6 +243,8 @@ export type MultiSliderProps = {
   max?: number;
   step?: number;
   sliderLength?: number;
+  /** Text for the value on the thumb. The slider's own values stay as they are. */
+  formatValue?: (value: number) => string;
   onValuesChange?: (values: number[]) => void;
   onValuesChangeStart?: () => void;
   onValuesChangeFinish?: (values: number[]) => void;
@@ -386,7 +417,7 @@ export const Root = (props: MultiSliderProps) => {
  * outside the track's own clipping so the bubble's shadow isn't cut off.
  */
 const SliderWithLabels = (props: MultiSliderProps) => {
-  const { min = 0, max = 0, sliderLength = 0, values } = props;
+  const { min = 0, max = 0, sliderLength = 0, values, formatValue } = props;
   const hasSecondMarker = values.length > 1;
 
   const [displayValues, setDisplayValues] = React.useState(values);
@@ -416,15 +447,17 @@ const SliderWithLabels = (props: MultiSliderProps) => {
       {displayValues[0] !== undefined && (
         <CustomLabel
           left={valueToPosition(displayValues[0], min, max, sliderLength)}
+          sliderLength={sliderLength}
         >
-          {labelText(displayValues[0], max)}
+          {labelText(displayValues[0], max, formatValue)}
         </CustomLabel>
       )}
       {hasSecondMarker && displayValues[1] !== undefined && (
         <CustomLabel
           left={valueToPosition(displayValues[1], min, max, sliderLength)}
+          sliderLength={sliderLength}
         >
-          {labelText(displayValues[1], max)}
+          {labelText(displayValues[1], max, formatValue)}
         </CustomLabel>
       )}
     </View>
