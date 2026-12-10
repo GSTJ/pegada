@@ -32,7 +32,18 @@ export const CloseButton = ({ style, ...props }: CloseButtonProps) => (
   />
 );
 
+/**
+ * Stays a blur even though its fill is nearly opaque: the bar fades in with
+ * the scroll and can come to rest half faded on a short paywall, and the blur
+ * is what keeps the copy behind it from showing through as ghost text.
+ */
 export const Header = withUnistyles(BlurView);
+
+/**
+ * The tone the dark blur actually renders over the black sheet (sampled), so
+ * the fade under the bar starts from the bar and not from a darker black.
+ */
+const DARK_BAR_TONE = "hsl(0, 0%, 8.5%)";
 
 export const HeroImage = withUnistyles(Image);
 
@@ -47,6 +58,17 @@ export const CloseIcon = withUnistyles(Close, (theme) => ({
   height: 10,
   fill: theme.colors.text,
 }));
+
+export const CollapsedBarEdge = withUnistyles(LinearGradient, (theme) => {
+  const tone = theme.dark ? DARK_BAR_TONE : theme.colors.background;
+
+  return {
+    colors: [
+      new Color(tone).alpha(0.92).string(),
+      new Color(tone).alpha(0).string(),
+    ] as const,
+  };
+});
 
 export const GradientEffect = withUnistyles(LinearGradient, () => ({
   start: { x: 0, y: 0 },
@@ -76,8 +98,20 @@ export const styles = StyleSheet.create((theme) => ({
   },
   collapsedBarFill: {
     flexGrow: 1,
-    borderBottomWidth: theme.stroke.sm,
-    borderBottomColor: theme.colors.border,
+    // Chrome, not a window: at the blur's default half alpha the pink
+    // "Save" ribbon scrolling under the bar bled through as a pink band.
+    backgroundColor: new Color(theme.colors.background).alpha(0.92).string(),
+  },
+  /**
+   * A soft edge instead of a hairline: whatever is half under the bar (the
+   * ribbon, most often) fades out rather than showing as a cut sliver.
+   */
+  collapsedBarEdge: {
+    position: "absolute",
+    top: "100%",
+    left: 0,
+    right: 0,
+    height: theme.spacing[6],
   },
   /**
    * Pins the close button inside the hero's top-right corner: the hero starts

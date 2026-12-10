@@ -306,7 +306,8 @@
       "description": "Here you will be able to start a conversation with them.",
       "searchForDogs": "Search for doggos",
       "title": "We couldn't find any matches, go find some!"
-    }
+    },
+    "search": "Search"
   },
   "newMatch": {
     "keepSwiping": "Keep Swiping",
@@ -578,6 +579,12 @@
     "sparseTitle": "You're early in {{city}}",
     "sparseTitleNoCity": "You're early here",
     "widenButton": "Show dogs up to {{distance}}"
+  },
+  "tabs": {
+    "discover": "Discover",
+    "likes": "Likes",
+    "messages": "Messages",
+    "profile": "Profile"
   },
   "themes": {
     "automatic": "Automatic",

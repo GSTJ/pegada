@@ -8,12 +8,14 @@ import { ActivityIndicator, FlatList, View } from "react-native";
 import { router } from "expo-router";
 
 import { useTranslation } from "react-i18next";
+import { useUnistyles } from "react-native-unistyles";
 
 import confusedEmoji from "@/assets/images/ConfusedEmoji.webp";
 import heartEyesEmoji from "@/assets/images/HeartEyesEmoji.webp";
 import { Image } from "@/components/image";
 import { Text } from "@/components/text";
 import { getTrcpContext } from "@/contexts/trcp-context";
+import { useTabBarInset } from "@/hooks/use-tab-bar-inset";
 import { haptics } from "@/services/haptics";
 import { useGetFormattedYears } from "@/services/use-get-formatted-years";
 import { SceneName } from "@/types/scene-name";
@@ -146,26 +148,35 @@ export const LikesGrid = ({
   loadingMore: boolean;
   onRefresh: () => void;
   refreshing: boolean;
-}) => (
-  <FlatList
-    testID="likes-you-grid"
-    style={styles.container}
-    contentContainerStyle={styles.gridContent}
-    data={dogs}
-    numColumns={COLUMNS}
-    keyExtractor={keyExtractor}
-    ListHeaderComponent={<View style={styles.gridHeader}>{header}</View>}
-    renderItem={({ item }) => (
-      <LikeCard dog={item} busy={pendingId === item.id} onAnswer={onAnswer} />
-    )}
-    onEndReached={onEndReached}
-    onEndReachedThreshold={0.6}
-    onRefresh={onRefresh}
-    refreshing={refreshing}
-    ListFooterComponent={
-      loadingMore ? (
-        <ActivityIndicator style={styles.footerLoader} />
-      ) : undefined
-    }
-  />
-);
+}) => {
+  const { theme } = useUnistyles();
+  const tabBarInset = useTabBarInset();
+
+  return (
+    <FlatList
+      testID="likes-you-grid"
+      style={styles.container}
+      contentContainerStyle={[
+        styles.gridContent,
+        { paddingBottom: theme.spacing[6] + tabBarInset },
+      ]}
+      scrollIndicatorInsets={{ bottom: tabBarInset }}
+      data={dogs}
+      numColumns={COLUMNS}
+      keyExtractor={keyExtractor}
+      ListHeaderComponent={<View style={styles.gridHeader}>{header}</View>}
+      renderItem={({ item }) => (
+        <LikeCard dog={item} busy={pendingId === item.id} onAnswer={onAnswer} />
+      )}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.6}
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+      ListFooterComponent={
+        loadingMore ? (
+          <ActivityIndicator style={styles.footerLoader} />
+        ) : undefined
+      }
+    />
+  );
+};

@@ -1,37 +1,26 @@
-import { Tabs } from "expo-router";
+import { Platform } from "react-native";
 
+import { NativeTabs } from "expo-router/unstable-native-tabs";
+
+import Color from "color";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUnistyles } from "react-native-unistyles";
 
-import Likes from "@/assets/images/likes";
-import Logo from "@/assets/images/logo";
-import Messages from "@/assets/images/messages";
-import Profile from "@/assets/images/profile";
 import { useLikesCount } from "@/views/LikesYou/use-likes-received";
 
-type TabBarIconProps = {
-  focused: boolean;
-  color: string;
+/**
+ * Template images: the system tints them, so selection and dark mode come
+ * from the tab bar itself. They are the brand glyphs exported on one 28pt
+ * canvas, each sized to the same ink area rather than the same box, so the
+ * solid heart doesn't read bigger than the paw (which is mostly gaps) or
+ * smaller than the two speech bubbles.
+ */
+const ICONS = {
+  swipe: require("@/assets/images/tabs/tab-logo.png"),
+  likes: require("@/assets/images/tabs/tab-likes.png"),
+  messages: require("@/assets/images/tabs/tab-messages.png"),
+  profile: require("@/assets/images/tabs/tab-profile.png"),
 };
-
-// Hoisted out of the layout: an inline `tabBarIcon` is a fresh component type
-// on every render, which remounts the icon whenever the tab bar updates.
-const SwipeTabIcon = ({ color }: TabBarIconProps) => (
-  <Logo colorStopOne={color} colorStopTwo={color} width={34} height={34} />
-);
-
-const LikesTabIcon = ({ color }: TabBarIconProps) => (
-  <Likes colorStopOne={color} colorStopTwo={color} width={30} height={30} />
-);
-
-const MessagesTabIcon = ({ color }: TabBarIconProps) => (
-  <Messages colorStopOne={color} colorStopTwo={color} width={34} height={34} />
-);
-
-const ProfileTabIcon = ({ color }: TabBarIconProps) => (
-  <Profile colorStopOne={color} colorStopTwo={color} width={34} height={34} />
-);
 
 const MAX_BADGE = 99;
 
@@ -40,78 +29,111 @@ const MAX_BADGE = 99;
  * shown for a count the server confirmed: no placeholder while it loads, and no
  * badge on an error.
  */
+const formatBadge = (count: number) => {
+  if (!count) return null;
+  if (count > MAX_BADGE) return `${MAX_BADGE}+`;
+  return String(count);
+};
+
 const useLikesBadge = () => {
   const { data } = useLikesCount();
   const count = data?.count ?? 0;
 
-  return {
-    count,
-    badge: count > MAX_BADGE ? `${MAX_BADGE}+` : count || undefined,
-  };
+  return { count, badge: formatBadge(count) };
 };
+
+/** The system's own tab label size; the face is ours. */
+const LABEL_SIZE = 10;
+
+/**
+ * iOS: every screen pads itself with `useTabBarInset` instead of relying on
+ * the automatic inset, which only reaches a scroll view that is the first
+ * child all the way down. Most of these screens have a header or a
+ * background layer first, so it would silently skip them.
+ *
+ * Android keeps the automatic bottom safe area: the bottom navigation sits
+ * below the content there, not over it.
+ */
+const MANUAL_INSETS = Platform.OS === "ios";
 
 const TabsLayout = () => {
   const { theme } = useUnistyles();
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const likes = useLikesBadge();
+  const labelStyle = {
+    fontFamily: theme.typography.fontFamily.semibold,
+    fontSize: LABEL_SIZE,
+  };
 
   return (
-    <Tabs
-      screenOptions={{
-        sceneStyle: { backgroundColor: theme.colors.background },
-        tabBarInactiveTintColor: theme.colors.text,
-        tabBarActiveTintColor: theme.colors.primary,
-        tabBarShowLabel: false,
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: theme.colors.background,
-          borderTopWidth: 0,
-          elevation: 0,
-          marginVertical: theme.spacing[3],
-          marginBottom: insets.bottom ? theme.spacing[0.5] : theme.spacing[3],
-        },
-        tabBarBadgeStyle: {
-          backgroundColor: theme.colors.primary,
-          color: theme.colors.background,
-        },
-      }}
+    <NativeTabs
+      tintColor={theme.colors.primary}
+      badgeBackgroundColor={theme.colors.primary}
+      // iOS 18 and older: keep the bar's material on even when the content
+      // is scrolled to the edge, since the screens manage their own insets.
+      disableTransparentOnScrollEdge
+      labelStyle={labelStyle}
+      // Android only (iOS ignores these): our surface and ink instead of the
+      // Material dynamic colors, which would tint the bar with the wallpaper.
+      backgroundColor={
+        Platform.OS === "android" ? theme.colors.background : undefined
+      }
+      iconColor={Platform.OS === "android" ? theme.colors.text : undefined}
+      indicatorColor={new Color(theme.colors.primary).alpha(0.14).string()}
+      rippleColor={new Color(theme.colors.primary).alpha(0.14).string()}
+      badgeTextColor={theme.colors.white}
+      labelVisibilityMode="labeled"
     >
-      <Tabs.Screen
+      <NativeTabs.Trigger
         name="swipe"
-        options={{
-          tabBarButtonTestID: "tab-swipe",
-          tabBarIcon: SwipeTabIcon,
-        }}
-      />
-      <Tabs.Screen
+        disableAutomaticContentInsets={MANUAL_INSETS}
+        unstable_nativeProps={{ tabBarItemTestID: "tab-swipe" }}
+      >
+        <NativeTabs.Trigger.Icon src={ICONS.swipe} renderingMode="template" />
+        <NativeTabs.Trigger.Label>
+          {t("tabs.discover")}
+        </NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger
         name="likes-you"
-        options={{
-          tabBarButtonTestID: "tab-likes-you",
+        disableAutomaticContentInsets={MANUAL_INSETS}
+        unstable_nativeProps={{
+          tabBarItemTestID: "tab-likes-you",
           // The badge is drawn, not read, so the count goes in the label.
-          tabBarAccessibilityLabel:
+          tabBarItemAccessibilityLabel:
             likes.count > 0
               ? t("likesYou.tabLabelWithCount", { count: likes.count })
               : t("likesYou.tabLabel"),
-          tabBarBadge: likes.badge,
-          tabBarIcon: LikesTabIcon,
         }}
-      />
-      <Tabs.Screen
+      >
+        <NativeTabs.Trigger.Icon src={ICONS.likes} renderingMode="template" />
+        <NativeTabs.Trigger.Label>{t("tabs.likes")}</NativeTabs.Trigger.Label>
+        {likes.badge ? (
+          <NativeTabs.Trigger.Badge>{likes.badge}</NativeTabs.Trigger.Badge>
+        ) : null}
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger
         name="messages"
-        options={{
-          tabBarButtonTestID: "tab-messages",
-          tabBarIcon: MessagesTabIcon,
-        }}
-      />
-      <Tabs.Screen
+        disableAutomaticContentInsets={MANUAL_INSETS}
+        unstable_nativeProps={{ tabBarItemTestID: "tab-messages" }}
+      >
+        <NativeTabs.Trigger.Icon
+          src={ICONS.messages}
+          renderingMode="template"
+        />
+        <NativeTabs.Trigger.Label>
+          {t("tabs.messages")}
+        </NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger
         name="profile"
-        options={{
-          tabBarButtonTestID: "tab-profile",
-          tabBarIcon: ProfileTabIcon,
-        }}
-      />
-    </Tabs>
+        disableAutomaticContentInsets={MANUAL_INSETS}
+        unstable_nativeProps={{ tabBarItemTestID: "tab-profile" }}
+      >
+        <NativeTabs.Trigger.Icon src={ICONS.profile} renderingMode="template" />
+        <NativeTabs.Trigger.Label>{t("tabs.profile")}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
   );
 };
 

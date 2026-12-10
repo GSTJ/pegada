@@ -73,6 +73,7 @@ import {
 import {
   CancelAnytime,
   CloseButton,
+  CollapsedBarEdge,
   CloseIcon,
   GradientEffect,
   Header,
@@ -580,6 +581,7 @@ const UpgradeWall: React.FC = () => {
         ]}
       >
         <Header intensity={100} style={styles.collapsedBarFill} />
+        <CollapsedBarEdge style={styles.collapsedBarEdge} />
       </Animated.View>
 
       <Animated.View

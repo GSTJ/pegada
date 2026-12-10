@@ -5,13 +5,13 @@ import type {
   ViewStyle,
 } from "react-native";
 
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
 import { PressableArea } from "@/components/pressable-area";
 
-const BACK_CONTAINER_SIZE = 60;
+export const BACK_CONTAINER_SIZE = 60;
 const HIT_SLOP = {
   top: 15,
   bottom: 15,
@@ -59,6 +59,10 @@ const styles = StyleSheet.create((theme) => ({
     borderWidth: theme.stroke.sm,
     borderColor: theme.colors.border,
   },
+  glassContainer: {
+    borderWidth: 0,
+    overflow: "visible",
+  },
   content: {
     width: BACK_CONTAINER_SIZE,
     height: BACK_CONTAINER_SIZE,
@@ -71,3 +75,16 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: theme.spacing[1],
   },
 }));
+
+/**
+ * The glass variant: same spot and hit area, but a plain `Pressable`, since
+ * interactive glass gives its own press response (the dimming one would fade
+ * the glass), and no hairline or clipping, since the glass owns its edge.
+ */
+export const GlassContainer = ({ style, ...props }: ContainerProps) => (
+  <Pressable
+    {...props}
+    hitSlop={HIT_SLOP}
+    style={[styles.container, styles.glassContainer, style]}
+  />
+);

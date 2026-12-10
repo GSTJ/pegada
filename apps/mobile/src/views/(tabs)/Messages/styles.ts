@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 import { StyleSheet } from "react-native-unistyles";
 
 import { Text } from "@/components/text";
@@ -10,6 +12,14 @@ export const styles = StyleSheet.create((theme) => ({
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 0,
+  },
+  /**
+   * Android: a rule where the list meets the bottom navigation. On iOS the
+   * list runs under the floating tab bar and pads past it instead.
+   */
+  list: {
+    borderBottomWidth: Platform.OS === "android" ? theme.stroke.sm : 0,
+    borderColor: theme.colors.border,
   },
   title: {
     paddingTop: 0,

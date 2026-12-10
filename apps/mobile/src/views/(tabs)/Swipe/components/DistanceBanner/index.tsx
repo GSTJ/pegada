@@ -64,7 +64,10 @@ export const DistanceBanner = ({ top }: { top: number }) => {
       entering={entering}
       exiting={exiting}
       pointerEvents="box-none"
-      style={[styles.container, { top }]}
+      // Lifted into the space under the status bar: two lines are taller
+      // than the location header, and centered on it the toast touched the
+      // card below.
+      style={[styles.container, { top: top - theme.spacing[2] }]}
     >
       <DismissButton
         testID="distance-banner-dismiss"

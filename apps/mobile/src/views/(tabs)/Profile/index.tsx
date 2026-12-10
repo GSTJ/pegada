@@ -4,7 +4,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as StoreReview from "expo-store-review";
 
-import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useIsFocused, useScrollToTop } from "@react-navigation/native";
 import { t } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -26,6 +25,7 @@ import SignOut from "@/assets/images/SignOut.svg";
 import Divider from "@/components/divider";
 import { NetworkBoundary } from "@/components/NetworkBoundary";
 import { Text } from "@/components/text";
+import { useTabBarInset } from "@/hooks/use-tab-bar-inset";
 import { useWarmUpBrowser } from "@/hooks/use-warm-up-browser";
 import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
@@ -186,7 +186,7 @@ const Profile = () => {
     scrollRef.current?.flashScrollIndicators();
   });
 
-  const tabBarHeight = useBottomTabBarHeight();
+  const tabBarInset = useTabBarInset();
 
   return (
     <View testID="profile-screen" style={styles.container}>
@@ -197,16 +197,7 @@ const Profile = () => {
         </Animated.View>
         <Animated.View style={[styles.backgroundOverlay, overlayStyle]} />
       </View>
-      <View
-        style={[
-          styles.scrollContainer,
-          {
-            marginTop,
-            borderBottomWidth: theme.stroke.sm,
-            borderColor: theme.colors.border,
-          },
-        ]}
-      >
+      <View style={[styles.scrollContainer, { marginTop }]}>
         <Animated.ScrollView
           bounces={false}
           contentContainerStyle={[
@@ -215,6 +206,7 @@ const Profile = () => {
           ]}
           ref={scrollRef}
           scrollEventThrottle={16}
+          scrollIndicatorInsets={{ bottom: tabBarInset }}
           stickyHeaderIndices={[0]}
           style={styles.settingsList}
         >
@@ -242,11 +234,12 @@ const Profile = () => {
           </View>
           <View
             // The settings block owns the opaque background below the photo
-            // header: it pads past the floating tab bar so no grey gap shows
-            // at scroll end.
+            // header: it pads past the floating tab bar so the last row
+            // scrolls clear of it and no photo shows through the bar at
+            // scroll end.
             style={[
               styles.settingsBlock,
-              { paddingBottom: theme.spacing[4] + tabBarHeight },
+              { paddingBottom: theme.spacing[4] + tabBarInset },
             ]}
           >
             <LocationConfig />

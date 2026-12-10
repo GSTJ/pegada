@@ -31,6 +31,17 @@ type AnimatedCardsProps = {
 
 const ROTATE_Z = 18;
 
+/**
+ * The tallest pair that still leaves the caption, both buttons and the upsell
+ * link on screen without scrolling. 325 fit before the upsell link existed;
+ * on a 6.3" phone it now pushed the caption off the bottom.
+ */
+const getCardHeight = (windowHeight: number) => {
+  if (windowHeight < 800) return 200;
+  if (windowHeight < 900) return 290;
+  return 325;
+};
+
 const AnimatedCards: React.FC<AnimatedCardsProps> = ({ matchDog }) => {
   const rotateZ = useSharedValue(0);
 
@@ -39,7 +50,7 @@ const AnimatedCards: React.FC<AnimatedCardsProps> = ({ matchDog }) => {
   });
 
   const windowDimensions = useWindowDimensions();
-  const CARD_HEIGHT = windowDimensions.height < 800 ? 200 : 325;
+  const CARD_HEIGHT = getCardHeight(windowDimensions.height);
 
   useEffect(() => {
     rotateZ.value = withDelay(500, withTiming(ROTATE_Z, { duration: 500 }));

@@ -1,5 +1,8 @@
 import { TextInput } from "react-native";
 
+import { LinearGradient } from "expo-linear-gradient";
+
+import Color from "color";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
 import { BlurView } from "@/components/blur-view";
@@ -34,6 +37,32 @@ export const styles = StyleSheet.create((theme) => ({
     left: 0,
     right: 0,
   },
+  /** iOS 26: no rule and no blur, the glass field floats on its own. */
+  glassContainer: {
+    borderTopWidth: 0,
+  },
+  glassField: {
+    borderTopLeftRadius: theme.radii.md,
+    borderTopRightRadius: theme.radii.md,
+    borderBottomRightRadius: theme.radii.md,
+    borderBottomLeftRadius: theme.radii.md,
+  },
+  glassInput: {
+    backgroundColor: "transparent",
+    borderWidth: 0,
+  },
+}));
+
+/**
+ * The fade under the glass composer: clear at the top, close to the screen
+ * color by the home indicator, the way iOS 26 softens a scroll edge.
+ */
+export const ScrollEdge = withUnistyles(LinearGradient, (theme) => ({
+  colors: [
+    new Color(theme.colors.background).alpha(0).string(),
+    new Color(theme.colors.background).alpha(0.85).string(),
+  ] as const,
+  locations: [0, 0.7] as const,
 }));
 
 export const Input = withUnistyles(TextInput, (theme) => ({

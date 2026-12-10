@@ -6,10 +6,12 @@ import { ScrollView, View } from "react-native";
 import { router } from "expo-router";
 
 import { useTranslation } from "react-i18next";
+import { useUnistyles } from "react-native-unistyles";
 
 import Logo from "@/assets/images/logo";
 import { Button } from "@/components/Button";
 import { Text } from "@/components/text";
+import { useTabBarInset } from "@/hooks/use-tab-bar-inset";
 import { SceneName } from "@/types/scene-name";
 
 import { LockedCardGradient, styles } from "../styles";
@@ -60,12 +62,18 @@ export const LockedLikes = ({
   const { t } = useTranslation();
   const cards = Math.min(previewCount, MAX_LOCKED_CARDS);
   const fan = FAN[cards] ?? [];
+  const { theme } = useUnistyles();
+  const tabBarInset = useTabBarInset();
 
   return (
     <ScrollView
       testID="likes-you-locked"
       style={styles.container}
-      contentContainerStyle={styles.lockedContent}
+      contentContainerStyle={[
+        styles.lockedContent,
+        { paddingBottom: theme.spacing[10] + tabBarInset },
+      ]}
+      scrollIndicatorInsets={{ bottom: tabBarInset }}
     >
       {cards > 0 ? (
         <View style={styles.stack}>

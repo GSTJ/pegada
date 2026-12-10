@@ -157,6 +157,10 @@ export const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
     flexGrow: 1,
+    // The tilted cards turn on their bottom edge, which lifts the outer top
+    // corners ~17pt above their box. Once the content outgrows the screen it
+    // starts flush with the top, and the scroll view clipped those corners.
+    paddingTop: theme.spacing[5],
   },
   matchWordmark: {
     height: 50,
