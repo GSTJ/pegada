@@ -13,6 +13,15 @@ export const styles = StyleSheet.create((theme) => ({
   container: {
     gap: theme.spacing[2.5],
   },
+  errorContainer: {
+    alignItems: "stretch",
+    gap: theme.spacing[3],
+    paddingTop: theme.spacing[4],
+    paddingBottom: theme.spacing[4],
+  },
+  errorText: {
+    textAlign: "center",
+  },
   planContainer: {
     borderWidth: theme.stroke.lg,
     borderColor: theme.colors.border,
@@ -36,12 +45,45 @@ export const styles = StyleSheet.create((theme) => ({
           borderColor: theme.colors.primary,
         },
       },
+      // The plan we want picked gets a little more room than the rest.
+      featured: {
+        true: {
+          paddingTop: theme.spacing[5],
+          paddingBottom: theme.spacing[5],
+        },
+      },
     },
   },
-  percentContainer: {
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: theme.spacing[2],
+  },
+  trialBadge: {
+    backgroundColor: new Color(theme.colors.primary).alpha(0.12).toString(),
+    paddingTop: theme.spacing[0.5],
+    paddingRight: theme.spacing[2],
+    paddingBottom: theme.spacing[0.5],
+    paddingLeft: theme.spacing[2],
+    borderTopLeftRadius: theme.radii.sm,
+    borderTopRightRadius: theme.radii.sm,
+    borderBottomRightRadius: theme.radii.sm,
+    borderBottomLeftRadius: theme.radii.sm,
+  },
+  badgeRow: {
     position: "absolute",
     top: -theme.spacing[3],
     right: theme.spacing[3],
+    flexDirection: "row",
+    gap: theme.spacing[1.5],
+  },
+  moreToggle: {
+    alignItems: "center",
+    paddingTop: theme.spacing[2],
+    paddingBottom: theme.spacing[2],
+  },
+  percentContainer: {
     backgroundColor: theme.colors.primary,
     paddingTop: theme.spacing[1],
     paddingRight: theme.spacing[2],

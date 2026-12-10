@@ -1,3 +1,5 @@
+import type { PlanStatus } from "@/services/payments";
+
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
@@ -7,7 +9,7 @@ import {
   TestIds,
 } from "react-native-google-mobile-ads";
 
-import { useUnsafeIsPremium } from "@/hooks/use-payments";
+import { usePlanStatus } from "@/hooks/use-payments";
 import { analytics } from "@/services/analytics";
 import { isMaestroE2EBuild } from "@/services/e2e";
 import { sendError } from "@/services/error-tracking";
@@ -178,23 +180,38 @@ export const createAdRequestSlot = () => {
   };
 };
 
+/**
+ * Picks the ad request for a plan status. Only a confirmed `free` user gets a
+ * real interstitial: `premium` never sees an ad, and `unknown` (CustomerInfo
+ * still resolving) gets the inert object so a paying user never gets an ad
+ * flash at launch. The status is part of the slot key, so the real request is
+ * built the moment it resolves to `free`, and swapped out on an upgrade.
+ *
+ * Exported for the test.
+ */
+export const selectAdRequest = (
+  slot: ReturnType<typeof createAdRequestSlot>,
+  status: PlanStatus,
+  interstitialAdIds: { ios: string; android: string },
+  keywords: string[],
+) =>
+  slot(
+    `${status}|${interstitialAdIds.ios}|${interstitialAdIds.android}|${keywords.join(",")}`,
+    () =>
+      status === "free"
+        ? createForAdRequestTracked(interstitialAdIds, keywords)
+        : noInterstitial(),
+  );
+
 export const useForAdRequestTracked: typeof createForAdRequestTracked = (
   interstitialAdIds,
   keywords = DEFAULT_AD_KEYWORDS,
 ) => {
-  // Premium users never see an ad. Part of the key rather than an early
-  // return, so upgrading mid-session swaps the inert object in.
-  const isPremium = useUnsafeIsPremium();
+  const status = usePlanStatus();
 
   const slot = useRef(createAdRequestSlot()).current;
 
-  const result = slot(
-    `${isPremium}|${interstitialAdIds.ios}|${interstitialAdIds.android}|${keywords.join(",")}`,
-    () =>
-      isPremium
-        ? noInterstitial()
-        : createForAdRequestTracked(interstitialAdIds, keywords),
-  );
+  const result = selectAdRequest(slot, status, interstitialAdIds, keywords);
 
   useEffect(() => {
     result.interstitial.load();
