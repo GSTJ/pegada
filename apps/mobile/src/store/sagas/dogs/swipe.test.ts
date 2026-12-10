@@ -30,7 +30,7 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   }),
 }));
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
-  getUnsafeIsPremium: () => mockIsPremium,
+  getIsPremium: () => mockIsPremium,
 }));
 jest.mock<Record<string, unknown>>("@/components/LikeLimitReached", () => ({
   showLikeLimitReached: jest.fn(),
