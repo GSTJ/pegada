@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- one registry on purpose: the events audit and both apps read every name and property type from this single file. */
 /**
  * The single list of product analytics event names, shared by the app and the
  * API so a name can only ever be written once.
