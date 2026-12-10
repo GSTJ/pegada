@@ -1,6 +1,7 @@
 import type { SwipeDog } from "@/store/reducers/dogs/swipe";
+import type { DogProfileSource } from "@pegada/shared/analytics/events";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as React from "react";
 import { ActivityIndicator, Alert, View, ScrollView } from "react-native";
 
@@ -23,6 +24,7 @@ import {
 import { showReportSheet } from "@/components/ReportSheet";
 import { getTrcpContext } from "@/contexts/trcp-context";
 import { api } from "@/contexts/trpc-provider";
+import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { useGetFormattedYears } from "@/services/use-get-formatted-years";
 import { Actions } from "@/store/reducers";
@@ -111,10 +113,12 @@ const DogProfile = () => {
     id,
     currentImageIndex = 0,
     matchId,
+    source = "deck",
   } = useLocalSearchParams<{
     id: string;
     currentImageIndex?: string;
     matchId?: string;
+    source?: DogProfileSource;
   }>();
 
   const swipeHandler = useSwipeHandler(id as string);
@@ -161,6 +165,15 @@ const DogProfile = () => {
   );
 
   const [firstName] = dog.name.split(" ");
+
+  // Once per opened profile, after the dog has loaded so a profile that never
+  // rendered does not count as viewed.
+  useEffect(() => {
+    analytics.track({
+      event_type: "Dog Profile Viewed",
+      event_properties: { dog_id: dog.id, source },
+    });
+  }, [dog.id, source]);
 
   const mainCardStyle = {
     paddingTop: Math.max(insets.top, theme.spacing[6]),

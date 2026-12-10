@@ -117,7 +117,7 @@ export const usePendingDogProfile = (enabled: boolean) => {
     analytics.track({ event_type: "Dog Link Profile Opened" });
     router.push({
       pathname: `${SceneName.Profile}/[id]`,
-      params: { id: pendingDogProfileId },
+      params: { id: pendingDogProfileId, source: "link" },
     });
   }, [enabled, pendingDogProfileId]);
 };

@@ -11,6 +11,7 @@ import {
 } from "@pegada/shared/errors/errors";
 import { format } from "date-fns/format";
 import { set } from "date-fns/set";
+import { PostHogMaskView } from "posthog-react-native";
 import { useTranslation } from "react-i18next";
 import { magicToast } from "react-native-magic-toast";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,7 +23,10 @@ import { useKeyboardOverlap } from "@/hooks/use-keyboard-aware-scroll";
 import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { getError } from "@/services/get-error";
-import { getInitialRouteName } from "@/services/get-initial-route-name";
+import {
+  getInitialRouteName,
+  identifySignedInUser,
+} from "@/services/get-initial-route-name";
 import {
   clearPendingReferral,
   LOGIN_PLATFORM,
@@ -74,11 +78,6 @@ const OneTimeCode = () => {
     retryDelay: transientRetryDelayMs,
     onSuccess: async (data) => {
       try {
-        analytics.track({
-          event_type: "OTP Verified",
-          event_properties: { success: true },
-        });
-
         // The last code cell is still focused, and nothing on the screen this
         // navigates to is. On Android that leaves the keypad up over
         // CreateProfile with no field to type into — an orphan, covering the
@@ -87,6 +86,16 @@ const OneTimeCode = () => {
 
         const { token } = data;
         await storeData(StorageKeys.Token, token);
+
+        // Identify before anything else is tracked, so "OTP Verified" and every
+        // onboarding event after it carry the account, and PostHog folds the
+        // anonymous events from the email and code screens into it.
+        await identifySignedInUser();
+
+        analytics.track({
+          event_type: "OTP Verified",
+          event_properties: { success: true },
+        });
 
         // The referral has done its job: the server has either attributed the
         // account or decided not to, and either way this device must not
@@ -190,17 +199,20 @@ const OneTimeCode = () => {
             <Timer style={styles.timer} fontSize="xxxl" fontWeight="bold">
               {formattedTime}
             </Timer>
-            <Description style={styles.description}>
-              {t("oneTimeCode.insertCode")}{" "}
-              <Text fontWeight="medium">{email}</Text>
-            </Description>
+            {/* The email and the code are the two things on this screen worth hiding. */}
+            <PostHogMaskView style={styles.maskedContent}>
+              <Description style={styles.description}>
+                {t("oneTimeCode.insertCode")}{" "}
+                <Text fontWeight="medium">{email}</Text>
+              </Description>
 
-            <OTPInput
-              ref={inputRef}
-              length={CODE_LENGTH}
-              value={keyboardInput}
-              onChangeText={setKeyboardInput}
-            />
+              <OTPInput
+                ref={inputRef}
+                length={CODE_LENGTH}
+                value={keyboardInput}
+                onChangeText={setKeyboardInput}
+              />
+            </PostHogMaskView>
           </View>
         </View>
 

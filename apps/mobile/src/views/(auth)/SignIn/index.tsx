@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { requestTrackingPermissionsAsync } from "expo-tracking-transparency";
 
 import { OTPRequiredError } from "@pegada/shared/errors/errors";
+import { PostHogMaskView } from "posthog-react-native";
 import { Trans, useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUnistyles } from "react-native-unistyles";
@@ -241,16 +242,18 @@ const InsertEmail = () => {
             <Description style={styles.description}>
               {t("insertEmail.accountCode")}
             </Description>
-            <EmailInput
-              enablesReturnKeyAutomatically
-              returnKeyType="send"
-              onSubmitEditing={handleLogin}
-              blurOnSubmit={false}
-              placeholder={t("insertEmail.emailPlaceholder")}
-              value={email}
-              onChangeText={setEmail}
-              error={error}
-            />
+            <PostHogMaskView>
+              <EmailInput
+                enablesReturnKeyAutomatically
+                returnKeyType="send"
+                onSubmitEditing={handleLogin}
+                blurOnSubmit={false}
+                placeholder={t("insertEmail.emailPlaceholder")}
+                value={email}
+                onChangeText={setEmail}
+                error={error}
+              />
+            </PostHogMaskView>
             <Button
               loading={loginMutation.isPending}
               onPress={handleLogin}

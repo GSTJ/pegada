@@ -54,11 +54,33 @@ const getDogPersonProperties = (): AnalyticsPersonProperties => {
   }
 };
 
+const getDeviceProperties = () => ({
+  os_name: Platform.OS,
+  platform: Platform.OS,
+  app_version: Constants.expoConfig?.version ?? "0.0.0",
+});
+
+/**
+ * Ties the device's anonymous PostHog id to the account the moment a token
+ * exists.
+ *
+ * `trackUser` used to be the only identify, and it runs when the swipe screen
+ * mounts. Everybody who signs in and drops out before that (the code screen,
+ * profile creation, the location prompt) never got identified, so their whole
+ * onboarding stayed on an anonymous id that no person record ever claimed, and
+ * the funnel read as a stream of strangers. Calling it right after the token
+ * is stored makes PostHog merge the anonymous id, and every event it already
+ * carries, into the user. Device properties only: the dog fields are not
+ * known yet and writing zeros here would overwrite a returning user's real
+ * ones until the swipe screen fills them back in.
+ */
+export const identifySignedInUser = () => {
+  return identifyUser(getDeviceProperties());
+};
+
 export const trackUser = () => {
   return void identifyUser({
-    os_name: Platform.OS,
-    platform: Platform.OS,
-    app_version: Constants.expoConfig?.version ?? "0.0.0",
+    ...getDeviceProperties(),
     ...getDogPersonProperties(),
   });
 };
