@@ -1,4 +1,4 @@
-import type { SwipeDog } from "./swipe";
+import type { SwipeDeckMeta, SwipeDog } from "./swipe";
 import type { ActionType } from "typesafe-actions";
 
 import { produce } from "immer";
@@ -22,7 +22,11 @@ const asyncActions = createAsyncAction(
   ListAction.FetchDogsRequest,
   ListAction.FetchDogsSuccess,
   ListAction.FetchDogsFailure,
-)<void, { dogs: SwipeDog[]; hasMore: boolean }, { message: string }>();
+)<
+  void,
+  { dogs: SwipeDog[]; hasMore: boolean; meta?: SwipeDeckMeta },
+  { message: string }
+>();
 
 const refetch = createAction(ListAction.RefetchDogsRequest)();
 
@@ -38,11 +42,16 @@ const fetchUsersRequest = (state = initialState) =>
     return draft;
   });
 
-const refetchUsersRequest = (state = initialState) =>
-  produce(state, (draft) => {
-    draft = initialState;
-    return draft;
-  });
+// A new deck is not a new day: the allowance outlives the cards, so a refetch
+// keeps the count on screen instead of blanking it until the next answer.
+const refetchUsersRequest = (state = initialState) => ({
+  ...initialState,
+  config: {
+    ...initialState.config,
+    remainingLikes: state.config.remainingLikes,
+    remainingLikesSeq: state.config.remainingLikesSeq,
+  },
+});
 
 const fetchUsersSuccess = (
   state: typeof initialState,
@@ -59,6 +68,7 @@ const fetchUsersSuccess = (
     );
 
     draft.config.hasMore = payload.hasMore;
+    draft.config.deckMeta = payload.meta;
 
     return draft;
   });

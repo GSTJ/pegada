@@ -1,6 +1,7 @@
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 
 import * as ModalStyles from "@/components/DefaultModal/styles";
+import { PressableArea } from "@/components/pressable-area";
 import { CloseButton } from "@/views/UpgradeWall/styles";
 
 export const styles = StyleSheet.create((theme) => ({
@@ -19,22 +20,18 @@ export const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[1.5],
     width: "100%",
   },
-  countdownContainer: {
+  /** The way out that is not the paywall: quiet, but a full-height target. */
+  waitButton: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: theme.colors.card,
-    paddingTop: theme.spacing[3],
-    paddingRight: theme.spacing[3],
-    paddingBottom: theme.spacing[3],
-    paddingLeft: theme.spacing[3],
-    borderTopLeftRadius: theme.radii.md,
-    borderTopRightRadius: theme.radii.md,
-    borderBottomRightRadius: theme.radii.md,
-    borderBottomLeftRadius: theme.radii.md,
-    marginTop: theme.spacing[3],
+    minHeight: 44,
+    marginTop: theme.spacing[1],
     width: "100%",
   },
 }));
+
+/** `PressableArea` is not autoprocessed, so the sheet reaches it wrapped. */
+export const WaitButton = withUnistyles(PressableArea);
 
 export const PinnedCloseButton = withUnistyles(CloseButton);
 

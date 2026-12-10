@@ -1,10 +1,28 @@
 {
   "likeLimit": {
-    "dailyLikeLimit": "Daily Like Limit",
-    "description": "You have liked <b>{{count}} dogs</b> in the last <b>24 hours</b>. Wait or become <b>premium</b> to keep swiping.",
-    "remaining": "remaining",
-    "timeHours": "{{time}}h",
-    "getPremium": "Get Premium"
+    "title_one": "You liked {{count}} dog today",
+    "title_other": "You liked {{count}} dogs today",
+    "description": "Premium keeps the likes coming.",
+    "keepSwiping": "Keep swiping with Premium",
+    "waitCountdown": "Or wait {{time}}",
+    "timeHoursMinutes": "{{hours}}h {{minutes}}m",
+    "timeMinutes": "{{minutes}}m"
+  },
+  "likesLeft": {
+    "count_zero": "No likes left",
+    "count_one": "{{count}} like left",
+    "count_other": "{{count}} likes left"
+  },
+  "distanceBanner": {
+    "nearestTitle": "Pegada is new around {{city}}",
+    "nearestBody": "Nearest dogs are {{distance}} away",
+    "pastRadius": "past your radius",
+    "dismiss": "Dismiss"
+  },
+  "swipeBack": {
+    "failed": "Couldn't undo that swipe. Try again.",
+    "matched": "You matched with this dog, so it can't be undone",
+    "unavailable": "This swipe can't be undone anymore"
   },
   "liveStatus": {
     "title": "Likes recharging",
@@ -546,9 +564,20 @@
   "swipeRequestFeedback": {
     "emptyDescription": "Still not many people nearby. We'll let you know when a new dog shows up.",
     "emptyTitle": "We couldn't find any more dogs!",
+    "filtersButton": "Loosen filters",
+    "filtersDescription": "Breed, size, age or color is hiding dogs near you. Loosening one could bring more in.",
+    "filtersTitle": "Your filters are pretty tight",
+    "notifyButton": "Notify me",
+    "notifyDone": "We'll let you know",
     "preferencesLink": "Adjust preferences",
     "shareButtonFemale": "Share {{name}}",
-    "shareButtonMale": "Share {{name}}"
+    "shareButtonMale": "Share {{name}}",
+    "sparseCount_one": "{{count}} dog within {{distance}}",
+    "sparseCount_other": "{{count}} dogs within {{distance}}",
+    "sparseFirst": "Be the first dog here",
+    "sparseTitle": "You're early in {{city}}",
+    "sparseTitleNoCity": "You're early here",
+    "widenButton": "Show dogs up to {{distance}}"
   },
   "themes": {
     "automatic": "Automatic",

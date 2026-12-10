@@ -12,9 +12,14 @@ import { Container, DistanceText, styles } from "./styles";
 
 type DistanceProps = {
   dog: SwipeDog;
+  /**
+   * A few words after the distance, inside the same chip: the deck uses it to
+   * say a card is past the person's radius ("6 km · past your radius").
+   */
+  note?: string;
 };
 
-const Distance: React.FC<DistanceProps> = ({ dog }) => {
+const Distance: React.FC<DistanceProps> = ({ dog, note }) => {
   const { t, i18n } = useTranslation();
 
   if (dog.distance === null || dog.distance === undefined) {
@@ -38,6 +43,11 @@ const Distance: React.FC<DistanceProps> = ({ dog }) => {
             locale: i18n.language,
             translate: t,
           })}
+          {note ? (
+            <DistanceText style={styles.note} fontWeight="medium" fontSize="sm">
+              {` · ${note}`}
+            </DistanceText>
+          ) : null}
         </DistanceText>
       </View>
     </Container>

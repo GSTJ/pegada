@@ -20,22 +20,26 @@ export function* fetchUsersRequest(): unknown {
   );
 
   try {
-    const response = yield call(getTrcpContext().client.swipe.all.query, {
-      limit: dogs.config.limit,
+    const { items, meta } = yield call(
+      getTrcpContext().client.swipe.deck.query,
+      {
+        limit: dogs.config.limit,
 
-      // Avoids fetching dogs that are already on screen
-      notIn: dogs.request.data.map((dog) => dog.id),
-    });
+        // Avoids fetching dogs that are already on screen
+        notIn: dogs.request.data.map((dog) => dog.id),
+      },
+    );
 
     // For each dog, mutate the cache, so that the dog is not fetched again
-    for (const dog of response) {
+    for (const dog of items) {
       getTrcpContext().dog.get.setData({ id: dog.id }, dog);
     }
 
     yield put(
       Actions.dogs.list.success({
-        dogs: response,
-        hasMore: response.length === dogs.config.limit,
+        dogs: items,
+        hasMore: items.length === dogs.config.limit,
+        meta,
       }),
     );
   } catch (error) {

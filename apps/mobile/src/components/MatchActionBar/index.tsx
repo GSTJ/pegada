@@ -1,9 +1,17 @@
 import * as React from "react";
 
-import Animated, { FadeInDown, ZoomOutDown } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  ZoomOutDown,
+} from "react-native-reanimated";
+
+import { Text } from "@/components/text";
 
 import {
   ActionItem,
+  badgeStyles,
   ConfusedEmoji,
   Container,
   HeartEyesEmoji,
@@ -15,6 +23,11 @@ type MatchActionBarProps = React.ComponentProps<typeof Container> & {
   onYep: () => void;
   onMaybe: () => void;
   animated?: boolean;
+  /**
+   * A small count on the like button, e.g. free likes left. `label` is what a
+   * screen reader hears for it.
+   */
+  likeBadge?: { count: number; label: string };
 };
 
 export const MatchActionBar: React.FC<MatchActionBarProps> = ({
@@ -22,6 +35,7 @@ export const MatchActionBar: React.FC<MatchActionBarProps> = ({
   onYep,
   onMaybe,
   animated,
+  likeBadge,
   ...props
 }) => {
   const dislikeAnimation = animated ? FadeInDown.delay(300) : undefined;
@@ -44,6 +58,21 @@ export const MatchActionBar: React.FC<MatchActionBarProps> = ({
         <ActionItem testID="swipe-like" onPress={onYep}>
           <HeartEyesEmoji />
         </ActionItem>
+        {likeBadge ? (
+          <Animated.View
+            testID="likes-left-pill"
+            accessible
+            accessibilityLabel={likeBadge.label}
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(120)}
+            pointerEvents="none"
+            style={badgeStyles.badge}
+          >
+            <Text fontSize="xxs" fontWeight="bold" color="white">
+              {likeBadge.count}
+            </Text>
+          </Animated.View>
+        ) : null}
       </Animated.View>
     </Container>
   );

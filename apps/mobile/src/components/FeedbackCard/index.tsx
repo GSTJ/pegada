@@ -23,12 +23,15 @@ type FeedbackCardProps = {
     y: SharedValue<number>;
   };
   isFirst: boolean;
+  /** Extra words for the card's distance chip (see `MainCard`). */
+  distanceNote?: string;
 };
 
 const FeedbackCard: React.FC<FeedbackCardProps> = ({
   dog,
   translation,
   isFirst,
+  distanceNote,
 }) => {
   const likeOpacity = useAnimatedStyle(() => {
     "worklet";
@@ -69,7 +72,11 @@ const FeedbackCard: React.FC<FeedbackCardProps> = ({
   return (
     <Container isFirst={isFirst}>
       <AbsolutePosition pointerEvents="auto">
-        <StyledMainCard dog={dog} isTopCard={isFirst} />
+        <StyledMainCard
+          dog={dog}
+          isTopCard={isFirst}
+          distanceNote={distanceNote}
+        />
       </AbsolutePosition>
       <AbsolutePosition style={maybeOpacity}>
         <MaybeFeedback />

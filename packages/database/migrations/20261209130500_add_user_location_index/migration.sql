@@ -1,0 +1,33 @@
+-- One composite btree on where a person is, for the swipe deck's radius box
+-- (packages/api/src/services/SuggestionService/suggestion-service.ts).
+--
+-- The deck bounds every radius step with `"User"."latitude" BETWEEN ... AND
+-- "User"."longitude" BETWEEN ...` before it computes a single distance. Two
+-- single-column indexes on those exist, and the planner can use only one of
+-- them (or pay for a bitmap AND of both). A thin city now runs the whole
+-- 25-300 km ladder as one query boxed at 300 km, which makes that box the part
+-- of the plan that matters. No table, column, constraint or query changes: this
+-- statement is invisible to application behaviour and only moves the planner.
+--
+-- ┌─────────────────────────────────────────────────────────────────────────┐
+-- │ OPERATIONAL NOTE -- READ BEFORE DEPLOYING TO PRODUCTION                  │
+-- │                                                                         │
+-- │ This is a plain (non-CONCURRENT) CREATE INDEX, so it holds a SHARE lock  │
+-- │ on "User" for the duration of the build: reads continue, WRITES BLOCK.   │
+-- │ The table is small, so that is a moment, but it scales with the table.   │
+-- │                                                                         │
+-- │ CONCURRENTLY is not an option inside a migration: `prisma migrate`       │
+-- │ wraps the file in a transaction and Postgres rejects CREATE INDEX        │
+-- │ CONCURRENTLY there (SQLSTATE 25001). If the write pause is unacceptable, │
+-- │ build it by hand first --                                                │
+-- │                                                                         │
+-- │   CREATE INDEX CONCURRENTLY "User_latitude_longitude_idx"                │
+-- │     ON "User" ("latitude", "longitude");                                 │
+-- │                                                                         │
+-- │ -- and the IF NOT EXISTS below turns this migration into a no-op. If a   │
+-- │ CONCURRENTLY build is interrupted it leaves an INVALID index that        │
+-- │ IF NOT EXISTS will happily skip, so check                                │
+-- │ `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;`        │
+-- │ before relying on it.                                                    │
+-- └─────────────────────────────────────────────────────────────────────────┘
+CREATE INDEX IF NOT EXISTS "User_latitude_longitude_idx" ON "User" ("latitude", "longitude");

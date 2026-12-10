@@ -1,10 +1,28 @@
 {
   "likeLimit": {
-    "dailyLikeLimit": "Limite de curtidas diário",
-    "description": "Você curtiu <b>{{count}} cachorros</b> em <b>24h</b>. Espere ou vire <b>premium</b> para continuar deslizando.",
-    "remaining": "restantes",
-    "timeHours": "{{time}}h",
-    "getPremium": "Assinar Premium"
+    "title_one": "Você curtiu {{count}} doguinho hoje",
+    "title_other": "Você curtiu {{count}} doguinhos hoje",
+    "description": "Com o Premium, as curtidas não acabam.",
+    "keepSwiping": "Continue curtindo com o Premium",
+    "waitCountdown": "Ou espere {{time}}",
+    "timeHoursMinutes": "{{hours}}h {{minutes}}min",
+    "timeMinutes": "{{minutes}}min"
+  },
+  "likesLeft": {
+    "count_zero": "Sem curtidas restantes",
+    "count_one": "{{count}} curtida restante",
+    "count_other": "{{count}} curtidas restantes"
+  },
+  "distanceBanner": {
+    "nearestTitle": "A Pegada está chegando em {{city}}",
+    "nearestBody": "Os doguinhos mais próximos estão a {{distance}}",
+    "pastRadius": "fora do seu raio",
+    "dismiss": "Fechar"
+  },
+  "swipeBack": {
+    "failed": "Não foi possível desfazer. Tente de novo.",
+    "matched": "Vocês deram match, então não dá para desfazer",
+    "unavailable": "Não dá mais para desfazer essa escolha"
   },
   "liveStatus": {
     "title": "Curtidas recarregando",
@@ -546,9 +564,20 @@
   "swipeRequestFeedback": {
     "emptyDescription": "Ainda tem pouca gente por perto. A gente te avisa quando chegar dog novo.",
     "emptyTitle": "Parece que os doguinhos acabaram!",
+    "filtersButton": "Afrouxar filtros",
+    "filtersDescription": "Raça, porte, idade ou cor está escondendo doguinhos perto de você. Afrouxar um deles pode trazer mais.",
+    "filtersTitle": "Seus filtros estão bem fechados",
+    "notifyButton": "Me avise",
+    "notifyDone": "A gente te avisa",
     "preferencesLink": "Ajustar preferências",
     "shareButtonFemale": "Compartilhar a {{name}}",
-    "shareButtonMale": "Compartilhar o {{name}}"
+    "shareButtonMale": "Compartilhar o {{name}}",
+    "sparseCount_one": "{{count}} doguinho a até {{distance}}",
+    "sparseCount_other": "{{count}} doguinhos a até {{distance}}",
+    "sparseFirst": "Seja o primeiro doguinho por aqui",
+    "sparseTitle": "Você chegou cedo em {{city}}",
+    "sparseTitleNoCity": "Você chegou cedo por aqui",
+    "widenButton": "Mostrar até {{distance}}"
   },
   "themes": {
     "automatic": "Automático",
