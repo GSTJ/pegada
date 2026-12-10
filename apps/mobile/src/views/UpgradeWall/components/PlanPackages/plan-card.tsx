@@ -22,6 +22,13 @@ import {
 
 type PlanCardProps = {
   selected: boolean;
+  /** Locks the card while a purchase is in flight. */
+  disabled?: boolean;
+  /**
+   * Whether the user can still claim the intro offer, as the store reports it.
+   * The trial badge only shows for an eligible user.
+   */
+  eligible?: boolean;
   onPress: () => void;
   planPackage: PurchasesPackage;
   /** Percent saved against paying as you go. Hidden when undefined. */
@@ -30,6 +37,8 @@ type PlanCardProps = {
 
 export const PlanCard: React.FC<PlanCardProps> = ({
   selected,
+  disabled,
+  eligible = false,
   onPress,
   planPackage: pkg,
   savingPercent,
@@ -44,11 +53,16 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   // instead of the storefront and they would disagree.
   const pricing = getPlanCardPricing(pkg.packageType, product);
 
-  const trial = getTrialLength(product.introPrice);
+  const trial = eligible ? getTrialLength(product.introPrice) : null;
 
-  // The annual plan is the one we want picked: it gets the ribbon and a little
-  // more room than the rest.
+  // The annual plan is the one we want picked, so it gets the one ribbon: the
+  // saving when there is one to state, "Best value" otherwise.
   const isBestValue = pkg.packageType === "ANNUAL";
+  const ribbon = (() => {
+    if (savingPercent) return t("plans.save", { percent: savingPercent });
+    if (isBestValue) return t("plans.card.bestValue");
+    return null;
+  })();
 
   // Keyed off the package type, not the product id: on Google Play a
   // RevenueCat product identifier is `subscriptionId:basePlanId`, so matching
@@ -74,12 +88,13 @@ export const PlanCard: React.FC<PlanCardProps> = ({
     }
   })();
 
-  planPackagesStyles.useVariants({ featured: isBestValue, selected });
+  planPackagesStyles.useVariants({ selected });
 
   return (
     <PlanContainer
       testID={`upgrade-wall-plan-${product.identifier}`}
       onPress={onPress}
+      disabled={disabled}
       style={planPackagesStyles.planContainer}
       accessible
     >
@@ -100,48 +115,40 @@ export const PlanCard: React.FC<PlanCardProps> = ({
             </View>
           ) : null}
         </View>
+        {/* The billed amount leads and is the boldest price on the card; the
+            per-week breakdown follows it on the same line, lighter, the way
+            main quoted its plans. */}
         <Price
           color="subtitle"
           fontSize="md"
-          fontWeight="semibold"
+          fontWeight="bold"
           style={planPackagesStyles.price}
         >
           {pricing.price}
           {pricing.suffix
             ? `/${t(pricing.suffix.key, pricing.suffix.params)}`
             : null}
+          {pricing.breakdown ? (
+            <Text color="subtitle" fontSize="md" fontWeight="regular">
+              {` (${pricing.breakdown.price}/${t(
+                pricing.breakdown.suffix.key,
+                pricing.breakdown.suffix.params,
+              )})`}
+            </Text>
+          ) : null}
         </Price>
-        {pricing.breakdown ? (
-          <Text color="subtitle" fontSize="xs">
-            {pricing.breakdown.price}/
-            {t(pricing.breakdown.suffix.key, pricing.breakdown.suffix.params)}
-          </Text>
-        ) : null}
       </View>
-      {isBestValue || savingPercent ? (
+      {ribbon ? (
         <View style={planPackagesStyles.badgeRow}>
-          {isBestValue ? (
-            <View style={planPackagesStyles.percentContainer}>
-              <PercentText
-                fontSize="sm"
-                fontWeight="semibold"
-                style={planPackagesStyles.percentText}
-              >
-                {t("plans.card.bestValue")}
-              </PercentText>
-            </View>
-          ) : null}
-          {savingPercent ? (
-            <View style={planPackagesStyles.percentContainer}>
-              <PercentText
-                fontSize="sm"
-                fontWeight="semibold"
-                style={planPackagesStyles.percentText}
-              >
-                {t("plans.save", { percent: savingPercent })}
-              </PercentText>
-            </View>
-          ) : null}
+          <View style={planPackagesStyles.percentContainer}>
+            <PercentText
+              fontSize="sm"
+              fontWeight="semibold"
+              style={planPackagesStyles.percentText}
+            >
+              {ribbon}
+            </PercentText>
+          </View>
         </View>
       ) : null}
     </PlanContainer>

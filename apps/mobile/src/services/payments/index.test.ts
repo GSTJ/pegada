@@ -305,3 +305,37 @@ describe("logIn", () => {
     expect(mockSendError).toHaveBeenCalledWith(failure);
   });
 });
+
+describe("getIntroEligibility on Android", () => {
+  const pkg = (defaultOption: unknown) =>
+    ({
+      product: { defaultOption, identifier: "premium_yearly" },
+    }) as unknown as Parameters<
+      ReturnType<typeof load>["payments"]["getIntroEligibility"]
+    >[0];
+
+  it("is eligible when Play attached a free phase to the default option", async () => {
+    const { payments } = load({
+      apiKey: "goog_realkey",
+      isDevice: true,
+      os: "android",
+    });
+
+    await expect(
+      payments.getIntroEligibility(pkg({ freePhase: { billingPeriod: {} } })),
+    ).resolves.toBe(true);
+  });
+
+  it("is not eligible without a free phase", async () => {
+    const { payments } = load({
+      apiKey: "goog_realkey",
+      isDevice: true,
+      os: "android",
+    });
+
+    await expect(
+      payments.getIntroEligibility(pkg({ freePhase: null })),
+    ).resolves.toBe(false);
+    await expect(payments.getIntroEligibility(pkg(null))).resolves.toBe(false);
+  });
+});

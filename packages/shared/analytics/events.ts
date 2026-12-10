@@ -125,6 +125,13 @@ export type PaywallTrigger =
   | "remove_ads"
   | "swipe_back";
 
+/**
+ * How the paywall was left without buying. `close_button` is the X, `system`
+ * is everything else (swipe down, hardware back, the screen being replaced).
+ * A purchase or a restore that brings Premium back is not a dismissal.
+ */
+export type PaywallExitReason = "close_button" | "system";
+
 export type PremiumConfirmationSource = "purchase" | "restore";
 export type OfferingsFailureReason = "empty" | "error" | "timeout";
 
@@ -412,6 +419,7 @@ export type MobileEventProperties = {
   /** `empty`: no current offering. `error`: store or network. `timeout`: 10s. */
   [ANALYTICS_EVENTS.OFFERINGS_FAILED]: { reason: OfferingsFailureReason };
   [ANALYTICS_EVENTS.PAYWALL_DISMISSED]: {
+    exit_reason: PaywallExitReason;
     selected_package: string | null;
     seconds_on_screen: number;
     trigger: PaywallTrigger;
@@ -522,7 +530,7 @@ export type MobileEventProperties = {
     source?: "maestro_mock" | "store";
     trial?: boolean | null;
     trigger?: PaywallTrigger;
-    type: "cancel" | "error" | "pending" | "start" | "success";
+    type: "cancel" | "error" | "not_active" | "pending" | "start" | "success";
   };
 };
 

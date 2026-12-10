@@ -67,18 +67,26 @@ export const styles = StyleSheet.create((theme) => ({
     paddingBottom: theme.spacing[4],
     paddingLeft: theme.spacing[4],
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingTop: theme.spacing[2],
-    paddingRight: theme.spacing[4],
-    paddingBottom: theme.spacing[2],
-    paddingLeft: theme.spacing[4],
+  /** The bar that fades in behind the close button once the hero is gone. */
+  collapsedBar: {
+    position: "absolute",
+    top: 0,
+    width: "100%",
+    zIndex: 5,
+  },
+  collapsedBarFill: {
+    flexGrow: 1,
     borderBottomWidth: theme.stroke.sm,
     borderBottomColor: theme.colors.border,
+  },
+  /**
+   * Pins the close button inside the hero's top-right corner: the hero starts
+   * two spacing[4] paddings down and in, the button sits spacing[2] inside it.
+   */
+  closeRow: {
     position: "absolute",
-    width: "100%",
+    right: theme.spacing[6],
+    zIndex: 10,
   },
   closeButton: {
     height: theme.spacing[8],
@@ -91,22 +99,35 @@ export const styles = StyleSheet.create((theme) => ({
     borderBottomRightRadius: theme.radii.round,
     borderBottomLeftRadius: theme.radii.round,
   },
+  /** Opaque enough to read over the hero and whatever scrolls under it. */
+  closeOnHero: {
+    backgroundColor: new Color(theme.colors.surfaceElevated)
+      .alpha(0.85)
+      .toString(),
+  },
   heroImage: {
     height: 200,
     borderTopLeftRadius: theme.radii.xl,
     borderBottomRightRadius: theme.radii.xl,
   },
+  /** Same measure as the subtitle, so a long headline breaks in two even lines. */
   title: {
     textAlign: "center",
+    maxWidth: 300,
+    alignSelf: "center",
   },
   subtitle: {
-    color: new Color(theme.colors.primary).lighten(0.1).toString(),
+    color: theme.colors.subtitle,
     textAlign: "center",
     maxWidth: 300,
     alignSelf: "center",
   },
   cancelAnytime: {
     textAlign: "center",
+  },
+  footer: {
+    gap: theme.spacing[2],
+    paddingTop: theme.spacing[3],
   },
   gradientEffect: {
     position: "absolute",

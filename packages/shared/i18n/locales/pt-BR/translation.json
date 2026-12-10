@@ -386,16 +386,58 @@
       "noAdsDescription": "Aproveite o app sem distrações"
     },
     "restorePurchases": {
-      "restore": "Restaurar compras"
+      "restore": "Restaurar compras",
+      "restoredTitle": "Premium restaurado",
+      "restoredMessage": "Que bom te ver de volta. O Premium está ativo nesta conta.",
+      "emptyTitle": "Nenhuma compra encontrada",
+      "emptyMessage": "Não encontramos uma assinatura ativa nesta conta Apple ou Google.",
+      "errorMessage": "Não conseguimos restaurar suas compras. Confira sua conexão e tente de novo.",
+      "otherAccountTitle": "Essa assinatura é de outra conta da Pegada",
+      "otherAccountMessage": "Ela está ligada a outra conta da Pegada. Entre com a conta que você usou para assinar."
     },
     "upgradeWall": {
-      "getPremium": "Desbloqueie o Premium",
-      "enjoyFullAccess": "Aproveite o acesso total a todos os recursos e turbine o seu doguinho",
-      "subscribe": "Assinar Premium",
-      "price": "{{price}}, cancele quando quiser",
-      "priceMonthly": "{{price}} por mês, cancele quando quiser",
-      "priceYearly": "{{price}} por ano, cancele quando quiser",
-      "priceWeekly": "{{price}} por semana, cancele quando quiser"
+      "yourDog": "o seu doguinho",
+      "byTrigger": {
+        "default": {
+          "headline": "Mais matches para o seu doguinho",
+          "subtitle": "Curtidas ilimitadas, apareça primeiro, sem anúncios"
+        },
+        "like_limit": {
+          "headline": "Continue curtindo, sem limite diário",
+          "subtitle": "Com o Premium você tem curtidas ilimitadas e aparece primeiro."
+        },
+        "swipe_back": {
+          "headline": "Desfaça o último deslize",
+          "subtitle": "O Premium traz de volta o último doguinho que você passou."
+        },
+        "likes_you": {
+          "headline": "Veja quem curtiu {{name}}",
+          "subtitle": "O Premium mostra todos os doguinhos que já curtiram {{name}}."
+        },
+        "new_match": {
+          "headline": "Os matches chegam mais rápido quando você aparece primeiro",
+          "subtitle": "O Premium coloca {{name}} na frente dos doguinhos por perto."
+        },
+        "onboarding": {
+          "headline": "Mais matches para {{name}}",
+          "subtitle": "Curtidas ilimitadas, apareça primeiro, sem anúncios"
+        },
+        "remove_ads": {
+          "headline": "Curta sem anúncios",
+          "subtitle": "O Premium tira todos os anúncios do seu caminho."
+        }
+      },
+      "cta": {
+        "trial_one": "Testar {{count}} dia grátis",
+        "trial_other": "Testar {{count}} dias grátis",
+        "continue": "Continuar · {{price}}{{period}}",
+        "fallback": "Continuar"
+      },
+      "priceLine": {
+        "trial_one": "Grátis por {{count}} dia, depois {{price}}{{period}}",
+        "trial_other": "Grátis por {{count}} dias, depois {{price}}{{period}}",
+        "cancelAnytime": "{{price}}{{period}}, cancele quando quiser"
+      }
     },
     "offeringsError": {
       "title": "Não foi possível carregar os planos",
@@ -417,6 +459,50 @@
       "trialDays_other": "{{count}} dias grátis",
       "trialMonths_one": "{{count}} mês grátis",
       "trialMonths_other": "{{count}} meses grátis"
+    },
+    "simulator": {
+      "title": "Simulador detectado",
+      "purchaseUnavailable": "Compras não estão disponíveis no simulador do iOS. Tente em um aparelho de verdade.",
+      "restoreUnavailable": "Restaurar compras não está disponível no simulador do iOS. Tente em um aparelho de verdade."
+    },
+    "purchaseErrors": {
+      "pendingTitle": "Compra pendente",
+      "pendingMessage": "Liberamos o Premium assim que o pagamento for aprovado.",
+      "networkTitle": "Sem conexão",
+      "networkMessage": "Não conseguimos falar com a loja. Confira sua conexão e tente de novo.",
+      "retry": "Tentar de novo",
+      "notAllowedTitle": "Compras desativadas",
+      "notAllowedMessage": "As compras estão bloqueadas neste aparelho. Confira o Tempo de Uso ou as configurações do aparelho e tente de novo.",
+      "notActiveTitle": "Pagamento recebido",
+      "notActiveMessage": "Estamos ativando o Premium. Pode levar alguns segundos para aparecer.",
+      "cancel": "Cancelar"
+    },
+    "purchaseSuccess": {
+      "title": "Você é Premium",
+      "subtitle": "Curtidas ilimitadas liberadas"
+    },
+    "comparison": {
+      "unlimited": "Ilimitadas",
+      "rows": {
+        "likes": "Curtidas por dia",
+        "undo": "Desfazer o último deslize",
+        "likesYou": "Ver quem curtiu seu doguinho",
+        "seenFirst": "Aparecer primeiro para doguinhos por perto",
+        "noAds": "Sem anúncios"
+      }
+    },
+    "trialTimeline": {
+      "today": "Hoje: acesso total",
+      "reminder": "Dia {{day}}: a gente te avisa",
+      "charged": "Dia {{day}}: cobrança de {{price}}"
+    },
+    "legal": {
+      "autoRenewApple": "Renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações da App Store.",
+      "autoRenewGoogle": "Renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações do Google Play.",
+      "autoRenewTrialApple": "Depois do teste grátis, renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações da App Store.",
+      "autoRenewTrialGoogle": "Depois do teste grátis, renova automaticamente por {{price}}{{period}} até você cancelar. Cancele quando quiser nas configurações do Google Play.",
+      "terms": "Termos de Uso",
+      "privacy": "Política de Privacidade"
     }
   },
   "networkBoundary": {
