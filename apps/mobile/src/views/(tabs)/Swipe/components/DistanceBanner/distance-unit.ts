@@ -1,28 +1,19 @@
-import { getLocales } from "expo-localization";
+import type { DistanceUnit } from "@/services/distance";
 
-// TODO: replace with shared unit helper from #349 (`@/services/distance`).
-// This is the same rule, kept local so the banner agrees with the Preferences
-// slider and the card's chip once both land: miles for the US and the UK,
-// kilometers for everyone else.
+import {
+  getDeviceDistanceUnit,
+  getDistanceUnit,
+  kilometersToUnit,
+} from "@/services/distance";
 
-/** Distances are stored and sent to the API in kilometers. */
-const KM_TO_MILES = 0.621371;
+// The unit rule (miles for the US and the UK, kilometers for everyone else)
+// lives in `@/services/distance`, shared with the card's chip and the
+// Preferences slider. This file only adds the banner's own formatting.
+export { getDeviceDistanceUnit, getDistanceUnit, kilometersToUnit };
+export type { DistanceUnit, MeasurementSystem } from "@/services/distance";
 
 /** A regular space would let "5 km" break after the number. */
 const NO_BREAK_SPACE = "\u00A0";
-
-export type DistanceUnit = "kilometer" | "mile";
-
-export type MeasurementSystem = "metric" | "uk" | "us" | null | undefined;
-
-export const getDistanceUnit = (system: MeasurementSystem): DistanceUnit =>
-  system === "us" || system === "uk" ? "mile" : "kilometer";
-
-export const getDeviceDistanceUnit = (): DistanceUnit =>
-  getDistanceUnit(getLocales()[0]?.measurementSystem);
-
-export const kilometersToUnit = (km: number, unit: DistanceUnit) =>
-  unit === "mile" ? km * KM_TO_MILES : km;
 
 /**
  * A whole number, never below 1: "0 km away" reads as a bug, and a card that
