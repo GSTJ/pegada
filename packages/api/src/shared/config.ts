@@ -174,6 +174,18 @@ const configSchema = z.object({
   REVENUECAT_WEBHOOK_SECRET: z.string().optional(),
 
   /**
+   * RevenueCat's secret REST API key (a `sk_` key, read access to customers is
+   * enough). `PaymentService.syncFromRevenueCat` uses it to ask RevenueCat
+   * whether the signed-in user is subscribed, so a new buyer is premium on the
+   * server the moment the purchase sheet closes instead of whenever the
+   * webhook lands. Server only: never give it an `EXPO_PUBLIC_` name. Optional
+   * so a fresh clone and the test suite boot without it; while it is unset the
+   * sync returns the plan already in the database and the app falls back to
+   * waiting for the webhook.
+   */
+  REVENUECAT_SECRET_API_KEY: z.string().optional(),
+
+  /**
    * APP
    *
    * The oldest build allowed to keep running. Anything below it gets the

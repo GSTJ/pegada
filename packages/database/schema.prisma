@@ -106,6 +106,10 @@ model User {
   // Latest paid-through date reported by the store. `plan` stays the
   // entitlement source of truth; this is only for churn reporting.
   premiumUntil DateTime?
+  // `event_timestamp_ms` of the newest RevenueCat event (or REST sync) that
+  // changed `plan` or `premiumUntil`. A plan change only applies when its event
+  // is newer than this, so a late or retried delivery cannot undo a newer one.
+  planEventAt DateTime?
 
   subscriptionEvents SubscriptionEvent[]
 

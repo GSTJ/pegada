@@ -54,6 +54,7 @@ export const ANALYTICS_EVENTS = {
   OTP_REQUESTED: "OTP Requested",
   OTP_VERIFIED: "OTP Verified",
   PAYWALL_VIEWED: "Paywall Viewed",
+  PREMIUM_SERVER_CONFIRMED: "Premium Server Confirmed",
   PROFILE_PHOTO_ADDED: "Profile Photo Added",
   PUSH_NOTIFICATION_OPENED: "Push Notification Opened",
   REENGAGEMENT_CRON_RAN: "Reengagement Cron Ran",
@@ -100,6 +101,8 @@ export type PaywallTrigger =
   | "other"
   | "profile_plan"
   | "swipe_back";
+
+export type PremiumConfirmationSource = "purchase" | "restore";
 
 /** What a complaint is about. A dog card, or the account behind it. */
 export type ReportTargetType = "dog" | "user";
@@ -361,6 +364,10 @@ export type MobileEventProperties = {
   [ANALYTICS_EVENTS.OTP_REQUESTED]: { resend: boolean };
   [ANALYTICS_EVENTS.OTP_VERIFIED]: { success: boolean };
   [ANALYTICS_EVENTS.PAYWALL_VIEWED]: { trigger: PaywallTrigger };
+  [ANALYTICS_EVENTS.PREMIUM_SERVER_CONFIRMED]: {
+    lag_ms: number;
+    source: PremiumConfirmationSource;
+  };
   [ANALYTICS_EVENTS.PROFILE_PHOTO_ADDED]: { position: number };
   /**
    * `kind` is only set on the scheduled re-engagement pushes, and it is what
@@ -776,9 +783,21 @@ export type ServerEventProperties = {
    * `missing` means the delivery carried no credential at all. `rejected`
    * means it carried one we do not recognise, which is what an expired or
    * rotated value looks like from here.
+   *
+   * The other three are deliveries that were authentic but could not be acted
+   * on, so the plan was left exactly as it was: `missing_entitlements` carried
+   * no entitlement list at all, `no_premium_entitlement` carried a list without
+   * `premium` in it, and `invalid_timestamp` had no event time to order by. A
+   * payer is never demoted on any of them, so each one is a subscriber the
+   * webhook could not confirm, and worth looking at when they show up.
    */
   [ANALYTICS_EVENTS.SUBSCRIPTION_WEBHOOK_REJECTED]: {
-    reason: "missing" | "rejected";
+    reason:
+      | "missing"
+      | "rejected"
+      | "missing_entitlements"
+      | "no_premium_entitlement"
+      | "invalid_timestamp";
   };
 };
 
@@ -887,6 +906,7 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.OTP_REQUESTED,
   ANALYTICS_EVENTS.OTP_VERIFIED,
   ANALYTICS_EVENTS.PAYWALL_VIEWED,
+  ANALYTICS_EVENTS.PREMIUM_SERVER_CONFIRMED,
   ANALYTICS_EVENTS.PROFILE_PHOTO_ADDED,
   ANALYTICS_EVENTS.PUSH_NOTIFICATION_OPENED,
   ANALYTICS_EVENTS.PUSH_PERMISSION,
