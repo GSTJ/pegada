@@ -1,7 +1,5 @@
 import type { StorageDataTypes } from "@/services/storage";
 
-import type { ColorSchemeName } from "react-native";
-
 import {
   useContext,
   useEffect,
@@ -64,11 +62,15 @@ export const persistNativeThemeOverride = (theme: ActiveTheme) => {
 
 // Forces Appearance to match the stored choice, including Automatic
 // (`theme === null`). Appearance.setColorScheme keeps forcing whatever was
-// last set until called with null, so skipping the call for Automatic left a
+// last set until it is released, so skipping the call for Automatic left a
 // forced light/dark from a previous session stuck — including on the mount
 // path, which used to only call this for a non-null theme.
+//
+// Released with "unspecified", not null: since React Native 0.82 the Android
+// module takes a non-null string and throws on null, which crashed every
+// launch with the Automatic theme.
 export const applyStoredTheme = (theme: ActiveTheme) => {
-  Appearance.setColorScheme(theme as ColorSchemeName);
+  Appearance.setColorScheme(theme ?? "unspecified");
   persistNativeThemeOverride(theme);
 };
 

@@ -56,7 +56,7 @@ const LIGHT = "light" as ActiveTheme;
 test("releases a forced scheme and persists follow-system for Automatic", () => {
   applyStoredTheme(null);
 
-  expect(appearance.setColorScheme).toHaveBeenCalledWith(null);
+  expect(appearance.setColorScheme).toHaveBeenCalledWith("unspecified");
   expect(settings.set).toHaveBeenCalledWith({
     pegadaThemeOverride: "system",
   });
