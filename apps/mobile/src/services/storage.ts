@@ -14,6 +14,8 @@ export enum StorageKeys {
   AppReviewSentMessageCount = "appReviewSentMessageCount",
   /** JSON, written by `services/referral`. Survives the install, not the login. */
   PendingReferral = "pendingReferral",
+  /** JSON, written by `services/advertisement/frequency`. */
+  AdFrequency = "adFrequency",
 }
 
 export enum Theme {
@@ -32,6 +34,7 @@ export type StorageDataTypes = {
   [StorageKeys.AppReviewMatchPrompted]: "true";
   [StorageKeys.AppReviewSentMessageCount]: string;
   [StorageKeys.PendingReferral]: string;
+  [StorageKeys.AdFrequency]: string;
 };
 
 export const storeData = async <T extends StorageKeys>(

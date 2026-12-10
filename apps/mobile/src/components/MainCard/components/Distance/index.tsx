@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import Location from "@/assets/images/Location.svg";
+import { formatDistance } from "@/services/distance";
 
 import { Container, DistanceText, styles } from "./styles";
 
@@ -18,30 +19,8 @@ type DistanceProps = {
   note?: string;
 };
 
-// TODO: Use i18n properly
-const formatDistance = (distance: number, locale: string) => {
-  // Countries that use miles instead of kilometers
-  const countriesUsingMiles = ["US", "GB", "LR", "MM"]; // United States, United Kingdom, Liberia, Myanmar
-  const usesMiles = countriesUsingMiles.some((countryCode) =>
-    locale.includes(countryCode),
-  );
-
-  const unit = usesMiles ? " miles" : "km";
-  const conversionFactor = 0.621371; // conversion factor from km to miles
-
-  // Convert distance to miles if necessary
-  const convertedDistance = usesMiles ? distance * conversionFactor : distance;
-
-  return (
-    new Intl.NumberFormat(locale, {
-      style: "decimal",
-      maximumFractionDigits: 1,
-    }).format(convertedDistance) + unit
-  );
-};
-
 const Distance: React.FC<DistanceProps> = ({ dog, note }) => {
-  const [_t, i18n] = useTranslation();
+  const { t, i18n } = useTranslation();
 
   if (dog.distance === null || dog.distance === undefined) {
     return (
@@ -60,7 +39,10 @@ const Distance: React.FC<DistanceProps> = ({ dog, note }) => {
           fontWeight="semibold"
           fontSize="sm"
         >
-          {formatDistance(dog.distance ?? 0, i18n.language)}
+          {formatDistance(dog.distance ?? 0, {
+            locale: i18n.language,
+            translate: t,
+          })}
           {note ? (
             <DistanceText style={styles.note} fontWeight="medium" fontSize="sm">
               {` · ${note}`}

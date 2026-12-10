@@ -39,7 +39,7 @@ import {
   useKeyboardOverlap,
 } from "@/hooks/use-keyboard-aware-scroll";
 import { analytics } from "@/services/analytics";
-import { colors, sizes } from "@/services/consts";
+import { getColors, getSizes } from "@/services/consts";
 import { sendError } from "@/services/error-tracking";
 import { saveWithExpiredUploadRetry } from "@/services/expired-upload-retry";
 import { getError } from "@/services/get-error";
@@ -49,6 +49,8 @@ import { Actions } from "@/store/reducers";
 import { MultilineInput, styles } from "./styles";
 
 const EditProfile = () => {
+  const sizes = getSizes();
+  const colors = getColors();
   const router = useRouter();
   const { t } = useTranslation();
 

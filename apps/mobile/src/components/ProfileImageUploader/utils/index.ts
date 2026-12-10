@@ -1,6 +1,6 @@
 import type { IMAGE_STATUS } from "@pegada/shared/schemas/dog-schema";
 
-import { Alert } from "react-native";
+import { Alert, Image } from "react-native";
 
 import { Asset } from "expo-asset";
 import {
@@ -77,11 +77,61 @@ export const deleteItem =
     };
   };
 
-export const compressImage = async (uri: string) => {
-  const manipResult = await manipulateAsync(uri, [], {
-    format: SaveFormat.WEBP,
-    compress: 0.8,
+/**
+ * The widest an uploaded photo gets. Profile photos are shown full-bleed on a
+ * phone, where 1080 physical pixels across is already as sharp as the screen
+ * can draw it, so anything above it is bytes on the user's data plan (twice:
+ * the upload, and every card that later downloads it) for no visible gain.
+ */
+export const MAX_UPLOAD_WIDTH = 1080;
+
+/**
+ * The tallest it gets: a 9:16 crop at {@link MAX_UPLOAD_WIDTH} is exactly
+ * this, so the shape the picker produces is untouched, and only an unusually
+ * tall image has its long edge brought down.
+ */
+export const MAX_UPLOAD_HEIGHT = 1920;
+
+type ImageSize = { width: number; height: number };
+
+/**
+ * The resize, if any, that brings a photo inside the upload limits while
+ * keeping its aspect ratio: giving `manipulateAsync` one side lets it work out
+ * the other. A photo already inside the limits gets no action at all, because
+ * a resize also scales UP and would soften a small image for nothing.
+ */
+export const getResizeActions = (size: ImageSize | undefined) => {
+  if (!size || !(size.width > 0) || !(size.height > 0)) return [];
+
+  if (size.width <= MAX_UPLOAD_WIDTH && size.height <= MAX_UPLOAD_HEIGHT) {
+    return [];
+  }
+
+  // Whichever limit is exceeded by the larger factor is the one that binds.
+  return size.width / MAX_UPLOAD_WIDTH >= size.height / MAX_UPLOAD_HEIGHT
+    ? [{ resize: { width: MAX_UPLOAD_WIDTH } }]
+    : [{ resize: { height: MAX_UPLOAD_HEIGHT } }];
+};
+
+/** Reads the header only, not the pixels. Unknown size is `undefined`. */
+const getImageSize = (uri: string) =>
+  new Promise<ImageSize | undefined>((resolve) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width, height }),
+      () => resolve(undefined),
+    );
   });
+
+export const compressImage = async (uri: string) => {
+  const manipResult = await manipulateAsync(
+    uri,
+    getResizeActions(await getImageSize(uri)),
+    {
+      format: SaveFormat.WEBP,
+      compress: 0.8,
+    },
+  );
 
   return manipResult;
 };
@@ -176,7 +226,7 @@ export const pickImage = async () => {
     mediaTypes: ImagePicker.MediaTypeOptions.Images,
     allowsEditing: true,
     aspect: [9, 16],
-    quality: 1,
+    quality: 0.9,
   });
 
   if (result.canceled) {
@@ -207,7 +257,7 @@ export const takeImage = async () => {
     mediaTypes: ImagePicker.MediaTypeOptions.Images,
     allowsEditing: true,
     aspect: [9, 16],
-    quality: 1,
+    quality: 0.9,
   });
 
   if (result.canceled) {
@@ -252,7 +302,7 @@ export class ProfileImageUploadError extends Error {
  * the Maestro placeholder skip affordance (`shouldOfferMaestroPlaceholder`).
  *
  * Steps:
- *   1. compress — re-encode to WEBP @ 0.8 quality
+ *   1. compress — resize to at most 1080px wide, re-encode to WEBP @ 0.8
  *   2. presign — send the exact byte length and request an upload descriptor:
  *      method, url, headers, and the object's canonical public URL
  *   3. upload — send the bytes exactly as the descriptor says, via

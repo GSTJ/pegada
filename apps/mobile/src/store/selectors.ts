@@ -21,6 +21,12 @@ export const getCurrentCard = createSelector(
   (activeCards) => activeCards[0],
 );
 
+/** The first photo of the card under the top one, which is the next to be seen. */
+export const getNextCardFirstPhotoUrl = createSelector(
+  getActiveCards,
+  (activeCards) => activeCards[1]?.images?.[0]?.url ?? undefined,
+);
+
 export const getCurrentCardId = createSelector(
   getCurrentCard,
   (card) => card?.id,

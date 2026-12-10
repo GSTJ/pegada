@@ -25,7 +25,7 @@ import {
   useKeyboardOverlap,
 } from "@/hooks/use-keyboard-aware-scroll";
 import { analytics } from "@/services/analytics";
-import { colors, sizes } from "@/services/consts";
+import { getColors, getSizes } from "@/services/consts";
 import { sendError } from "@/services/error-tracking";
 import { maskDate } from "@/services/mask-date";
 import { SceneName } from "@/types/scene-name";
@@ -33,6 +33,8 @@ import { SceneName } from "@/types/scene-name";
 import { Note, ProfileImage, styles } from "./styles";
 
 const CompleteProfile = () => {
+  const sizes = getSizes();
+  const colors = getColors();
   const router = useRouter();
   const { t } = useTranslation();
 
