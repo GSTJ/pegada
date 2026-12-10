@@ -34,6 +34,15 @@
         "title": "🐶 {{name}} tem likes esperando 🩷",
         "body": "Alguém está torcendo pra você curtir de volta"
       }
+    },
+    "trialReminder": {
+      "title": "Seu teste do Premium termina em 2 dias",
+      "body": "A cobrança de {{price}} acontece quando o teste acabar, a não ser que você cancele antes, em Ajustes > Assinaturas.",
+      "bodyNoPrice": "A cobrança do Premium acontece quando o teste acabar, a não ser que você cancele antes, em Ajustes > Assinaturas.",
+      "bodyPlay": "A cobrança de {{price}} acontece quando o teste acabar, a não ser que você cancele antes, no Google Play > Assinaturas.",
+      "bodyPlayNoPrice": "A cobrança do Premium acontece quando o teste acabar, a não ser que você cancele antes, no Google Play > Assinaturas.",
+      "perMonth": "{{price}}/mês",
+      "perYear": "{{price}}/ano"
     }
   }
 }

@@ -35,9 +35,13 @@ import { swipeHandlerRef } from "@/views/(tabs)/Swipe/components/SwipeHandler";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 import { BreedTag } from "@/views/DogProfile/components/breed-tag";
 import GoBack from "@/views/DogProfile/components/GoBack";
+import { leaveProfile, useAnswerLike } from "@/views/LikesYou/answer-like";
 
 import * as S from "./styles";
 import { styles } from "./styles";
+
+/** `source` param: the profile was opened from the Likes tab, not the deck. */
+const LIKES_YOU_SOURCE = "likes_you";
 
 export const ShareButton: React.FC<{ dog: SwipeDog }> = ({ dog }) => {
   const { t } = useTranslation();
@@ -78,6 +82,8 @@ const dismissReportedDog = async (dog: SwipeDog) => {
       if (!request) return [];
       return request.filter((match) => match.dog.id !== dog.id);
     });
+    // A dog opened from the Likes tab leaves that list too.
+    void getTrcpContext().likes.received.invalidate();
 
     router.back();
   } catch (error) {
@@ -93,11 +99,21 @@ export const reportUser = (dog: SwipeDog) => {
   });
 };
 
-const useSwipeHandler = (id: string) => {
+const useSwipeHandler = (id: string, source?: string) => {
   const currentCardId = useSelector(getCurrentCardId);
   const dispatch = useDispatch();
+  const { answer } = useAnswerLike();
 
   return (swipeType: Swipe) => {
+    // Opened from the Likes tab, the dog is not in the deck. Answer it there
+    // instead, so the deck's own card bookkeeping is left alone, and stay on
+    // the profile if it fails. The profile closes from inside the answer, ahead
+    // of the new-match screen, so a match is not popped by our own back.
+    if (source === LIKES_YOU_SOURCE) {
+      void answer({ id }, swipeType, { onAnswered: leaveProfile });
+      return;
+    }
+
     router.back();
 
     if (id === currentCardId && swipeHandlerRef.current) {
@@ -121,7 +137,7 @@ const DogProfile = () => {
     source?: DogProfileSource;
   }>();
 
-  const swipeHandler = useSwipeHandler(id as string);
+  const swipeHandler = useSwipeHandler(id as string, source);
   const { t } = useTranslation();
 
   const insets = useSafeAreaInsets();

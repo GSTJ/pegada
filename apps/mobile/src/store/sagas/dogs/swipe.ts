@@ -123,6 +123,11 @@ export const swipeUserRequest = function* ({
       yield call(getTrcpContext().match.getAll.invalidate);
     }
 
+    // The swipe answered a like if that dog had liked us, so the Likes tab's
+    // count and badge are a dog behind.
+    void getTrcpContext().likes.received.invalidate();
+    void getTrcpContext().likes.count.invalidate();
+
     yield* applyLikeQuota(response, { seq });
 
     // A successful swipe means the like limit is no longer active, take

@@ -11,6 +11,6 @@ tags:
 - runFlow: utils/login-returning.yaml
 - takeScreenshot: 11-after-login
 - tapOn:
-    point: "50%, 95%"
+    id: "tab-messages"
 - waitForAnimationToEnd
 - takeScreenshot: 11-on-messages

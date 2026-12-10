@@ -22,6 +22,10 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
         swipe: { mutate: mockMutate },
       },
     },
+    likes: {
+      received: { invalidate: jest.fn() },
+      count: { invalidate: jest.fn() },
+    },
   }),
 }));
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({

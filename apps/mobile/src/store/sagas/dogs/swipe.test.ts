@@ -1,3 +1,4 @@
+import { produce } from "immer";
 import { runSaga } from "redux-saga";
 
 import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
@@ -13,6 +14,8 @@ import {
 
 const mockQuery = jest.fn();
 const mockMutate = jest.fn();
+const mockInvalidateReceived = jest.fn();
+const mockInvalidateCount = jest.fn();
 let mockIsPremium = false;
 
 jest.mock<Record<string, unknown>>("expo-router", () => ({
@@ -27,6 +30,10 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
       },
     },
     match: { getAll: { invalidate: jest.fn() } },
+    likes: {
+      received: { invalidate: mockInvalidateReceived },
+      count: { invalidate: mockInvalidateCount },
+    },
   }),
 }));
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
@@ -83,6 +90,8 @@ const run = async <Args extends unknown[]>(
 beforeEach(() => {
   mockQuery.mockReset();
   mockMutate.mockReset();
+  mockInvalidateReceived.mockReset();
+  mockInvalidateCount.mockReset();
   mockPrefetch.mockClear();
   mockIsPremium = false;
 });
@@ -269,5 +278,77 @@ describe("a swipe in flight", () => {
       ).payload.seq;
 
     expect(seqOf(loaded.dispatched)).toBeGreaterThan(seqOf(swiped.dispatched));
+  });
+});
+
+describe("the Likes tab", () => {
+  it("refreshes after a swipe that went through", async () => {
+    mockMutate.mockResolvedValue({});
+
+    await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Like }),
+    );
+
+    expect(mockInvalidateReceived).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCount).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left alone when the swipe failed", async () => {
+    mockMutate.mockRejectedValue(new Error("network failed"));
+
+    await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Dislike }),
+    );
+
+    expect(mockInvalidateReceived).not.toHaveBeenCalled();
+    expect(mockInvalidateCount).not.toHaveBeenCalled();
+  });
+});
+
+describe("removeCard", () => {
+  const dog = (id: string) => ({ id }) as never;
+
+  // Copied rather than edited in place: the reducer's initial state is one
+  // shared object, and a test that writes to it leaks into the next.
+  const withDeck = (ids: string[], lastCardId?: string) =>
+    produce(rootReducer(undefined, { type: "init" }), (draft) => {
+      draft.dogs.request.data = ids.map(dog);
+      draft.dogs.config.lastCardId = lastCardId;
+    });
+
+  it("takes a dog off the deck by id", () => {
+    const next = rootReducer(
+      withDeck(["a", "b", "c"]),
+      Actions.dogs.swipe.removeCard({ id: "b" }),
+    );
+
+    expect(next.dogs.request.data.map((card) => card.id)).toStrictEqual([
+      "a",
+      "c",
+    ]);
+  });
+
+  it("forgets a go-back target that was that dog", () => {
+    const next = rootReducer(
+      withDeck(["a", "b"], "b"),
+      Actions.dogs.swipe.removeCard({ id: "b" }),
+    );
+
+    expect(next.dogs.config.lastCardId).toBeUndefined();
+  });
+
+  it("leaves the deck alone for a dog that is not on it", () => {
+    const next = rootReducer(
+      withDeck(["a", "b"], "a"),
+      Actions.dogs.swipe.removeCard({ id: "zzz" }),
+    );
+
+    expect(next.dogs.request.data.map((card) => card.id)).toStrictEqual([
+      "a",
+      "b",
+    ]);
+    expect(next.dogs.config.lastCardId).toBe("a");
   });
 });

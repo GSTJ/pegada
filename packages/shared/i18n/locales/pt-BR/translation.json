@@ -265,6 +265,24 @@
     "title": "Localização",
     "updateLocationError": "Ocorreu um erro ao atualizar sua localização."
   },
+  "likesYou": {
+    "empty": {
+      "description": "Quem curtir {{name}} aparece aqui.",
+      "share": "Compartilhar {{name}}",
+      "title": "Nenhuma curtida ainda"
+    },
+    "headline_one": "{{count}} doguinho curtiu {{name}}",
+    "headline_other": "{{count}} doguinhos curtiram {{name}}",
+    "likeBack": "Curtir {{name}} de volta",
+    "lockedDescription": "Vire Premium para ver quem são e curtir de volta.",
+    "lockedTile": "Perfil oculto",
+    "pass": "Não curtir {{name}}",
+    "premiumDescription": "Curta de volta e dá match na hora.",
+    "tabLabel": "Curtidas",
+    "tabLabelWithCount_one": "Curtidas, {{count}} nova",
+    "tabLabelWithCount_other": "Curtidas, {{count}} novas",
+    "unlock": "Ver quem curtiu {{name}}"
+  },
   "match": {
     "itsAMatch": "Deu Match!",
     "itsAMatchDescription": "Você deu match com esse doguinho!"

@@ -226,6 +226,51 @@ describe("handleProcessImage", () => {
     expect(push?.body).toBeTruthy();
   });
 
+  describe("the rejection push language", () => {
+    const rejectWith = async (user: Record<string, unknown>) => {
+      jest.mocked(ImageService.getImageOwner).mockResolvedValue({
+        dogId: "dog-id",
+        dog: {
+          name: "Rex",
+          user: { id: "user-id", pushToken: "ExponentPushToken[abc]", ...user },
+        },
+      } as never);
+      moderateImage.mockResolvedValue({
+        status: "REJECTED",
+        result: REJECTION,
+        mode: "enforce",
+      });
+
+      await handleProcessImage({ id: "image-id", url: `${BUCKET_URL}/dogs/3` });
+
+      return enqueuePushNotification.mock.calls[0]?.[0];
+    };
+
+    it("is English for an owner who synced en-US", async () => {
+      const push = await rejectWith({ language: "en-US", country: "Brasil" });
+
+      expect(push?.title).toBe("A photo of Rex was not approved");
+    });
+
+    it("is pt-BR for an owner who synced pt-BR", async () => {
+      const push = await rejectWith({ language: "pt-BR" });
+
+      expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
+    });
+
+    it("is pt-BR for a Brazilian owner with no language yet", async () => {
+      const push = await rejectWith({ language: null, country: "Brasil" });
+
+      expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
+    });
+
+    it("is pt-BR when there is neither a language nor a country", async () => {
+      const push = await rejectWith({ language: null, country: null });
+
+      expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
+    });
+  });
+
   it.each(["shadow", "enforce"])(
     "publishes the photo and counts the failure when moderation errors in %s",
     async (mode) => {

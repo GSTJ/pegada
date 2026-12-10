@@ -9,6 +9,7 @@ import { dogSelect } from "../dtos/dog-dto";
 import { sendError } from "../errors/errors";
 import { captureEvent, secondsBetween } from "../shared/analytics";
 import { transformDistanceBetweenUserAndDog } from "../shared/dog-distance";
+import { resolveRecipientLanguage } from "../shared/recipient-language";
 import { PushNotificationService } from "./push-notification-service";
 import { TranslationService } from "./translation-service";
 
@@ -79,12 +80,22 @@ class MatchService {
           select: {
             name: true,
             user: {
-              select: { id: true, createdAt: true, pushToken: true },
+              select: {
+                id: true,
+                createdAt: true,
+                pushToken: true,
+                language: true,
+                country: true,
+              },
             },
           },
         },
       },
     });
+
+    // The push goes to the responder, so it is written in their language, not
+    // the language of the person whose swipe just created the match.
+    const lng = resolveRecipientLanguage(match.responder.user, this.language);
 
     const notification = match.responder.user.pushToken
       ? {
@@ -92,12 +103,12 @@ class MatchService {
           title: TranslationService.translate(
             "server:notification.match.title",
             {
-              lng: this.language,
+              lng,
               replace: { name: match.responder.name },
             },
           ),
           body: TranslationService.translate("server:notification.match.body", {
-            lng: this.language,
+            lng,
           }),
           data: {
             url: `match/${match.id}/${match.requesterId}`,

@@ -82,6 +82,11 @@ model User {
   /// code is issued.
   codeAttempts  Int       @default(0)
 
+  /// The language the app is shown in (`en-US` or `pt-BR`), synced from the
+  /// app. Pushes to this user are written in it, whoever triggered them. Null
+  /// until a build that syncs it has been opened.
+  language String?
+
   // Push notifications
   pushToken String?
   newDogsAlertRequestedAt DateTime?
@@ -394,6 +399,9 @@ model Interest {
   @@index([requesterId], map: "interest_requesterid_idx")
   @@unique([requesterId, responderId], map: "interest_requester_responder_key")
   @@index([requesterId, lastPositiveAt])
+  // Likes You: a dog's received likes, newest first. Ascending on purpose, a
+  // backward scan serves ORDER BY lastPositiveAt DESC, id DESC.
+  @@index([responderId, lastPositiveAt, id], map: "interest_responder_received_idx")
   @@index([updatedAt])
   @@index([deletedAt])
   @@index([swipeType])

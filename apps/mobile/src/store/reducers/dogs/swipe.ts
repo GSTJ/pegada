@@ -83,6 +83,7 @@ export enum SwipeAction {
   SwipeBack = "SWIPE_BACK",
   SwipeBackRefused = "SWIPE_BACK_REFUSED",
   ClearLikeLimit = "CLEAR_LIKE_LIMIT",
+  RemoveCard = "REMOVE_CARD",
   LoadRemainingLikes = "LOAD_REMAINING_LIKES",
   RemainingLikesUpdated = "REMAINING_LIKES_UPDATED",
 }
@@ -110,6 +111,13 @@ const swipeBackRefused = createAction(SwipeAction.SwipeBackRefused)<{
 
 const clearLikeLimit = createAction(SwipeAction.ClearLikeLimit)();
 
+/**
+ * Take one dog off the deck by id. For a dog answered somewhere other than the
+ * deck (Likes You), so its card is not shown again and a later pass on it
+ * cannot undo the answer the server already has.
+ */
+const removeCard = createAction(SwipeAction.RemoveCard)<{ id: string }>();
+
 /** Asks the server for the allowance, for the deck's first paint. */
 const loadRemainingLikes = createAction(SwipeAction.LoadRemainingLikes)();
 
@@ -124,6 +132,7 @@ export const Actions = {
   swipeBack,
   swipeBackRefused,
   clearLikeLimit,
+  removeCard,
   loadRemainingLikes,
   remainingLikesUpdated,
 };
@@ -179,6 +188,23 @@ const swipeUserError = (
 const clearLikeLimitHandler = (state = initialState) =>
   produce(state, (draft) => {
     draft.config.likeLimitResetAt = undefined;
+
+    return draft;
+  });
+
+const removeCardHandler = (
+  state: typeof initialState,
+  { payload }: ActionType<typeof removeCard>,
+) =>
+  produce(state, (draft) => {
+    draft.request.data = draft.request.data.filter(
+      (dog) => dog.id !== payload.id,
+    );
+
+    // The card "go back" would bring back is gone too.
+    if (draft.config.lastCardId === payload.id) {
+      draft.config.lastCardId = undefined;
+    }
 
     return draft;
   });
@@ -246,4 +272,5 @@ export default createReducer<typeof initialState, ActionType<typeof Actions>>(
   .handleAction(asyncActions.failure, swipeUserError)
   .handleAction(asyncActions.success, swipeUserSuccess)
   .handleAction(Actions.clearLikeLimit, clearLikeLimitHandler)
+  .handleAction(Actions.removeCard, removeCardHandler)
   .handleAction(Actions.remainingLikesUpdated, remainingLikesUpdatedHandler);

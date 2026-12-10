@@ -34,6 +34,15 @@
         "title": "🐶 {{name}} has likes waiting 🩷",
         "body": "Someone is hoping you like them back"
       }
+    },
+    "trialReminder": {
+      "title": "Your Premium trial ends in 2 days",
+      "body": "You'll be charged {{price}} when it ends unless you cancel before then, in Settings > Subscriptions.",
+      "bodyNoPrice": "You'll be charged for Premium when it ends unless you cancel before then, in Settings > Subscriptions.",
+      "bodyPlay": "You'll be charged {{price}} when it ends unless you cancel before then, in Google Play > Subscriptions.",
+      "bodyPlayNoPrice": "You'll be charged for Premium when it ends unless you cancel before then, in Google Play > Subscriptions.",
+      "perMonth": "{{price}}/month",
+      "perYear": "{{price}}/year"
     }
   }
 }
