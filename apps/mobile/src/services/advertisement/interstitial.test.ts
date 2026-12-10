@@ -106,6 +106,7 @@ import {
   AD_LOAD_TIMEOUT_MS,
   createAdRequestSlot,
   createForAdRequestTracked,
+  selectAdRequest,
 } from "./interstitial";
 
 const AD_IDS = { android: "android-unit", ios: "ios-unit" };
@@ -307,5 +308,64 @@ describe("the ad request slot", () => {
 
     expect(create).toHaveBeenCalledTimes(2);
     expect(premium).not.toBe(free);
+  });
+});
+
+describe("selectAdRequest", () => {
+  const keywords = ["dog"];
+
+  // Whether a request is the real one is read from what it does, not from what
+  // it is made of: the real one puts the ad up, the inert one never touches it.
+  const showsAnAd = async (request: ReturnType<typeof selectAdRequest>) => {
+    mockAd.show.mockClear();
+    mockAd.loaded = true;
+
+    await request.safeLoadAndShow();
+
+    return mockAd.show.mock.calls.length > 0;
+  };
+
+  it("builds a real interstitial only for a confirmed free user", async () => {
+    const request = selectAdRequest(
+      createAdRequestSlot(),
+      "free",
+      AD_IDS,
+      keywords,
+    );
+
+    await expect(showsAnAd(request)).resolves.toBe(true);
+  });
+
+  it.each(["unknown", "premium"] as const)(
+    "gives a %s user the inert object, with no ad request made",
+    async (status) => {
+      const request = selectAdRequest(
+        createAdRequestSlot(),
+        status,
+        AD_IDS,
+        keywords,
+      );
+
+      await expect(showsAnAd(request)).resolves.toBe(false);
+    },
+  );
+
+  it("swaps in the real interstitial when unknown resolves to free", async () => {
+    const slot = createAdRequestSlot();
+
+    const whileUnknown = selectAdRequest(slot, "unknown", AD_IDS, keywords);
+    const afterResolve = selectAdRequest(slot, "free", AD_IDS, keywords);
+
+    await expect(showsAnAd(whileUnknown)).resolves.toBe(false);
+    await expect(showsAnAd(afterResolve)).resolves.toBe(true);
+  });
+
+  it("swaps the real interstitial out after an upgrade", async () => {
+    const slot = createAdRequestSlot();
+
+    selectAdRequest(slot, "free", AD_IDS, keywords);
+    const afterUpgrade = selectAdRequest(slot, "premium", AD_IDS, keywords);
+
+    await expect(showsAnAd(afterUpgrade)).resolves.toBe(false);
   });
 });

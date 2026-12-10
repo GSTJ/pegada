@@ -97,11 +97,12 @@ const logIn = async () => {
 
     return userData;
   } catch (error) {
-    // RevenueCat login can fail in CI/preview builds with placeholder API keys,
-    // or for transient backend issues. Swallow the error so the rest of the app
-    // (swipe, messages, profile) stays usable. Premium features will be unavailable.
+    // Rethrown on purpose. Swallowing it cached a null login for the whole
+    // session (staleTime Infinity), so the next purchase was attributed to
+    // `$RCAnonymousID:` and the webhook ignores those ids. `usePaymentsLogin`
+    // retries, and a failed run is not cached as a result.
     sendError(error);
-    return null;
+    throw error;
   }
 };
 
@@ -228,6 +229,44 @@ const buildMaestroSyntheticOfferings = (): PurchasesOffering => {
 
 const isIosSimulator = Platform.OS === "ios" && !Device.isDevice;
 
+/** How long the paywall waits on the store before it gives up and says so. */
+export const OFFERINGS_TIMEOUT_MS = 10_000;
+
+export type OfferingsFailureReason = "empty" | "error" | "timeout";
+
+/**
+ * Why the plan list could not be built. Thrown instead of returning null so
+ * the offerings query errors and the paywall shows a retry state, rather than
+ * an empty list above a CTA that spins forever.
+ */
+export class OfferingsUnavailableError extends Error {
+  readonly reason: OfferingsFailureReason;
+  readonly cause?: unknown;
+
+  constructor(reason: OfferingsFailureReason, cause?: unknown) {
+    super(`Offerings unavailable: ${reason}`);
+    this.name = "OfferingsUnavailableError";
+    this.reason = reason;
+    this.cause = cause;
+  }
+}
+
+const getOfferingsWithTimeout = async () => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new OfferingsUnavailableError("timeout"));
+    }, OFFERINGS_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([Purchases.getOfferings(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const getOfferings = async () => {
   // Maestro/sim fallback path. See `buildMaestroSyntheticOfferings` for the
   // full rationale — both Maestro CI and local sim development would
@@ -239,24 +278,30 @@ const getOfferings = async () => {
   }
 
   try {
-    const offerings = await Purchases.getOfferings();
+    const offerings = await getOfferingsWithTimeout();
 
     if (!offerings.current) {
       // Same fallback for real RC keys when running on an iOS simulator
-      // without a StoreKit configuration file attached. Returning null
-      // here would freeze the upgrade wall on a loading state with no
-      // user-visible explanation. The synthetic offering at least lets
-      // the screen render so a developer can verify layout and copy.
+      // without a StoreKit configuration file attached, so the screen at
+      // least renders for a developer to check layout and copy.
       if (isIosSimulator) {
         return buildMaestroSyntheticOfferings();
       }
-      return null;
+
+      // A real device with no current offering has nothing to sell. Say so
+      // instead of handing back an empty list.
+      throw new OfferingsUnavailableError("empty");
     }
 
     return offerings.current;
   } catch (error) {
-    sendError(error);
-    return null;
+    const failure =
+      error instanceof OfferingsUnavailableError
+        ? error
+        : new OfferingsUnavailableError("error", error);
+
+    sendError(failure);
+    throw failure;
   }
 };
 
@@ -276,7 +321,14 @@ const getCustomerInfo = async (): Promise<CustomerInfo | null> => {
     return await Purchases.getCustomerInfo();
   } catch (error) {
     sendError(error);
-    return null;
+
+    // A refetch (window focus, say) that fails must not overwrite what we
+    // already know with null, or a paying user who opens the app offline reads
+    // as free. Null is only the answer when there was nothing to keep.
+    return (
+      queryClient.getQueryData<CustomerInfo>([PaymentCacheKey.CustomerInfo]) ??
+      null
+    );
   }
 };
 
@@ -430,15 +482,36 @@ const getPlanByEntitlement = (entitlement: Entitlement) => {
   }
 };
 
+/**
+ * RevenueCat lists an entitlement as active until its next sync, so a cached
+ * CustomerInfo can still carry one that lapsed while the app was closed or
+ * offline. An expiration date in the past means it is over. No date (lifetime,
+ * or a shape without one) or one we cannot read keeps it live: a paying user
+ * is never downgraded on a guess.
+ */
+const isEntitlementLive = (
+  entitlement: { expirationDate?: string | null } | undefined,
+  now = Date.now(),
+) => {
+  if (!entitlement) return false;
+  if (!entitlement.expirationDate) return true;
+
+  const expiresAt = new Date(entitlement.expirationDate).getTime();
+
+  return Number.isNaN(expiresAt) || expiresAt > now;
+};
+
 const getPlan = (customerInfo?: CustomerInfo | null) => {
   if (!customerInfo) {
     return undefined;
   }
 
   for (const entitlement of Object.values(Entitlement)) {
-    if (customerInfo.entitlements.active[entitlement] !== undefined) {
+    const active = customerInfo.entitlements.active[entitlement];
+
+    if (isEntitlementLive(active)) {
       return {
-        ...customerInfo.entitlements.active[entitlement],
+        ...active,
         userPlan: getPlanByEntitlement(entitlement),
       };
     }
@@ -448,6 +521,27 @@ const getPlan = (customerInfo?: CustomerInfo | null) => {
     expirationDate: undefined,
     userPlan: UserPlan.Free,
   };
+};
+
+/**
+ * Whether we know the user's plan.
+ * - `unknown`: nothing has resolved yet (`undefined`, no cache entry). Treated
+ *   as neither premium nor free: callers hold back rather than guess.
+ * - `free`: CustomerInfo resolved without an active premium entitlement. That
+ *   includes a resolved null (RevenueCat failed, or is unconfigured).
+ * - `premium`: an active premium entitlement. The Maestro synthetic purchase
+ *   carries one, so it reads as premium too.
+ */
+export type PlanStatus = "premium" | "free" | "unknown";
+
+const getPlanStatusFromCustomerInfo = (
+  customerInfo: CustomerInfo | null | undefined,
+): PlanStatus => {
+  if (customerInfo === undefined) return "unknown";
+
+  return getPlan(customerInfo)?.userPlan === UserPlan.Premium
+    ? "premium"
+    : "free";
 };
 
 const restorePurchases = async () => {
@@ -491,6 +585,7 @@ export const payments = {
   purchasePackage,
   describePurchase,
   getPlan,
+  getPlanStatusFromCustomerInfo,
   logIn,
   restorePurchases,
   logOut: Purchases.logOut,

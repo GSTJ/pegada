@@ -1,7 +1,6 @@
-import type { PaywallTrigger } from "@pegada/shared/analytics/events";
 import type { PurchasesPackage } from "react-native-purchases";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as React from "react";
 import { Alert, Platform, ScrollView, View } from "react-native";
 
@@ -22,6 +21,12 @@ import { payments } from "@/services/payments";
 import Benefits from "@/views/UpgradeWall/components/Benefits";
 import PlanPackages from "@/views/UpgradeWall/components/PlanPackages";
 import RestorePurchases from "@/views/UpgradeWall/components/RestorePurchases";
+import {
+  getPackageProperties,
+  getSecondsOnScreen,
+  getUpgradeProperties,
+  resolvePaywallTrigger,
+} from "@/views/UpgradeWall/paywall-analytics";
 
 import {
   CancelAnytime,
@@ -60,14 +65,6 @@ const usePriceLine = (offering: PurchasesPackage | null | undefined) => {
   }
 };
 
-const isPaywallTrigger = (value: unknown): value is PaywallTrigger =>
-  value === "like_limit" ||
-  value === "new_match" ||
-  value === "profile_plan" ||
-  value === "remove_ads" ||
-  value === "swipe_back" ||
-  value === "other";
-
 const UpgradeWall: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useUnistyles();
@@ -78,9 +75,7 @@ const UpgradeWall: React.FC = () => {
   // conversion can be read per entry point rather than as one blended number.
   // "other" covers a route opened by anything that forgot to say.
   const { trigger } = useLocalSearchParams();
-  const paywallTrigger: PaywallTrigger = isPaywallTrigger(trigger)
-    ? trigger
-    : "other";
+  const paywallTrigger = resolvePaywallTrigger(trigger);
 
   useEffect(() => {
     analytics.track({
@@ -93,6 +88,51 @@ const UpgradeWall: React.FC = () => {
     PurchasesPackage | null | undefined
   >();
 
+  const mountedAt = useRef(Date.now());
+  // Set once the paywall has been left, by a dismiss or by a purchase, so the
+  // unmount that follows does not report the same exit twice.
+  const hasExited = useRef(false);
+  const latestOffering = useRef(selectedOffering);
+
+  useEffect(() => {
+    latestOffering.current = selectedOffering;
+  }, [selectedOffering]);
+
+  const trackDismissed = useCallback(() => {
+    if (hasExited.current) return;
+    hasExited.current = true;
+
+    analytics.track({
+      event_type: "Paywall Dismissed",
+      event_properties: {
+        selected_package: latestOffering.current?.product.identifier ?? null,
+        seconds_on_screen: getSecondsOnScreen(mountedAt.current, Date.now()),
+        trigger: paywallTrigger,
+      },
+    });
+  }, [paywallTrigger]);
+
+  // Leaving without buying by any other route (swipe down, hardware back)
+  // counts as a dismiss too.
+  useEffect(() => trackDismissed, [trackDismissed]);
+
+  // Fires for the user's own toggles only. The first selection is the
+  // preselected plan, which is not a choice anybody made.
+  const selectPackage = (pkg: PurchasesPackage) => {
+    if (selectedOffering && selectedOffering.identifier !== pkg.identifier) {
+      analytics.track({
+        event_type: "Plan Selected",
+        event_properties: {
+          package: pkg.product.identifier,
+          period: getPackageProperties(pkg).period,
+          trigger: paywallTrigger,
+        },
+      });
+    }
+
+    setSelectedOffering(pkg);
+  };
+
   const priceLine = usePriceLine(selectedOffering);
 
   const purchasePackage = useMutation({
@@ -101,18 +141,19 @@ const UpgradeWall: React.FC = () => {
       analytics.track({
         event_type: "Upgrade",
         event_properties: {
-          package: selectedOffering?.product.identifier,
+          ...getUpgradeProperties(selectedOffering, paywallTrigger),
           type: "start",
         },
       });
     },
     onSuccess: (result) => {
+      hasExited.current = true;
       haptics.success();
 
       analytics.track({
         event_type: "Upgrade",
         event_properties: {
-          package: selectedOffering?.product.identifier,
+          ...getUpgradeProperties(selectedOffering, paywallTrigger),
           type: "success",
           // Says whether the money was real. A sandbox receipt and the grant
           // the Maestro flows hand themselves both land here otherwise
@@ -128,7 +169,7 @@ const UpgradeWall: React.FC = () => {
         return analytics.track({
           event_type: "Upgrade",
           event_properties: {
-            package: selectedOffering?.product.identifier,
+            ...getUpgradeProperties(selectedOffering, paywallTrigger),
             type: "cancel",
           },
         });
@@ -144,7 +185,7 @@ const UpgradeWall: React.FC = () => {
       analytics.track({
         event_type: "Upgrade",
         event_properties: {
-          package: selectedOffering?.product.identifier,
+          ...getUpgradeProperties(selectedOffering, paywallTrigger),
           type: "error",
         },
       });
@@ -194,7 +235,7 @@ const UpgradeWall: React.FC = () => {
           <View style={{ gap: theme.spacing[3] }}>
             <PlanPackages
               selectedPackage={selectedOffering}
-              setSelectedPackage={setSelectedOffering}
+              setSelectedPackage={selectPackage}
             />
             {priceLine ? (
               <CancelAnytime
@@ -232,6 +273,7 @@ const UpgradeWall: React.FC = () => {
           // ~64x64 covers safe-area + finger drift without changing layout.
           hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
           onPress={() => {
+            trackDismissed();
             router.back();
           }}
         >
@@ -248,7 +290,9 @@ const UpgradeWall: React.FC = () => {
             if (selectedOffering) purchasePackage.mutate(selectedOffering);
           }}
           disabled={!selectedOffering}
-          loading={purchasePackage.isPending || !selectedOffering}
+          // Only a purchase in flight spins. With no plans (still loading, or
+          // the load failed) the button is disabled instead of spinning forever.
+          loading={purchasePackage.isPending}
         >
           {t("plans.upgradeWall.subscribe")}
         </Button>

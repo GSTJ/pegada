@@ -1,3 +1,5 @@
+import type { PlanStatus } from "@/services/payments";
+
 import { useRef } from "react";
 import { Platform } from "react-native";
 
@@ -242,14 +244,38 @@ export const createAdRequestSlot = () => {
   };
 };
 
+/**
+ * Picks the ad request for a plan status. Only a confirmed `free` user gets a
+ * real interstitial: `premium` never sees an ad, and `unknown` (CustomerInfo
+ * still resolving) gets the inert object so a paying user never gets an ad
+ * flash at launch. The status is part of the slot key, so the real request is
+ * built the moment it resolves to `free`, and swapped out on an upgrade.
+ *
+ * Exported for the test.
+ */
+export const selectAdRequest = (
+  slot: ReturnType<typeof createAdRequestSlot>,
+  status: PlanStatus,
+  interstitialAdIds: { ios: string; android: string },
+  keywords: string[],
+) =>
+  slot(
+    `${status}|${interstitialAdIds.ios}|${interstitialAdIds.android}|${keywords.join(",")}`,
+    () =>
+      status === "free"
+        ? createForAdRequestTracked(interstitialAdIds, keywords)
+        : noInterstitial(),
+  );
+
 export const useForAdRequestTracked: typeof createForAdRequestTracked = (
   interstitialAdIds,
   keywords = DEFAULT_AD_KEYWORDS,
 ) => {
-  // Premium users never see an ad. Part of the key rather than an early
-  // return, so upgrading mid-session swaps the inert object in. An unknown
-  // plan reads as premium here too: no ad until we know the user is free.
-  const isPremium = usePlanStatus() !== "free";
+  // Only a confirmed free user gets a real request: premium never sees an ad,
+  // and an unknown plan reads as no ad until we know the user is free. The
+  // status is part of the slot key, so upgrading mid-session swaps the inert
+  // object in.
+  const status = usePlanStatus();
 
   const slot = useRef(createAdRequestSlot()).current;
 
@@ -257,11 +283,5 @@ export const useForAdRequestTracked: typeof createForAdRequestTracked = (
   // caller's call (see ./frequency), and a request, or a consent form, for an
   // ad that is never shown is cost with no return. The caller calls
   // `interstitial.load()` when one is due.
-  return slot(
-    `${isPremium}|${interstitialAdIds.ios}|${interstitialAdIds.android}|${keywords.join(",")}`,
-    () =>
-      isPremium
-        ? noInterstitial()
-        : createForAdRequestTracked(interstitialAdIds, keywords),
-  );
+  return selectAdRequest(slot, status, interstitialAdIds, keywords);
 };

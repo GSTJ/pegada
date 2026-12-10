@@ -142,7 +142,7 @@ test("pushes the profile once enabled becomes true, and clears the pending id", 
   expect(push).toHaveBeenCalledTimes(1);
   expect(push).toHaveBeenCalledWith({
     pathname: "/profile/[id]",
-    params: { id: "dog-1" },
+    params: { id: "dog-1", source: "link" },
   });
   expect(mockPendingDogProfileId).toBeUndefined();
 });
@@ -182,7 +182,7 @@ test("pushes again for a second id that arrives while already enabled", () => {
   expect(push).toHaveBeenCalledTimes(1);
   expect(push).toHaveBeenCalledWith({
     pathname: "/profile/[id]",
-    params: { id: "dog-2" },
+    params: { id: "dog-2", source: "link" },
   });
 });
 

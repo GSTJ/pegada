@@ -349,12 +349,10 @@
   "plans": {
     "FREE": "Gratuito",
     "PREMIUM": "Premium",
-    "day": "dia",
-    "week": "semana",
     "M": "mês",
     "Y": "ano",
     "D": "dia",
-    "W": "semana",
+    "W": "sem",
     "monthly": "Mensal",
     "yearly": "Anual",
     "weekly": "Semanal",
@@ -372,10 +370,6 @@
     "restorePurchases": {
       "restore": "Restaurar compras"
     },
-    "errors": {
-      "fetchingOfferingsDevice": "Ocorreu um erro ao buscar as ofertas. Tente em um dispositivo real.",
-      "fetchingOfferings": "Ocorreu um erro ao buscar as ofertas."
-    },
     "upgradeWall": {
       "getPremium": "Desbloqueie o Premium",
       "enjoyFullAccess": "Aproveite o acesso total a todos os recursos e turbine o seu doguinho",
@@ -384,6 +378,27 @@
       "priceMonthly": "{{price}} por mês, cancele quando quiser",
       "priceYearly": "{{price}} por ano, cancele quando quiser",
       "priceWeekly": "{{price}} por semana, cancele quando quiser"
+    },
+    "offeringsError": {
+      "title": "Não foi possível carregar os planos",
+      "description": "Confira sua conexão e tente de novo.",
+      "retry": "Tentar de novo"
+    },
+    "period": {
+      "multiple": {
+        "D": "{{value}} dias",
+        "W": "{{value}} sem",
+        "M": "{{value}} meses",
+        "Y": "{{value}} anos"
+      }
+    },
+    "card": {
+      "bestValue": "Melhor custo-benefício",
+      "morePlans": "Mais planos",
+      "trialDays_one": "{{count}} dia grátis",
+      "trialDays_other": "{{count}} dias grátis",
+      "trialMonths_one": "{{count}} mês grátis",
+      "trialMonths_other": "{{count}} meses grátis"
     }
   },
   "networkBoundary": {

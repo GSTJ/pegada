@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 
-import PaymentService from "@pegada/api/services/payment-service";
 import { captureEvent } from "@pegada/api/shared/analytics";
 import { authorizeRevenueCatRequest } from "@pegada/api/shared/revenuecat-auth";
+import { processRevenueCatWebhook } from "@pegada/api/shared/revenuecat-webhook";
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
 import { RequestHeaders } from "@pegada/shared/types/types";
 
@@ -39,10 +39,15 @@ export const POST = async (req: NextRequest) => {
     return new Response(null, { status: 401 });
   }
 
-  const paymentService = new PaymentService();
+  let body: unknown;
 
-  const reqBody = await req.json();
-  await paymentService.handleRevenueCatEvent(reqBody);
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(null, { status: 400 });
+  }
 
-  return new Response(null, { status: 200 });
+  const status = await processRevenueCatWebhook(body);
+
+  return new Response(null, { status });
 };

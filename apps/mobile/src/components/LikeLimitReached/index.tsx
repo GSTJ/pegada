@@ -65,6 +65,10 @@ const LikeLimitReached: React.FC<LikeLimitReachedProps> = ({
       </View>
       <OkButton
         onPress={() => {
+          analytics.track({
+            event_type: "Like Limit Action",
+            event_properties: { action: "upgrade" },
+          });
           hide();
 
           // Need to wait a bit to avoid the modal transition
@@ -79,7 +83,13 @@ const LikeLimitReached: React.FC<LikeLimitReachedProps> = ({
         {t("likeLimit.getPremium")}
       </OkButton>
       <PinnedCloseButton
-        onPress={() => hide()}
+        onPress={() => {
+          analytics.track({
+            event_type: "Like Limit Action",
+            event_properties: { action: "dismiss" },
+          });
+          hide();
+        }}
         style={likeLimitReachedStyles.pinnedCloseButton}
       >
         <CloseIcon width={10} height={10} style={pickerStyles.closeIcon} />

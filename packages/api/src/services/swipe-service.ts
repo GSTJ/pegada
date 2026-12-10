@@ -15,7 +15,9 @@ import { subDays } from "date-fns/subDays";
 
 import { sendError } from "../errors/errors";
 import { config } from "../shared/config";
+import { getEffectivePlan } from "./effective-plan";
 import MatchService from "./match-service";
+import PaymentService from "./payment-service";
 import { PushNotificationService } from "./push-notification-service";
 import { TranslationService } from "./translation-service";
 
@@ -72,6 +74,36 @@ export class SwipeService {
     }
   }
 
+  /**
+   * A PREMIUM row that reads as FREE (past `premiumUntil` and its grace
+   * buffer) is either a subscriber who really lapsed or a payer whose RENEWAL
+   * webhook never landed. The row cannot tell those apart, so once, before the
+   * swipe is refused, ask RevenueCat. If they are paying, the sync moves
+   * `premiumUntil` forward and the quota read that follows sees it.
+   *
+   * Never throws: RevenueCat being slow or down must not turn a swipe into an
+   * error, and the quota falls back to the effective plan as it was. Runs
+   * before the swipe transaction opens so the network call is not holding it.
+   * With no `REVENUECAT_SECRET_API_KEY` it does nothing at all.
+   */
+  static async recoverLapsedPremium(userId: string) {
+    if (!config.REVENUECAT_SECRET_API_KEY) return;
+
+    try {
+      const user = await prisma.user.findFirst({
+        where: { id: userId, deletedAt: null },
+        select: { plan: true, premiumUntil: true },
+      });
+
+      if (user?.plan !== PlanType.PREMIUM) return;
+      if (getEffectivePlan(user) !== PlanType.FREE) return;
+
+      await new PaymentService().syncFromRevenueCat(userId);
+    } catch (error) {
+      sendError(error, { scope: "swipe.recoverLapsedPremium" });
+    }
+  }
+
   async getRemainingDailyLikes({
     userId,
     db = prisma,
@@ -81,7 +113,7 @@ export class SwipeService {
   }) {
     const user = await db.user.findFirst({
       where: { id: userId, deletedAt: null },
-      select: { plan: true },
+      select: { plan: true, premiumUntil: true },
     });
 
     if (!user) throw new AccountBlockedError();
@@ -92,8 +124,10 @@ export class SwipeService {
     // reaches this line on the next deploy.
     const likeLimit = config.FREE_DAILY_LIKE_LIMIT;
 
-    // Only apply daily swipe limit to free users
-    if (user.plan !== PlanType.FREE) {
+    // Only apply daily swipe limit to free users. The effective plan, not the
+    // raw one: a PREMIUM row whose paid-through date is long past is a missed
+    // EXPIRATION webhook, and it should not stay unlimited forever.
+    if (getEffectivePlan(user) !== PlanType.FREE) {
       return { likeLimit, remainingSwipes: Infinity };
     }
 
@@ -146,6 +180,12 @@ export class SwipeService {
     );
     const canSendNotifications = !isRequesterShadowbanned && requesterHasImages;
     const matchService = new MatchService({ language: this.language });
+
+    // Only a like can hit the limit, and a pass never needs the plan.
+    if (swipeType !== "NOT_INTERESTED") {
+      await SwipeService.recoverLapsedPremium(userId);
+    }
+
     const result = await prisma.$transaction(
       async (tx) => {
         await lockTransaction(tx, `swipe-user:${userId}`);
