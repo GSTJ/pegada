@@ -48,6 +48,7 @@ export enum SwipeAction {
   SwipeDogFailure = "SWIPE_DOG_FAILURE",
   SwipeBack = "SWIPE_BACK",
   ClearLikeLimit = "CLEAR_LIKE_LIMIT",
+  RemoveCard = "REMOVE_CARD",
 }
 
 const asyncActions = createAsyncAction(
@@ -64,7 +65,19 @@ const swipeBack = createAction(SwipeAction.SwipeBack)();
 
 const clearLikeLimit = createAction(SwipeAction.ClearLikeLimit)();
 
-export const Actions = { ...asyncActions, swipeBack, clearLikeLimit };
+/**
+ * Take one dog off the deck by id. For a dog answered somewhere other than the
+ * deck (Likes You), so its card is not shown again and a later pass on it
+ * cannot undo the answer the server already has.
+ */
+const removeCard = createAction(SwipeAction.RemoveCard)<{ id: string }>();
+
+export const Actions = {
+  ...asyncActions,
+  swipeBack,
+  clearLikeLimit,
+  removeCard,
+};
 
 const swipeUserRequest = (
   state: typeof initialState,
@@ -115,6 +128,23 @@ const clearLikeLimitHandler = (state = initialState) =>
     return draft;
   });
 
+const removeCardHandler = (
+  state: typeof initialState,
+  { payload }: ActionType<typeof removeCard>,
+) =>
+  produce(state, (draft) => {
+    draft.request.data = draft.request.data.filter(
+      (dog) => dog.id !== payload.id,
+    );
+
+    // The card "go back" would bring back is gone too.
+    if (draft.config.lastCardId === payload.id) {
+      draft.config.lastCardId = undefined;
+    }
+
+    return draft;
+  });
+
 const swipeBackHandler = (state = initialState) =>
   produce(state, (draft) => {
     draft.config.lastCardId = undefined;
@@ -129,4 +159,5 @@ export default createReducer<typeof initialState, ActionType<typeof Actions>>(
   .handleAction(Actions.swipeBack, swipeBackHandler)
   .handleAction(asyncActions.failure, swipeUserError)
   .handleAction(asyncActions.success, swipeUserSuccess)
-  .handleAction(Actions.clearLikeLimit, clearLikeLimitHandler);
+  .handleAction(Actions.clearLikeLimit, clearLikeLimitHandler)
+  .handleAction(Actions.removeCard, removeCardHandler);

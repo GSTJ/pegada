@@ -7,6 +7,7 @@ export enum SceneName {
   Chat = "/chat",
   Swipe = "/swipe",
   Messages = "/messages",
+  LikesYou = "/likes-you",
   Profile = "/profile",
   AskForLocation = "/ask-for-location",
   Preferences = "/preferences",

@@ -47,7 +47,7 @@ tags:
     timeout: 15000
 - takeScreenshot: 23-01-after-login
 
-# --- Open Profile tab (rightmost tab) -------------------------------------
+# --- Open Profile tab (last tab) -------------------------------------
 - tapOn:
     id: "tab-profile"
 - waitForAnimationToEnd:

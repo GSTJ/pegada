@@ -45,3 +45,9 @@ test("sends the new dogs nudge to the deck", () => {
 
   expect(push).toHaveBeenCalledWith(SceneName.Swipe);
 });
+
+test("sends a received like to the Likes tab", () => {
+  customNotificationHandler("like");
+
+  expect(push).toHaveBeenCalledWith(SceneName.LikesYou);
+});

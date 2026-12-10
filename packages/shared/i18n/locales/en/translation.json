@@ -247,6 +247,24 @@
     "title": "Where are you?",
     "updateLocationError": "An error occurred while updating your location."
   },
+  "likesYou": {
+    "empty": {
+      "description": "Dogs who like {{name}} show up here.",
+      "share": "Share {{name}}",
+      "title": "No likes yet"
+    },
+    "headline_one": "{{count}} dog liked {{name}}",
+    "headline_other": "{{count}} dogs liked {{name}}",
+    "likeBack": "Like {{name}} back",
+    "lockedDescription": "Go Premium to see who they are and like them back.",
+    "lockedTile": "Hidden profile",
+    "pass": "Pass on {{name}}",
+    "premiumDescription": "Like back and it's a match right away.",
+    "tabLabel": "Likes",
+    "tabLabelWithCount_one": "Likes, {{count}} new",
+    "tabLabelWithCount_other": "Likes, {{count}} new",
+    "unlock": "See who liked {{name}}"
+  },
   "match": {
     "itsAMatch": "It's a match!",
     "itsAMatchDescription": "You matched with this dog!"

@@ -20,7 +20,7 @@ tags:
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: 19-after-login
-# Messages tab is the middle icon of the tab bar
+# Messages tab, selected by testID (it is the third of four tabs)
 - tapOn:
     id: "tab-messages"
 - waitForAnimationToEnd

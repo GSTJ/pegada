@@ -1,32 +1,38 @@
 appId: ${APP_ID}
-name: Tabs navigation — swipe / messages / profile
+name: Tabs navigation — swipe / likes / messages / profile
 tags:
   - smoke
 ---
 # Sign in as returning user (lands on swipe tab) then tap each tab in turn.
+# Tabs are selected by testID so adding or moving a tab cannot shift the taps.
 - launchApp:
     clearState: true
     clearKeychain: true
 - waitForAnimationToEnd
 - runFlow: utils/login-returning.yaml
 - takeScreenshot: 07-after-login
-# Tap Swipe tab (left)
+# Tap Swipe tab
 - tapOn:
-    point: "17%, 95%"
+    id: "tab-swipe"
 - waitForAnimationToEnd
 - takeScreenshot: 07-on-swipe
-# Messages tab (center)
+# Likes tab
 - tapOn:
-    point: "50%, 95%"
+    id: "tab-likes-you"
+- waitForAnimationToEnd
+- takeScreenshot: 07-on-likes
+# Messages tab
+- tapOn:
+    id: "tab-messages"
 - waitForAnimationToEnd
 - takeScreenshot: 07-on-messages
-# Profile tab (right)
+# Profile tab
 - tapOn:
-    point: "83%, 95%"
+    id: "tab-profile"
 - waitForAnimationToEnd
 - takeScreenshot: 07-on-profile
 # Back to swipe
 - tapOn:
-    point: "17%, 95%"
+    id: "tab-swipe"
 - waitForAnimationToEnd
 - takeScreenshot: 07-back-to-swipe

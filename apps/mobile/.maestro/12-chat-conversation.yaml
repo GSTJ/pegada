@@ -10,7 +10,7 @@ tags:
 - runFlow: utils/login-returning.yaml
 - takeScreenshot: 12-after-login
 - tapOn:
-    point: "50%, 95%"
+    id: "tab-messages"
 - waitForAnimationToEnd
 - takeScreenshot: 12-on-messages
 # First chat row is right under the list header — around 50%, 25% Y
