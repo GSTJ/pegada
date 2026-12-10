@@ -4,6 +4,10 @@ import { getExpoPostHog, initExpo } from "magic-observability/expo";
 
 import { buildOtaUpdateProperties } from "@/services/analytics/ota-properties";
 import { config } from "@/services/config";
+import {
+  resolveSessionReplayEnabled,
+  SESSION_REPLAY_CONFIG,
+} from "@/services/session-replay";
 
 /**
  * `code_bundle_id` in Bugsnag terms: the OTA update group the running
@@ -43,10 +47,19 @@ export const observability = initExpo({
   host: config.POSTHOG_HOST,
   environment: config.ENV,
   release: typeof updateGroup === "string" ? updateGroup : undefined,
-  // Manual events only: this app fires explicit capture()/screen() calls, and
-  // replay is off at the project level anyway.
-  sessionReplay: false,
-  posthogOptions: { captureAppLifecycleEvents: false },
+  // `initExpo` maps this onto `enableSessionReplay`. Production builds record
+  // by default; Maestro builds never do. The masking rules travel in
+  // `posthogOptions` because `initExpo` has no option of its own for them and
+  // spreads `posthogOptions` straight into the `PostHog` constructor.
+  sessionReplay: resolveSessionReplayEnabled({
+    flag: config.POSTHOG_SESSION_REPLAY,
+    env: config.ENV,
+    maestroE2E: config.MAESTRO_E2E,
+  }),
+  posthogOptions: {
+    captureAppLifecycleEvents: false,
+    sessionReplayConfig: SESSION_REPLAY_CONFIG,
+  },
 });
 
 /**
