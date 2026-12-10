@@ -6,6 +6,7 @@ import { ActivityIndicator, ImageBackground, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 
 import { FlashList } from "@shopify/flash-list";
+import { PostHogMaskView } from "posthog-react-native";
 import { useTranslation } from "react-i18next";
 import { useUnistyles } from "react-native-unistyles";
 
@@ -43,10 +44,28 @@ const keyExtractor = (message: MessageProps) => String(message.id);
 const ListEmptyComponent = () => <Empty />;
 
 const ChatMessageList = ({ keyboardOverlap }: { keyboardOverlap: number }) => {
-  const { dogId } = useLocalSearchParams();
+  const { dogId, matchId } = useLocalSearchParams();
   const { theme } = useUnistyles();
 
   const { messages, hasNextPage, loadMore } = useChatPagination();
+
+  // Chat activation is the metric this feeds: how many matches ever get opened,
+  // and how many of those ever get a message. Fired from here rather than from
+  // the screen because the list only mounts once the first page has loaded
+  // (the query suspends), which is the earliest moment `has_messages` is known.
+  const hasMessages = messages.length > 0;
+  useEffect(() => {
+    analytics.track({
+      event_type: "Chat Opened",
+      event_properties: {
+        has_messages: hasMessages,
+        match_id: String(matchId),
+      },
+    });
+    // `hasMessages` is read once on purpose: sending the first message must not
+    // report the conversation as opened a second time.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- see above.
+  }, [matchId]);
 
   const insets = useKeyboardAwareSafeAreaInsets();
 
@@ -145,23 +164,16 @@ const ChatMessageList = ({ keyboardOverlap }: { keyboardOverlap: number }) => {
   };
 
   return (
-    // oxlint-disable-next-line typescript/no-explicit-any -- FlashList v2's prop types reject the union this list builds; the props are checked where they are assembled.
-    <FlashList {...(flashListProps as any)} />
+    // The whole conversation is private: masked in session recordings.
+    <PostHogMaskView style={styles.maskedList}>
+      {/* oxlint-disable-next-line typescript/no-explicit-any -- FlashList v2's prop types reject the union this list builds; the props are checked where they are assembled. */}
+      <FlashList {...(flashListProps as any)} />
+    </PostHogMaskView>
   );
 };
 
 const Chat = () => {
   const { theme } = useUnistyles();
-  const { matchId } = useLocalSearchParams();
-
-  // Chat activation is the metric this feeds: how many matches ever get opened,
-  // and how many of those ever get a message.
-  useEffect(() => {
-    analytics.track({
-      event_type: "Chat Opened",
-      event_properties: { match_id: String(matchId) },
-    });
-  }, [matchId]);
 
   // The tiled background is a texture, not a surface: it has to sit further
   // back on dark than on light to read as the same weight.

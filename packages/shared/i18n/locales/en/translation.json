@@ -321,8 +321,6 @@
   "plans": {
     "FREE": "Free",
     "PREMIUM": "Premium",
-    "day": "day",
-    "week": "week",
     "M": "mo",
     "Y": "yr",
     "D": "day",
@@ -344,10 +342,6 @@
     "restorePurchases": {
       "restore": "Restore"
     },
-    "errors": {
-      "fetchingOfferingsDevice": "An error occurred while fetching the offerings. Try on a real device.",
-      "fetchingOfferings": "An error occurred while fetching the offerings."
-    },
     "upgradeWall": {
       "getPremium": "Unlock Premium",
       "enjoyFullAccess": "Enjoy full access to all features and supercharge your doggie",
@@ -356,6 +350,27 @@
       "priceMonthly": "{{price}} per month, cancel anytime",
       "priceYearly": "{{price}} per year, cancel anytime",
       "priceWeekly": "{{price}} per week, cancel anytime"
+    },
+    "offeringsError": {
+      "title": "Couldn't load plans",
+      "description": "Check your connection and try again.",
+      "retry": "Try again"
+    },
+    "period": {
+      "multiple": {
+        "D": "{{value}} days",
+        "W": "{{value}} wks",
+        "M": "{{value}} mo",
+        "Y": "{{value}} yrs"
+      }
+    },
+    "card": {
+      "bestValue": "Best value",
+      "morePlans": "More plans",
+      "trialDays_one": "{{count}} day free",
+      "trialDays_other": "{{count}} days free",
+      "trialMonths_one": "{{count}} month free",
+      "trialMonths_other": "{{count}} months free"
     }
   },
   "links": {

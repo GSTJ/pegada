@@ -21,6 +21,7 @@ export const EVENTS = {
   IMAGE_MODERATION_RESULT: "Image Moderation Result",
   MESSAGE_SENT: "Message Sent",
   NEW_MATCH: "New Match",
+  PAYWALL_DISMISSED: "Paywall Dismissed",
   PAYWALL_VIEWED: "Paywall Viewed",
   PUSH_NOTIFICATION_OPENED: "Push Notification Opened",
   PUSH_TICKET_RESULT: "Push Ticket Result",
@@ -250,6 +251,42 @@ export const BREAKDOWNS = [
     event: EVENTS.PAYWALL_VIEWED,
     property: "trigger",
     title: "Paywall Viewed by trigger",
+  },
+  // The paywall funnel by trigger: viewed (above), started, succeeded and
+  // dismissed. `Upgrade` carries the trigger on every stage, so the stage is a
+  // filter on `type` rather than a second event. Read side by side they give
+  // the conversion and the dismiss rate of each entry point, which is what the
+  // blended `Upgrade by type` table above cannot.
+  {
+    event: EVENTS.UPGRADE,
+    id: "upgrade_started_trigger",
+    property: "trigger",
+    title: "Upgrade started by trigger",
+    distinctPersons: true,
+    where: { property: "type", value: "start" },
+  },
+  {
+    event: EVENTS.UPGRADE,
+    id: "upgrade_success_trigger",
+    property: "trigger",
+    title: "Upgrade succeeded by trigger",
+    distinctPersons: true,
+    // Only purchases that reached the store count as a conversion. The Maestro
+    // flows grant themselves premium (`source: maestro_mock`) and a sandbox
+    // receipt is a tester, and both resolve as `success` like a real charge. A
+    // missing `is_sandbox` is a build that predates the property, which is not
+    // the same as sandbox, so only an explicit `true` is dropped.
+    where: [
+      { property: "type", value: "success" },
+      { property: "source", value: "store" },
+      { property: "is_sandbox", value: "true", not: true },
+    ],
+  },
+  {
+    id: "paywall_dismissed_trigger",
+    event: EVENTS.PAYWALL_DISMISSED,
+    property: "trigger",
+    title: "Paywall Dismissed by trigger",
   },
   {
     id: "subscription_period_type",
@@ -543,17 +580,36 @@ export function buildTotalsQuery(windows, events = COUNTED_EVENTS) {
  * One event split by one property. Missing and empty values collapse into a
  * single `unknown` bucket so a property that stopped being sent shows up as a
  * bucket rather than as a quietly shorter table.
+ *
+ * A breakdown can carry `where`, one condition or a list of them, each
+ * `{ property, value }` for "equals" or `{ property, value, not: true }` for
+ * "differs from". That is how one event with a `type` stage (`Upgrade`) becomes
+ * a funnel step, and how a step leaves out sandbox and mock purchases.
+ *
+ * `distinctPersons` counts people instead of events, so somebody who taps the
+ * CTA three times is one person started, not three.
  */
 export function buildBreakdownQuery(windows, breakdown) {
   const value = `ifNull(nullIf(toString(properties.${breakdown.property}), ''), 'unknown')`;
+  const conditions = [breakdown.where ?? []].flat();
+  const where = conditions.map(
+    (condition) =>
+      // `ifNull` so a missing property compares as empty rather than as NULL,
+      // which would drop the row from a `differs from` filter.
+      `  AND ifNull(toString(properties.${condition.property}), '') ${condition.not ? "!=" : "="} ${quote(condition.value)}`,
+  );
+  const total = breakdown.distinctPersons
+    ? "count(DISTINCT person_id)"
+    : "count()";
   return [
     "SELECT",
     `  ${value} AS bucket,`,
     `  ${periodExpression(windows)} AS period,`,
-    "  count() AS total",
+    `  ${total} AS total`,
     "FROM events",
     `WHERE ${windowFilter(windows)}`,
     `  AND event = ${quote(breakdown.event)}`,
+    ...where,
     "GROUP BY bucket, period",
     "ORDER BY bucket, period",
   ].join("\n");

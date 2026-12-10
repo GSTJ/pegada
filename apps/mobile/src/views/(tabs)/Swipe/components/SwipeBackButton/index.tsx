@@ -93,6 +93,8 @@ const SwipeBackButton = () => {
   if (!canGoBack) return null;
 
   const handleGoBack = () => {
+    if (planStatus === "unknown") return;
+
     analytics.track({ event_type: "Swipe Back" });
 
     // Free users can't swipe back

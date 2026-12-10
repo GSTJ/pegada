@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- one registry on purpose: the events audit and both apps read every name and property type from this single file. */
 /**
  * The single list of product analytics event names, shared by the app and the
  * API so a name can only ever be written once.
@@ -21,6 +22,7 @@ export const ANALYTICS_EVENTS = {
   APP_REVIEW: "App Review",
   APP_REVIEW_REQUEST: "App Review Request",
   APP_REVIEW_SKIPPED: "App Review Skipped",
+  CARD_PHOTO_BROWSED: "Card Photo Browsed",
   CHAT_OPENED: "Chat Opened",
   COMPLETE_DOG_PROFILE: "Complete Dog Profile",
   CREATE_DOG_PROFILE: "Create Dog Profile",
@@ -32,6 +34,7 @@ export const ANALYTICS_EVENTS = {
   DOG_LINK_OPENED: "Dog Link Opened",
   DOG_LINK_PROFILE_OPENED: "Dog Link Profile Opened",
   DOG_LINK_SIGN_IN_BANNER_SHOWN: "Dog Link Sign In Banner Shown",
+  DOG_PROFILE_VIEWED: "Dog Profile Viewed",
   EMPTY_DECK_ACTION_TAPPED: "Empty Deck Action Tapped",
   EMPTY_DECK_SHOWN: "Empty Deck Shown",
   FAKE_DOOR_NOTIFY_TOGGLED: "Fake Door Notify Toggled",
@@ -40,6 +43,7 @@ export const ANALYTICS_EVENTS = {
   FEEDBACK: "Feedback",
   IMAGE_MODERATION_RESULT: "Image Moderation Result",
   INVALID_OTP_TYPED: "User Typed Invalid OTP code",
+  LIKE_LIMIT_ACTION: "Like Limit Action",
   LIKE_LIMIT_REACHED: "Like Limit Reached",
   LOCATION_PERMISSION: "Location Permission",
   LOGOUT_CANCELED: "Logout Canceled",
@@ -49,11 +53,15 @@ export const ANALYTICS_EVENTS = {
   MATCH_CREATED: "Match Created",
   MESSAGE_SENT: "Message Sent",
   NEW_MATCH: "New Match",
+  OFFERINGS_FAILED: "Offerings Failed",
   OPEN_PRIVACY_POLICY: "Open Privacy Policy",
   OPEN_TERMS_OF_USE: "Open Terms Of Use",
   OTP_REQUESTED: "OTP Requested",
   OTP_VERIFIED: "OTP Verified",
+  PAYWALL_DISMISSED: "Paywall Dismissed",
   PAYWALL_VIEWED: "Paywall Viewed",
+  PLAN_SELECTED: "Plan Selected",
+  PREMIUM_SERVER_CONFIRMED: "Premium Server Confirmed",
   PROFILE_PHOTO_ADDED: "Profile Photo Added",
   PUSH_NOTIFICATION_OPENED: "Push Notification Opened",
   REENGAGEMENT_CRON_RAN: "Reengagement Cron Ran",
@@ -65,6 +73,7 @@ export const ANALYTICS_EVENTS = {
   REFERRAL_CAPTURED: "Referral Captured",
   REPORT_SUBMITTED: "Report Submitted",
   RESTORE_PURCHASES: "RestorePurchases",
+  RESTORE_PURCHASES_EMPTY: "Restore Purchases Empty",
   RESTORE_PURCHASES_SUCCESS: "Restore Purchases Success",
   SAVE_PREFERENCES_PRESSED: "Save Preferences Pressed",
   SAVE_PROFILE_PRESSED: "Save Profile Pressed",
@@ -91,15 +100,33 @@ export type AnalyticsEventName =
 /** Where a swipe came from, so gesture and button rates can be compared. */
 export type SwipeSource = "button" | "gesture";
 
+/**
+ * Which surface opened a dog's full profile.
+ *
+ * `likes_you` is the Likes tab grid. `match` is reserved for the new-match
+ * screen, which does not open a profile today; it is in the union so the
+ * property does not change shape the day it does. `link` is a shared
+ * `/dog/<id>` link, kept apart from `deck` so a share does not inflate the
+ * browsing numbers.
+ */
+export type DogProfileSource = "chat" | "deck" | "likes_you" | "link" | "match";
+
 /** The three swipe outcomes, in the app's own words rather than the enum's. */
 export type SwipeKind = "like" | "maybe" | "pass";
 
 /** Why the paywall was shown. The whole point of the paywall instrumentation. */
 export type PaywallTrigger =
   | "like_limit"
+  | "likes_you"
+  | "new_match"
+  | "onboarding"
   | "other"
   | "profile_plan"
+  | "remove_ads"
   | "swipe_back";
+
+export type PremiumConfirmationSource = "purchase" | "restore";
+export type OfferingsFailureReason = "empty" | "error" | "timeout";
 
 /** What a complaint is about. A dog card, or the account behind it. */
 export type ReportTargetType = "dog" | "user";
@@ -298,7 +325,18 @@ export type MobileEventProperties = {
     reason: ReviewSkipReason;
     trigger: ReviewTrigger;
   };
-  [ANALYTICS_EVENTS.CHAT_OPENED]: { match_id: string };
+  /**
+   * One per tap on a card's photo edge that lands on an index the card has
+   * not shown before. Going back to a photo already seen does not count, so
+   * the number is how deep people look and not how much they fidget.
+   */
+  [ANALYTICS_EVENTS.CARD_PHOTO_BROWSED]: { index: number };
+  /**
+   * Fired once the conversation has loaded, not on mount, so `has_messages`
+   * separates matches somebody opened to say hello from the ones that were
+   * already talking.
+   */
+  [ANALYTICS_EVENTS.CHAT_OPENED]: { has_messages: boolean; match_id: string };
   [ANALYTICS_EVENTS.COMPLETE_DOG_PROFILE]: {
     has_birth_date: boolean;
     has_breed: boolean;
@@ -319,6 +357,11 @@ export type MobileEventProperties = {
   [ANALYTICS_EVENTS.DOG_LINK_OPENED]: { authenticated: boolean };
   [ANALYTICS_EVENTS.DOG_LINK_PROFILE_OPENED]: undefined;
   [ANALYTICS_EVENTS.DOG_LINK_SIGN_IN_BANNER_SHOWN]: undefined;
+  /** The full profile screen, once the dog has loaded. */
+  [ANALYTICS_EVENTS.DOG_PROFILE_VIEWED]: {
+    dog_id: string;
+    source: DogProfileSource;
+  };
   /**
    * One per tap on an empty deck action. The share ask on that screen is not
    * one of them: it reports through `Share Prompt Tapped`, so counting it
@@ -344,6 +387,8 @@ export type MobileEventProperties = {
   };
   [ANALYTICS_EVENTS.FEEDBACK]: { feedback: string };
   [ANALYTICS_EVENTS.INVALID_OTP_TYPED]: undefined;
+  /** Paired with `Like Limit Reached`: the sheet's own conversion. */
+  [ANALYTICS_EVENTS.LIKE_LIMIT_ACTION]: { action: "dismiss" | "upgrade" };
   [ANALYTICS_EVENTS.LIKE_LIMIT_REACHED]: {
     likeLimit: number;
     likeLimitResetAt?: Date | string | null;
@@ -362,7 +407,23 @@ export type MobileEventProperties = {
   [ANALYTICS_EVENTS.OPEN_TERMS_OF_USE]: undefined;
   [ANALYTICS_EVENTS.OTP_REQUESTED]: { resend: boolean };
   [ANALYTICS_EVENTS.OTP_VERIFIED]: { success: boolean };
+  /** `empty`: no current offering. `error`: store or network. `timeout`: 10s. */
+  [ANALYTICS_EVENTS.OFFERINGS_FAILED]: { reason: OfferingsFailureReason };
+  [ANALYTICS_EVENTS.PAYWALL_DISMISSED]: {
+    selected_package: string | null;
+    seconds_on_screen: number;
+    trigger: PaywallTrigger;
+  };
   [ANALYTICS_EVENTS.PAYWALL_VIEWED]: { trigger: PaywallTrigger };
+  [ANALYTICS_EVENTS.PLAN_SELECTED]: {
+    package: string;
+    period: string | null;
+    trigger: PaywallTrigger;
+  };
+  [ANALYTICS_EVENTS.PREMIUM_SERVER_CONFIRMED]: {
+    lag_ms: number;
+    source: PremiumConfirmationSource;
+  };
   [ANALYTICS_EVENTS.PROFILE_PHOTO_ADDED]: { position: number };
   /**
    * `kind` is only set on the scheduled re-engagement pushes, and it is what
@@ -381,6 +442,7 @@ export type MobileEventProperties = {
     referredDogId: string | null;
   };
   [ANALYTICS_EVENTS.RESTORE_PURCHASES]: undefined;
+  [ANALYTICS_EVENTS.RESTORE_PURCHASES_EMPTY]: undefined;
   [ANALYTICS_EVENTS.RESTORE_PURCHASES_SUCCESS]: undefined;
   [ANALYTICS_EVENTS.SAVE_PREFERENCES_PRESSED]: {
     changes: Record<string, { from: unknown; to: unknown }>;
@@ -442,7 +504,12 @@ export type MobileEventProperties = {
      * answer from `false` and is counted separately.
      */
     is_sandbox?: boolean | null;
+    currency?: string;
     package?: string;
+    /** ISO 8601 billing period (`P1Y`). */
+    period?: string | null;
+    /** Numeric store price in `currency`, never a formatted string. */
+    price?: number;
     /**
      * Where a successful upgrade came from. `store` is a real purchase through
      * RevenueCat, which is the only one that also produces a `Subscription
@@ -452,7 +519,8 @@ export type MobileEventProperties = {
      */
     source?: "maestro_mock" | "store";
     trial?: boolean | null;
-    type: "cancel" | "error" | "start" | "success";
+    trigger?: PaywallTrigger;
+    type: "cancel" | "error" | "pending" | "start" | "success";
   };
 };
 
@@ -784,9 +852,21 @@ export type ServerEventProperties = {
    * `missing` means the delivery carried no credential at all. `rejected`
    * means it carried one we do not recognise, which is what an expired or
    * rotated value looks like from here.
+   *
+   * The other three are deliveries that were authentic but could not be acted
+   * on, so the plan was left exactly as it was: `missing_entitlements` carried
+   * no entitlement list at all, `no_premium_entitlement` carried a list without
+   * `premium` in it, and `invalid_timestamp` had no event time to order by. A
+   * payer is never demoted on any of them, so each one is a subscriber the
+   * webhook could not confirm, and worth looking at when they show up.
    */
   [ANALYTICS_EVENTS.SUBSCRIPTION_WEBHOOK_REJECTED]: {
-    reason: "missing" | "rejected";
+    reason:
+      | "missing"
+      | "rejected"
+      | "missing_entitlements"
+      | "no_premium_entitlement"
+      | "invalid_timestamp";
   };
 };
 
@@ -865,6 +945,7 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.APP_REVIEW,
   ANALYTICS_EVENTS.APP_REVIEW_REQUEST,
   ANALYTICS_EVENTS.APP_REVIEW_SKIPPED,
+  ANALYTICS_EVENTS.CARD_PHOTO_BROWSED,
   ANALYTICS_EVENTS.CHAT_OPENED,
   ANALYTICS_EVENTS.COMPLETE_DOG_PROFILE,
   ANALYTICS_EVENTS.CREATE_DOG_PROFILE,
@@ -875,6 +956,7 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.DOG_LINK_OPENED,
   ANALYTICS_EVENTS.DOG_LINK_PROFILE_OPENED,
   ANALYTICS_EVENTS.DOG_LINK_SIGN_IN_BANNER_SHOWN,
+  ANALYTICS_EVENTS.DOG_PROFILE_VIEWED,
   ANALYTICS_EVENTS.EMPTY_DECK_ACTION_TAPPED,
   ANALYTICS_EVENTS.EMPTY_DECK_SHOWN,
   ANALYTICS_EVENTS.FAKE_DOOR_NOTIFY_TOGGLED,
@@ -882,6 +964,7 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.FAKE_DOOR_TAPPED,
   ANALYTICS_EVENTS.FEEDBACK,
   ANALYTICS_EVENTS.INVALID_OTP_TYPED,
+  ANALYTICS_EVENTS.LIKE_LIMIT_ACTION,
   ANALYTICS_EVENTS.LIKE_LIMIT_REACHED,
   ANALYTICS_EVENTS.LOCATION_PERMISSION,
   ANALYTICS_EVENTS.LOGOUT_CANCELED,
@@ -890,16 +973,21 @@ export const MOBILE_EVENT_NAMES = [
   ANALYTICS_EVENTS.MANUAL_FEEDBACK,
   ANALYTICS_EVENTS.MESSAGE_SENT,
   ANALYTICS_EVENTS.NEW_MATCH,
+  ANALYTICS_EVENTS.OFFERINGS_FAILED,
   ANALYTICS_EVENTS.OPEN_PRIVACY_POLICY,
   ANALYTICS_EVENTS.OPEN_TERMS_OF_USE,
   ANALYTICS_EVENTS.OTP_REQUESTED,
   ANALYTICS_EVENTS.OTP_VERIFIED,
+  ANALYTICS_EVENTS.PAYWALL_DISMISSED,
   ANALYTICS_EVENTS.PAYWALL_VIEWED,
+  ANALYTICS_EVENTS.PLAN_SELECTED,
+  ANALYTICS_EVENTS.PREMIUM_SERVER_CONFIRMED,
   ANALYTICS_EVENTS.PROFILE_PHOTO_ADDED,
   ANALYTICS_EVENTS.PUSH_NOTIFICATION_OPENED,
   ANALYTICS_EVENTS.PUSH_PERMISSION,
   ANALYTICS_EVENTS.REFERRAL_CAPTURED,
   ANALYTICS_EVENTS.RESTORE_PURCHASES,
+  ANALYTICS_EVENTS.RESTORE_PURCHASES_EMPTY,
   ANALYTICS_EVENTS.RESTORE_PURCHASES_SUCCESS,
   ANALYTICS_EVENTS.SAVE_PREFERENCES_PRESSED,
   ANALYTICS_EVENTS.SAVE_PROFILE_PRESSED,

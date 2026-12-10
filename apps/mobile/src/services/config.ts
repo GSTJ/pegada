@@ -9,6 +9,12 @@ const configSchema = z.object({
    */
   POSTHOG_KEY: z.string().optional(),
   POSTHOG_HOST: z.string().optional(),
+  /**
+   * Explicit session replay switch ("1"/"true" or "0"/"false"). Unset means
+   * "on in production builds, off everywhere else", which is decided in
+   * `services/session-replay`, not here.
+   */
+  POSTHOG_SESSION_REPLAY: z.string().optional(),
   IOS_GOOGLE_MAPS_API_KEY: z.string(),
   ANDROID_GOOGLE_MAPS_API_KEY: z.string(),
   REVENUE_CAT_IOS_API_KEY: z.string(),
@@ -33,6 +39,7 @@ const _config = configSchema.safeParse({
     process.env.EXPO_PUBLIC_POSTHOG_KEY ??
     process.env.EXPO_PUBLIC_POSTHOG_API_KEY,
   POSTHOG_HOST: process.env.EXPO_PUBLIC_POSTHOG_HOST,
+  POSTHOG_SESSION_REPLAY: process.env.EXPO_PUBLIC_POSTHOG_SESSION_REPLAY,
   IOS_GOOGLE_MAPS_API_KEY: process.env.EXPO_PUBLIC_IOS_GOOGLE_MAPS_API_KEY,
   ANDROID_GOOGLE_MAPS_API_KEY:
     process.env.EXPO_PUBLIC_ANDROID_GOOGLE_MAPS_API_KEY,
