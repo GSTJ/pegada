@@ -48,12 +48,14 @@ jest.mock<Record<string, unknown>>("@/store/reducers/dogs", () => ({
 import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { payments } from "@/services/payments";
+import { queryClient } from "@/services/query-client";
 
 import { logout } from "./logout";
 
 const mockLogOut = jest.mocked(payments.logOut);
 const mockReset = jest.mocked(analytics.reset);
 const mockSendError = jest.mocked(sendError);
+const mockClear = jest.mocked(queryClient.clear);
 
 describe("logout", () => {
   it("resets the analytics identity on a clean logout", async () => {
@@ -74,5 +76,21 @@ describe("logout", () => {
 
     expect(mockSendError).toHaveBeenCalled();
     expect(mockReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the request caches on a clean logout", async () => {
+    mockLogOut.mockResolvedValue({} as CustomerInfo);
+
+    await logout();
+
+    expect(mockClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("still clears the request caches when RevenueCat refuses to log out", async () => {
+    mockLogOut.mockRejectedValue(new Error("There is no singleton instance."));
+
+    await logout();
+
+    expect(mockClear).toHaveBeenCalledTimes(1);
   });
 });

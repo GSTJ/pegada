@@ -12,7 +12,7 @@ import { all, call, fork, put, select, takeLatest } from "redux-saga/effects";
 
 import { showLikeLimitReached } from "@/components/LikeLimitReached";
 import { getTrcpContext } from "@/contexts/trcp-context";
-import { getUnsafeIsPremium } from "@/hooks/use-payments";
+import { getIsPremium } from "@/hooks/use-payments";
 import { sendError } from "@/services/error-tracking";
 import { getError } from "@/services/get-error";
 import {
@@ -32,9 +32,10 @@ export const swipeUserRequest = function* ({
   try {
     // redux-saga's `yield` is `unknown` to TypeScript — the effect knows what it
     // resolves to, the generator signature cannot.
-    const isPremium = (yield call(getUnsafeIsPremium)) as boolean;
+    const isPremium = (yield call(getIsPremium)) as boolean;
 
-    // If the user is not premium, check if the like limit has been reached
+    // Anyone not confirmed premium (free, or plan still unknown) gets the
+    // client pre-check. The server stays the source of truth.
     if (!isPremium && _swipeType !== Swipe.Dislike) {
       const { likeLimit, likeLimitResetAt } = (yield select(
         (state: RootReducer) => state.dogs.config,

@@ -32,12 +32,15 @@ export const logout = async () => {
     router.replace(SceneName.SignIn);
 
     await payments.logOut();
-
-    // Clear request caches
-    queryClient.clear();
   } catch (error) {
     sendError(error);
   } finally {
+    // Clear request caches. In `finally` because `payments.logOut()` above
+    // throws when RevenueCat is already anonymous, and a skipped clear would
+    // leave the previous account's cached plan, dog and matches for the next
+    // person to sign in on this device.
+    queryClient.clear();
+
     // In `finally` because `payments.logOut()` above throws when RevenueCat is
     // already anonymous, which is a normal state to log out from — and a reset
     // skipped there would leave the next person to sign in on this device

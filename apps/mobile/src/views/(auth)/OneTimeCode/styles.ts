@@ -46,6 +46,9 @@ export const styles = StyleSheet.create((theme) => ({
       },
     },
   },
+  maskedContent: {
+    alignItems: "center",
+  },
   topColumn: {
     justifyContent: "center",
     alignItems: "center",

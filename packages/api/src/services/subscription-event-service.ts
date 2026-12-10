@@ -9,7 +9,6 @@ import type { Prisma } from "@prisma/client";
 import prisma from "@pegada/database";
 
 import { sendError } from "../errors/errors";
-import { UserService } from "./user-service";
 
 export const isAnonymous = (alias: string) =>
   alias.startsWith("$RCAnonymousID:");
@@ -17,18 +16,6 @@ export const isAnonymous = (alias: string) =>
 export const findNonAnonymousUserIds = (aliases: string[]): string[] => {
   return aliases.filter((alias) => !isAnonymous(alias));
 };
-
-/**
- * Event types after which the store has told us how long the subscriber is
- * paid through. `plan` stays the entitlement source of truth; `premiumUntil`
- * only records the date, so churn reporting can see a renewal coming.
- */
-const PAID_THROUGH_EVENT_TYPES = new Set([
-  "INITIAL_PURCHASE",
-  "RENEWAL",
-  "PRODUCT_CHANGE",
-  "UNCANCELLATION",
-]);
 
 /**
  * TEST and TRANSFER events carry none of the subscription fields, and
@@ -58,15 +45,28 @@ const toStoredPayload = (event: Event): Prisma.InputJsonValue => {
 };
 
 /**
+ * What `record` found out about the event it was handed.
+ *
+ * - `new`: first time this event id was seen, so its plan change is due.
+ * - `duplicate`: RevenueCat retried an event we already logged.
+ * - `unrecorded`: the log could not be read or written. Says nothing about
+ *   whether the event is new, so the plan change must be treated as due.
+ */
+export type RecordOutcome = "new" | "duplicate" | "unrecorded";
+
+/**
  * The reporting half of the RevenueCat webhook. Nothing in here decides
  * whether a subscriber has premium, so nothing in here is allowed to throw:
  * `record` catches everything and reports it, leaving the plan mutation in
  * `PaymentService` to run either way.
+ *
+ * `premiumUntil` is deliberately not written here. It is part of the plan
+ * state, so it is written by `PaymentService` in the same ordered update as
+ * `plan`; written from here, a late RENEWAL could move it backwards.
  */
 export class SubscriptionEventService {
-  static async record({ event }: { event: Event }) {
-    await SubscriptionEventService.append(event);
-    await SubscriptionEventService.syncPaidThrough(event);
+  static record({ event }: { event: Event }): Promise<RecordOutcome> {
+    return SubscriptionEventService.append(event);
   }
 
   /**
@@ -75,9 +75,14 @@ export class SubscriptionEventService {
    * Keyed on the RevenueCat event id, so the retries RevenueCat sends after a
    * timeout land on the same row instead of inflating the counts.
    */
-  private static async append(event: Event) {
+  private static async append(event: Event): Promise<RecordOutcome> {
     try {
       const fields = event as LoggableEvent;
+
+      const existing = await prisma.subscriptionEvent.findUnique({
+        where: { eventId: event.id },
+        select: { id: true },
+      });
 
       await prisma.subscriptionEvent.upsert({
         where: { eventId: event.id },
@@ -107,12 +112,16 @@ export class SubscriptionEventService {
           raw: toStoredPayload(event),
         },
       });
+
+      return existing ? "duplicate" : "new";
     } catch (error) {
       sendError(error, {
         scope: "subscription-event-service.append",
         revenueCatEventId: event.id,
         revenueCatEventType: event.type,
       });
+
+      return "unrecorded";
     }
   }
 
@@ -137,25 +146,5 @@ export class SubscriptionEventService {
     });
 
     return user?.id ?? null;
-  }
-
-  private static async syncPaidThrough(event: Event) {
-    try {
-      if (!PAID_THROUGH_EVENT_TYPES.has(event.type)) return;
-
-      const { expiration_at_ms: expirationAtMs } = event as LoggableEvent;
-      const paidThrough = toDate(expirationAtMs);
-      const userID = event.app_user_id;
-
-      if (!paidThrough || !userID || isAnonymous(userID)) return;
-
-      await UserService.updateUserById(userID, { premiumUntil: paidThrough });
-    } catch (error) {
-      sendError(error, {
-        scope: "subscription-event-service.syncPaidThrough",
-        revenueCatEventId: event.id,
-        revenueCatEventType: event.type,
-      });
-    }
   }
 }
