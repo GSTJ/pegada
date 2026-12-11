@@ -77,8 +77,8 @@ importers:
         specifier: ^1.2.0
         version: 1.2.0(eslint@9.39.5(jiti@1.21.0)(supports-color@8.1.1))(oxlint@1.75.0)
       magic-oxlint-plugin:
-        specifier: ^1.1.0
-        version: 1.1.0(oxlint@1.75.0)
+        specifier: ^1.2.6
+        version: 1.2.6(oxlint@1.75.0)
       magic-tsconfig:
         specifier: ^1.2.0
         version: 1.2.0
@@ -5751,8 +5751,8 @@ packages:
       oxlint:
         optional: true
 
-  magic-oxlint-plugin@1.1.0:
-    resolution: {integrity: sha512-SdxWuNO9B0g5vMivlk9gP0B+PIKmBoImn8QWn9HQy0tIiyELzSmdrBkGtB2OB7IY23KK6b3gx1WDy8gxy763EA==}
+  magic-oxlint-plugin@1.2.6:
+    resolution: {integrity: sha512-Lys3ofdY6pdlBZ3jipzJbbmVFWEnwx3MLRd7KvMiIXUy2/wRx7r1C0Sd5MVjkdgi7YDdrU36xaspDoFQs7RzOg==}
     engines: {node: '>=22'}
     peerDependencies:
       oxlint: '>=1.75.0'
@@ -13605,7 +13605,7 @@ snapshots:
     transitivePeerDependencies:
       - eslint
 
-  magic-oxlint-plugin@1.1.0(oxlint@1.75.0):
+  magic-oxlint-plugin@1.2.6(oxlint@1.75.0):
     optionalDependencies:
       oxlint: 1.75.0
 
