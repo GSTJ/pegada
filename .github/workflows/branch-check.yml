@@ -53,7 +53,7 @@ jobs:
   checkup:
     name: 👮 Checkup
     needs: dedupe
-    uses: GSTJ/magic/.github/workflows/ci.yml@b4800fa8d1f1f4cc1d954323624baeabf238117e # v1
+    uses: GSTJ/magic/.github/workflows/ci.yml@97bd6919ac870d8426cb41db58237922b64b66c4 # v2.2.0
 
   # Kept out of the shared checkup job: only this one needs a database, and
   # folding it in would spin up Postgres for typecheck/lint/format too. No

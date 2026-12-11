@@ -89,6 +89,7 @@ overrides:
 # 14-day guard landed; future versions still have to age normally.
 minimumReleaseAge: 20160
 minimumReleaseAgeExclude:
+  - magic-oxlint-plugin@1.2.6
   # Reviewed fixes for the November Next.js and i18next security advisories.
   - next@15.5.29
   - i18next@26.3.4
