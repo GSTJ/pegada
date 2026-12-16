@@ -26,6 +26,8 @@ const config = {
     // generated native config files, are not ours to reformat.
     ".github/**",
     "patches/**",
+    // Preserve the audited upstream source bytes.
+    "tools/vendor/minimatch/minimatch.js",
     "apps/mobile/google-services.json",
     "apps/mobile/GoogleService-Info.plist",
     // Xcode asset catalogs. @bacons/apple-targets writes these from the

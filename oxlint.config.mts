@@ -21,6 +21,8 @@ export default extendConfig(base, {
     ".unistyles-codemod/**",
     "**/storybook-static/**",
     "patches/**",
+    // Preserve the audited upstream source bytes.
+    "tools/vendor/minimatch/minimatch.js",
     "packages/database/prisma/migrations/**",
     "apps/mobile/google-services.json",
     "apps/mobile/GoogleService-Info.plist",
