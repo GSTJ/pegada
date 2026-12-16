@@ -82,9 +82,16 @@ for (const [name, script] of [
     // tools/vendor/glob, so the hoisted minimatch can be the modern line.
     `const legacy = require('node:module').createRequire(require.resolve('test-exclude/package.json'));
     if (!legacy('minimatch/package.json').version.startsWith('3.')) process.exit(1);
+    const source = require('node:fs').readFileSync(legacy.resolve('minimatch'));
+    const sha = require('node:crypto').createHash('sha256').update(source).digest('hex');
+    console.log('test-exclude minimatch installed SHA256 ' + sha);
+    if (sha !== 'eb3f9437b022e70a4d64db166aa7e453186fc09943c034c0b71ac764e031acfd') process.exit(1);
     const {Minimatch} = legacy('minimatch');
     new Minimatch('**/../'.repeat(100), {optimizationLevel:2});
-    if (!legacy('minimatch')('dog.jpg','*.{jpg,png}')) process.exit(1);`,
+    if (!legacy('minimatch')('dog.jpg','*.{jpg,png}')) process.exit(1);
+    if (legacy('minimatch')('dog.txt','*.{jpg,png}')) process.exit(1);
+    const assert = require('node:assert/strict');
+    assert.equal(legacy('minimatch')('dog.jpg', '{a,b}'.repeat(30)), false);`,
   ],
   [
     "modern minimatch",
@@ -97,6 +104,7 @@ for (const [name, script] of [
   ],
 ]) {
   const result = spawnSync(process.execPath, ["-e", script], { timeout: 2000 });
+  process.stdout.write(result.stdout);
   assert.equal(result.status, 0, `${name}: ${result.error || result.stderr}`);
   console.log(`PASS ${name}`);
 }

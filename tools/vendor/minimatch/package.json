@@ -1,0 +1,11 @@
+{
+  "name": "minimatch",
+  "version": "3.1.5",
+  "private": true,
+  "description": "Minimatch 3 consumer API with bounded brace-expansion 5",
+  "license": "ISC",
+  "main": "minimatch.js",
+  "dependencies": {
+    "brace-expansion": "5.0.12"
+  }
+}
