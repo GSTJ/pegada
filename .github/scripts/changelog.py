@@ -61,6 +61,12 @@ def breaking_notes(body: str) -> list[str]:
     current: list[str] | None = None
 
     for line in body.splitlines():
+        # GitHub squash bodies append each later commit as a bullet. A
+        # conventional commit header starts a new entry, so it cannot be
+        # continuation text for the preceding commit's migration notes.
+        if re.match(r"^[*-] " + HEADER.pattern.removeprefix("^"), line):
+            current = None
+            continue
         match = FOOTER.match(line)
         if match:
             if match.group("token").upper().replace("-", " ") == "BREAKING CHANGE":

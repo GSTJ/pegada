@@ -226,6 +226,21 @@ class ChangelogTest(GitRepositoryTest):
         self.assertIn("### Breaking changes", changelog)
         self.assertIn("Old tokens stop validating.", changelog)
 
+    def test_squash_commit_bullets_end_the_breaking_footer(self) -> None:
+        self.commit(
+            "fix(validation)!: update validation",
+            "BREAKING CHANGE: Use the new validation callbacks.\n"
+            "Keep the locale catalog.\n\n"
+            "* fix(validation): identify invalid numbers\n\n"
+            "* test(i18n): check localized errors",
+        )
+
+        changelog = self.changelog("--all", "--upcoming", "v2.0.0")
+
+        self.assertIn("Use the new validation callbacks. Keep the locale catalog.", changelog)
+        self.assertNotIn("identify invalid numbers", changelog)
+        self.assertNotIn("check localized errors", changelog)
+
     def test_release_text_uses_plain_dashes(self) -> None:
         self.commit("fix: keep release notes readable \u2014 even from commit titles")
 
