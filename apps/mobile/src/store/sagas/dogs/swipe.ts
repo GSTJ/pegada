@@ -175,7 +175,12 @@ const handleCardFetching = function* () {
   if (
     request.data.length >= FETCH_THRESHOLD ||
     config.likeLimitResetAt ||
-    request.error ||
+    // A failed page does not stop this: the next swipe asks again. Only a swipe
+    // does, so a server that is down gets no loop.
+    //
+    // The next page is already on its way. Asking again makes `takeLatest` drop
+    // it, and someone swiping faster than the server answers never gets one.
+    request.loading ||
     !config.hasMore
   ) {
     return;
