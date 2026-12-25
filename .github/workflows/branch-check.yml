@@ -93,17 +93,17 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # `-h 127.0.0.1` on purpose: the image runs a socket-only server while it
-      # initialises, and that one answers before the database exists.
+      # initialises, and that one answers before the database exists. The limit
+      # is three minutes because a slow image pull is not a failing test.
       - name: 🐘 Wait for Postgres
         run: |
-          for _ in $(seq 60); do
+          for _ in $(seq 180); do
             docker exec postgres pg_isready -h 127.0.0.1 -U tony -d pegava && exit 0
             sleep 1
           done
           cat "$RUNNER_TEMP/postgres.log"; docker logs postgres; exit 1
 
-      # `pnpm test` is `dotenv -e .env.test -- turbo test`, and the api
-      # package's `pretest` runs `prisma migrate deploy` against the service
+      # The api package's `pretest` runs `prisma migrate deploy` against the
       # container above before jest starts.
       - name: 🔬 Test
         run: pnpm test
