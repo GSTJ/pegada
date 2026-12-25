@@ -7,6 +7,9 @@ import { router, SplashScreen, usePathname } from "expo-router";
 import { sendError } from "@/services/error-tracking";
 import { SceneName } from "@/types/scene-name";
 
+/** The longest the splash waits for the next screen, whatever happens to it. */
+const SPLASH_LIMIT_MS = 1000;
+
 /**
  * Takes the person to where `useProtectedRoute` says they belong, once per
  * answer.
@@ -26,6 +29,12 @@ export const useLanding = (
   useEffect(() => {
     if (!routeName || !isReady) return;
 
+    const liftSplash = () => {
+      if (!isSplashUp.current) return;
+      isSplashUp.current = false;
+      SplashScreen.hideAsync()?.catch(sendError);
+    };
+
     const isBusy = landedOn.current === SceneName.Swipe && router.canDismiss();
 
     if (landedOn.current !== routeName && !isBusy) {
@@ -34,6 +43,11 @@ export const useLanding = (
       // The deck request may have moved them already. Replacing a form with
       // itself would empty it.
       if (pathname !== routeName) {
+        // A splash that never lifts is an app that cannot be opened. Set before
+        // the move in case that throws, and with no cleanup, so that no later
+        // render can cancel it.
+        setTimeout(liftSplash, SPLASH_LIMIT_MS);
+
         router.replace(routeName);
         // The path changes once that screen has rendered, and this runs again.
         // Lifting the splash any sooner shows an empty screen until then.
@@ -41,8 +55,6 @@ export const useLanding = (
       }
     }
 
-    if (!isSplashUp.current) return;
-    isSplashUp.current = false;
-    SplashScreen.hideAsync()?.catch(sendError);
+    liftSplash();
   }, [routeName, isReady, pathname]);
 };
