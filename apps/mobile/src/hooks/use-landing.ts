@@ -20,17 +20,29 @@ export const useLanding = (
   isReady: boolean,
 ) => {
   const landedOn = useRef<InitialRoute>(undefined);
+  const isSplashUp = useRef(true);
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!routeName || !isReady || landedOn.current === routeName) return;
-    if (landedOn.current === SceneName.Swipe && router.canDismiss()) return;
+    if (!routeName || !isReady) return;
 
-    landedOn.current = routeName;
+    const isBusy = landedOn.current === SceneName.Swipe && router.canDismiss();
+
+    if (landedOn.current !== routeName && !isBusy) {
+      landedOn.current = routeName;
+
+      // The deck request may have moved them already. Replacing a form with
+      // itself would empty it.
+      if (pathname !== routeName) {
+        router.replace(routeName);
+        // The path changes once that screen has rendered, and this runs again.
+        // Lifting the splash any sooner shows an empty screen until then.
+        return;
+      }
+    }
+
+    if (!isSplashUp.current) return;
+    isSplashUp.current = false;
     SplashScreen.hideAsync()?.catch(sendError);
-
-    // The deck request may have moved them already. Replacing a form with
-    // itself would empty it.
-    if (pathname !== routeName) router.replace(routeName);
   }, [routeName, isReady, pathname]);
 };

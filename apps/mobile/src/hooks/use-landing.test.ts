@@ -6,20 +6,24 @@ import type { InitialRoute } from "@/services/launch-route";
 
 import type * as React from "react";
 
-import { router } from "expo-router";
+import { router, SplashScreen } from "expo-router";
 
 import { SceneName } from "@/types/scene-name";
 
 import { useLanding } from "./use-landing";
 
 let mockPathname = "/";
-let mockRef: { current: unknown } = { current: undefined };
+let mockRefs: { current: unknown }[] = [];
+let mockRefIndex = 0;
 
-// One component, one ref, and effects that run as they are declared: enough to
-// render the hook again and again without a renderer.
+// One component whose refs live between renders, and effects that run as they
+// are declared: enough to render the hook again and again without a renderer.
 jest.mock<Partial<typeof React>>("react", () => ({
   useEffect: (effect) => void effect(),
-  useRef: (() => mockRef) as typeof React.useRef,
+  useRef: ((initial: unknown) => {
+    mockRefs[mockRefIndex] ??= { current: initial };
+    return mockRefs[mockRefIndex++];
+  }) as typeof React.useRef,
 }));
 jest.mock<Record<string, unknown>>("expo-router", () => ({
   router: { canDismiss: jest.fn(), replace: jest.fn() },
@@ -36,14 +40,33 @@ const render = (
   { isCovering = false, pathname }: { isCovering?: boolean; pathname: string },
 ) => {
   mockPathname = pathname;
+  mockRefIndex = 0;
   jest.mocked(router.canDismiss).mockReturnValue(isCovering);
   useLanding(routeName, true);
 };
 
 beforeEach(() => {
-  mockRef = { current: undefined };
+  mockRefs = [];
   render(SceneName.Swipe, { pathname: "/" });
   jest.mocked(router.replace).mockClear();
+});
+
+test("the splash stays up until the next screen has rendered", () => {
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+
+  // Not "/swipe": a tapped notification can be on top by the first render.
+  render(SceneName.Swipe, { pathname: "/chat/1" });
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+
+  render(SceneName.Swipe, { pathname: "/messages" });
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+test("the splash lifts at once when the link already opened the right screen", () => {
+  mockRefs = [];
+  render(SceneName.Swipe, { pathname: "/swipe" });
+
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
 });
 
 test("a late answer waits for the paywall to close, then moves once", () => {
