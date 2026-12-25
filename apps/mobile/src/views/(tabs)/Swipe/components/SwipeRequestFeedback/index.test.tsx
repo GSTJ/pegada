@@ -172,8 +172,8 @@ jest.mock<Record<string, unknown>>("./styles", () => {
 });
 
 jest.mock<Record<string, unknown>>("@/components/NetworkBoundary", () => ({
-  OfflineComponent: () => null,
-  RequestErrorComponent: () => null,
+  OfflineComponent: () => "offline-screen",
+  RequestErrorComponent: () => "error-screen",
   useIsOffline: () => mockOffline,
 }));
 
@@ -416,6 +416,34 @@ test("keeps the share ask out of the tree while the deck is loading", () => {
 
   expect(html).not.toContain("swipeRequestFeedback.emptyTitle");
   expect(mockUseShown).not.toHaveBeenCalled();
+});
+
+// Behind the deck these are invisible, and each one loops an animation.
+describe.each([
+  ["loading-logo", { loading: true, error: false }, false],
+  ["offline-screen", { loading: false, error: false }, true],
+  ["error-screen", { loading: false, error: true }, false],
+])("%s", (screen, state, offline) => {
+  const render = (ids: string[]) => {
+    mockRequest = { ...state, data: ids.map((id) => ({ id })) };
+    mockOffline = offline;
+
+    return renderToStaticMarkup(
+      <SwipeRequestFeedback deckIsEmpty={ids.length === 0} />,
+    );
+  };
+
+  // The loading logo is the only one of the three that is not its own component.
+  const shown = screen === "loading-logo" ? "<div><div></div></div>" : screen;
+
+  it("is not mounted while a second card covers it", () => {
+    expect(render(["dog-1", "dog-2"])).toBe("");
+  });
+
+  it("is there for the last card to uncover, and on an empty deck", () => {
+    expect(render(["dog-1"])).toBe(shown);
+    expect(render([])).toBe(shown);
+  });
 });
 
 // The screen is one line of copy and one button. Emoji in either read as
