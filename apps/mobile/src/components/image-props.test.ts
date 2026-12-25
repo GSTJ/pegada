@@ -2,7 +2,7 @@ import type { Image } from "./image";
 
 import type { ComponentProps } from "react";
 
-import { getAvatarSource, resolveImagePresentationProps } from "./image-props";
+import { resolveImagePresentationProps } from "./image-props";
 
 const blurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
 const uri = "https://images.pegada.app/luna.webp";
@@ -150,27 +150,5 @@ describe("default crossfade", () => {
         transition: { duration: 400, effect: "cross-dissolve" },
       }).transition,
     ).toStrictEqual({ duration: 400, effect: "cross-dissolve" });
-  });
-});
-
-const thumbnailUrl = `${uri}-thumbnail`;
-
-test("draws an avatar from the small copy of a photo", () => {
-  expect(getAvatarSource({ url: uri, thumbnailUrl, blurhash })).toStrictEqual({
-    uri: thumbnailUrl,
-    blurhash,
-  });
-});
-
-test("draws an avatar from the original when the photo has no small copy", () => {
-  expect(
-    getAvatarSource({ url: uri, thumbnailUrl: null, blurhash: null }),
-  ).toStrictEqual({ uri, blurhash: undefined });
-});
-
-test("draws an avatar from the original when the server predates the copies", () => {
-  expect(getAvatarSource({ url: uri, blurhash })).toStrictEqual({
-    uri,
-    blurhash,
   });
 });

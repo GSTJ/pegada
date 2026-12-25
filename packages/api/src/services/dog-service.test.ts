@@ -2,7 +2,10 @@ import prisma from "@pegada/database";
 import { Gender } from "@prisma/client";
 
 import { config } from "../shared/config";
-import { deleteImageFromS3 } from "../shared/file-upload";
+import {
+  deleteImageFromS3,
+  deleteThumbnailFromS3,
+} from "../shared/file-upload";
 import { DogService } from "./dog-service";
 
 // `enqueue` pulls in `errors.ts` -> `observability.ts` -> the ESM-only
@@ -22,6 +25,7 @@ jest.mock("../shared/file-upload", () => {
   return {
     ...actual,
     deleteImageFromS3: jest.fn(async () => undefined),
+    deleteThumbnailFromS3: jest.fn(async () => undefined),
   };
 });
 
@@ -80,6 +84,36 @@ describe("DogService.updateDog", () => {
     await expect(
       prisma.image.findUniqueOrThrow({ where: { id: otherImage.id } }),
     ).resolves.toMatchObject({ position: 0 });
+  });
+});
+
+describe("removing a photo whose small copy cannot be deleted", () => {
+  it("changes nothing, so saving again cleans everything up", async () => {
+    const storedUrl = `https://${config.AWS_S3_BUCKET_NAME}.s3.${config.AWS_REGION}.amazonaws.com/dogs/remove.webp`;
+    const dog = await seedDog("remove-photo@pegada.app", storedUrl);
+    const withoutIt = { name: "Max", images: [] };
+    jest
+      .mocked(deleteThumbnailFromS3)
+      .mockRejectedValueOnce(new Error("storage unavailable"));
+
+    await expect(DogService.updateDog(dog.id, withoutIt)).rejects.toThrow(
+      "storage unavailable",
+    );
+
+    expect(deleteStoredImage).not.toHaveBeenCalled();
+    await expect(
+      prisma.dog.findUniqueOrThrow({
+        where: { id: dog.id },
+        include: { images: true },
+      }),
+    ).resolves.toMatchObject({ name: "Rex", images: [{ url: storedUrl }] });
+
+    await DogService.updateDog(dog.id, withoutIt);
+
+    expect(deleteStoredImage).toHaveBeenCalledWith(storedUrl);
+    await expect(
+      prisma.image.count({ where: { dogId: dog.id } }),
+    ).resolves.toBe(0);
   });
 });
 

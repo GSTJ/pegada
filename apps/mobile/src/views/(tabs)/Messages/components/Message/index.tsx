@@ -7,10 +7,10 @@ import { useRouter } from "expo-router";
 
 import { useTranslation } from "react-i18next";
 
-import { getAvatarSource } from "@/components/image-props";
 import { styles as componentsStyles } from "@/components/layout";
 import { ThinkingEmoji } from "@/components/MatchActionBar/styles";
 import { Text } from "@/components/text";
+import { useAvatarSource } from "@/hooks/use-avatar-source";
 import { SceneName } from "@/types/scene-name";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
@@ -32,6 +32,7 @@ type MessageProps = {
 export const Message: React.FC<MessageProps> = ({ item }) => {
   const router = useRouter();
   const { t } = useTranslation();
+  const avatar = useAvatarSource(item.dog.images[0]);
 
   const Emoji = getEmojiBySwipeType(
     // TODO: Return this when we get swipeType back
@@ -51,10 +52,7 @@ export const Message: React.FC<MessageProps> = ({ item }) => {
       accessible
     >
       <View>
-        <Picture
-          source={getAvatarSource(item.dog.images[0])}
-          style={styles.picture}
-        />
+        <Picture {...avatar} style={styles.picture} />
         {Emoji ? (
           <View style={styles.emojiContainer}>
             <Emoji style={emojiSize} />

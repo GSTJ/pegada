@@ -106,7 +106,7 @@ const backfill = async () => {
       totals.thumbnailBytes += thumbnail.byteLength;
     } catch (error) {
       totals.failed += 1;
-      console.error(`${id} failed:`, error);
+      console.error(`${id} failed: ${String(error)}`);
     }
   };
 

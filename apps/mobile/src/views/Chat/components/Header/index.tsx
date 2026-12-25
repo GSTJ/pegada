@@ -7,11 +7,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUnistyles } from "react-native-unistyles";
 
 import BackArrow from "@/assets/images/BackArrow.svg";
-import { getAvatarSource } from "@/components/image-props";
 import { NetworkBoundary } from "@/components/NetworkBoundary";
 import { Text } from "@/components/text";
 import { getTrcpContext } from "@/contexts/trcp-context";
 import { api } from "@/contexts/trpc-provider";
+import { useAvatarSource } from "@/hooks/use-avatar-source";
 import { SceneName } from "@/types/scene-name";
 
 import * as S from "./styles";
@@ -31,6 +31,7 @@ const DogProfileInfo = ({
     { refetchOnMount: false },
   );
   const router = useRouter();
+  const avatar = useAvatarSource(dog.images[0]);
 
   const openDogProfile = () => {
     getTrcpContext().dog.get.setData({ id: dogId }, dog);
@@ -46,10 +47,7 @@ const DogProfileInfo = ({
       style={styles.pressableAreaFlex}
     >
       <View style={styles.profileInfoContainer}>
-        <S.Picture
-          source={getAvatarSource(dog.images[0])}
-          style={styles.picture}
-        />
+        <S.Picture {...avatar} style={styles.picture} />
         <Text numberOfLines={1} fontWeight="bold">
           {dog.name}
         </Text>

@@ -176,6 +176,16 @@ describe("deleteImageFromS3", () => {
     ).toEqual(["dogs/1712345678", "dogs/1712345678-thumbnail"]);
   });
 
+  it("rejects when only the small copy is refused, so the caller can retry", async () => {
+    send
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("storage unavailable"));
+
+    await expect(
+      deleteImageFromS3(`${BUCKET_URL}/dogs/1712345678`),
+    ).rejects.toThrow("storage unavailable");
+  });
+
   it("refuses a URL on a host we do not serve images from", async () => {
     await expect(
       deleteImageFromS3("https://example.com/dogs/1712345678"),
@@ -206,6 +216,7 @@ describe("storeThumbnail", () => {
       Key: thumbnailKey,
       Body: thumbnail,
       ContentType: "image/webp",
+      ChecksumAlgorithm: "SHA256",
       ACL: "public-read",
     });
   });

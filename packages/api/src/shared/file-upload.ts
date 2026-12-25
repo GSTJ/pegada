@@ -200,23 +200,35 @@ const assertTemporaryUploadKey = (key: string) => {
  */
 const thumbnailKeyFor = (key: string) => `${key}-thumbnail`;
 
+/**
+ * Delete only the small copy. Losing it is harmless, the app falls back to the
+ * photo. Deleting an object that does not exist succeeds, so a photo without a
+ * copy needs no check.
+ */
+export const deleteThumbnailFromS3 = async (url: string) => {
+  const { client: storageClient, bucket } = storageForUrl(url);
+  const key = keyFromUrl(url, bucket);
+
+  await storageClient.send(
+    new DeleteObjectCommand({ Bucket: bucket, Key: thumbnailKeyFor(key) }),
+  );
+};
+
+/** Delete a photo and its small copy. Rejects if either is still there. */
 export const deleteImageFromS3 = async (url: string) => {
   const { client: storageClient, bucket } = storageForUrl(url);
 
   // Full key, folder prefix included — the old `.split("/").slice(-1)`
   // dropped the "dogs-temporary/" prefix and silently deleted nothing.
-  const key = keyFromUrl(url, bucket);
+  const command = new DeleteObjectCommand({
+    Bucket: bucket,
+    Key: keyFromUrl(url, bucket),
+  });
 
-  await storageClient.send(
-    new DeleteObjectCommand({ Bucket: bucket, Key: key }),
-  );
+  await storageClient.send(command);
 
-  // After the photo and never alongside it: `storeThumbnail` relies on the
-  // order. Deleting an object that does not exist succeeds, so a photo without
-  // a copy needs no check.
-  await storageClient.send(
-    new DeleteObjectCommand({ Bucket: bucket, Key: thumbnailKeyFor(key) }),
-  );
+  // After the photo and never alongside it: `storeThumbnail` relies on it.
+  await deleteThumbnailFromS3(url);
 };
 
 /**
@@ -251,6 +263,8 @@ export const storeThumbnail = async (url: string, thumbnail: Buffer) => {
       Key: thumbnailKey,
       Body: thumbnail,
       ContentType: "image/webp",
+      // The SDK defaults to CRC32, which R2 does not document for this call.
+      ChecksumAlgorithm: "SHA256",
       // Same rule as `moveImageToFolder`: ACLs only exist on the legacy path.
       ...(isR2 ? {} : { ACL: "public-read" as const }),
     }),
