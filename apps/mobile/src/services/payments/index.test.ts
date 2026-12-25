@@ -6,11 +6,14 @@
  * `isStubRevenueCatKey` and `isIosSimulator` are read once at import, so each
  * scenario loads a fresh copy of the module with its own mocks.
  */
+import { QueryClient } from "@tanstack/react-query";
 
 const mockSendError = jest.fn();
 const mockGetOfferings = jest.fn();
 const mockGetCustomerInfo = jest.fn();
 const mockLogIn = jest.fn();
+const mockSetEmail = jest.fn();
+const mockDogFetch = jest.fn();
 const mockGetQueryData = jest.fn();
 
 type Scenario = {
@@ -43,6 +46,8 @@ const load = ({ apiKey, isDevice, maestro = false, os = "ios" }: Scenario) => {
         getOfferings: mockGetOfferings,
         logIn: mockLogIn,
         logOut: jest.fn(),
+        setDisplayName: jest.fn(),
+        setEmail: mockSetEmail,
         setLogLevel: jest.fn(async () => undefined),
       },
     }));
@@ -59,6 +64,7 @@ const load = ({ apiKey, isDevice, maestro = false, os = "ios" }: Scenario) => {
     jest.doMock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
       getTrcpContext: () => ({
         client: { payment: { maestroGrantPremium: { mutate: jest.fn() } } },
+        myDog: { get: { fetch: mockDogFetch } },
       }),
     }));
     jest.doMock<Record<string, unknown>>(
@@ -303,6 +309,42 @@ describe("logIn", () => {
 
     await expect(payments.logIn()).rejects.toBe(failure);
     expect(mockSendError).toHaveBeenCalledWith(failure);
+  });
+
+  it("reads the email off the dog the launch just cached, without a request", async () => {
+    const dogCache = new QueryClient();
+    const requestDog = jest.fn(async () => ({
+      name: "Rex",
+      user: { email: "fetched@test.dev" },
+    }));
+    const ask = (options?: object) =>
+      dogCache.fetchQuery({
+        ...options,
+        queryFn: requestDog,
+        queryKey: ["myDog"],
+      });
+    mockLogIn.mockResolvedValue({ customerInfo: {} });
+    mockDogFetch.mockImplementation((_input, options) => ask(options));
+    const { payments } = load({ apiKey: REAL_KEY, isDevice: true });
+
+    dogCache.setQueryData(["myDog"], {
+      name: "Rex",
+      user: { email: "cached@test.dev" },
+    });
+    await payments.logIn();
+    await new Promise(setImmediate);
+
+    expect(requestDog).not.toHaveBeenCalled();
+    expect(mockSetEmail).toHaveBeenCalledWith("cached@test.dev");
+
+    // Nothing usable in the cache: it still has to ask.
+    dogCache.clear();
+    await payments.logIn();
+    await new Promise(setImmediate);
+
+    expect(requestDog).toHaveBeenCalledTimes(1);
+    expect(mockSetEmail).toHaveBeenLastCalledWith("fetched@test.dev");
+    dogCache.clear();
   });
 });
 

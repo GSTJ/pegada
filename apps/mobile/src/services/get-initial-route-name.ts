@@ -121,15 +121,38 @@ export const LAUNCH_ROUTE_BUDGET_MS = 10_000;
  * retries it and nothing but the client's own long timeout stops it: the first
  * request of a cold deployment is also the one request every launch waits on,
  * and a single blip on it used to decide where the user lands.
+ *
+ * `withDog` asks for the dog in the same tick, so both calls share one HTTP
+ * request. A dog that failed comes back as `undefined` and never as an error:
+ * what echo answered has to win either way. `null` is an answer, no profile.
  */
-const queryLaunchState = async () => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LAUNCH_QUERY_TIMEOUT_MS);
+const queryLaunchState = async (withDog: boolean) => {
+  const { client } = getTrcpContext();
+
+  // One controller per call, never a shared one. tRPC aborts a batch once all
+  // of its calls have aborted, and a signal passed twice only counts once, so
+  // sharing it (or leaving it off either call) silently kills this timeout.
+  const echoAbort = new AbortController();
+  const dogAbort = new AbortController();
+  const timer = setTimeout(() => {
+    echoAbort.abort();
+    dogAbort.abort();
+  }, LAUNCH_QUERY_TIMEOUT_MS);
 
   try {
-    return await getTrcpContext().client.echo.get.query(undefined, {
-      signal: controller.signal,
-    });
+    const [echo, dog] = await Promise.allSettled([
+      client.echo.get.query(undefined, { signal: echoAbort.signal }),
+      withDog
+        ? client.myDog.get.query(undefined, { signal: dogAbort.signal })
+        : undefined,
+    ]);
+
+    if (echo.status === "rejected") throw echo.reason;
+
+    return {
+      ...echo.value,
+      dog: dog.status === "fulfilled" ? dog.value : undefined,
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -137,16 +160,15 @@ const queryLaunchState = async () => {
 
 /**
  * Retries the launch query under the same policy the auth mutations use, for
- * as long as the budget can still pay for another attempt. React Query already
- * retries `myDog.get.fetch()`, so only this call needs the wrapper.
+ * as long as the budget can still pay for another attempt.
  */
 const withTransientRetry = async <T>(
-  run: () => Promise<T>,
+  run: (failureCount: number) => Promise<T>,
   deadline: number,
   failureCount = 0,
 ): Promise<T> => {
   try {
-    return await run();
+    return await run(failureCount);
   } catch (error) {
     if (!shouldRetryTransient(failureCount, error)) throw error;
 
@@ -183,14 +205,28 @@ const getOfflineRouteName = async () => {
   }
 };
 
+/**
+ * Only the first attempt carries the dog. A batch answers when its slowest
+ * call does, so a dog query that hangs takes echo's answer down with it, and
+ * retrying the same batch could spend the whole budget that way. From the
+ * second attempt on, echo goes alone and the dog is fetched after it.
+ */
+const queryLaunchAttempt = async (failureCount: number) => {
+  const withDog =
+    failureCount === 0 && Boolean(await getData(StorageKeys.Token));
+
+  return queryLaunchState(withDog);
+};
+
 const resolveInitialRouteName = async (deadline: number) => {
   try {
     const {
       authenticated,
+      dog,
       forceUpdate,
       freeDailyLikeLimit,
       minimumSupportedVersion,
-    } = await withTransientRetry(queryLaunchState, deadline);
+    } = await withTransientRetry(queryLaunchAttempt, deadline);
 
     rememberMinimumSupportedVersion(minimumSupportedVersion);
     rememberFreeDailyLikeLimit(freeDailyLikeLimit);
@@ -205,7 +241,13 @@ const resolveInitialRouteName = async (deadline: number) => {
       return SceneName.SignIn;
     }
 
-    const response = await getTrcpContext().myDog.get.fetch();
+    const { myDog } = getTrcpContext();
+
+    // Seeded by hand because the batch goes around React Query, and the app
+    // reads the dog from its cache. Fetching here would ask for it again.
+    if (dog !== undefined) myDog.get.setData(undefined, dog);
+
+    const response = dog === undefined ? await myDog.get.fetch() : dog;
 
     if (!response) {
       return SceneName.CreateProfile;

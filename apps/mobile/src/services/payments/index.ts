@@ -72,6 +72,12 @@ const init = () => {
   }
 };
 
+/**
+ * How old the cached dog can be for the login to read the email and name off
+ * it. The launch fetched it seconds earlier, and an edit writes to the cache.
+ */
+const LOGIN_DOG_STALE_TIME_MS = 60_000;
+
 const logIn = async () => {
   const userID = await getLoggedUserID();
 
@@ -95,7 +101,7 @@ const logIn = async () => {
 
     // Asynchronously set the email and display name
     getTrcpContext()
-      .myDog.get.fetch()
+      .myDog.get.fetch(undefined, { staleTime: LOGIN_DOG_STALE_TIME_MS })
       .then(async (response) => {
         await Purchases.setEmail(response?.user.email ?? "");
         await Purchases.setDisplayName(response?.name ?? "");
