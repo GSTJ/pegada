@@ -371,6 +371,58 @@ describe("selectUnansweredMatchCandidates", () => {
       ].sort(),
     );
   });
+
+  /** `count` silent matches sharing one pair of dogs, all created at once. */
+  const seedSharedSilentMatches = async (count: number) => {
+    const { requester, responder, match } = await seedSilentMatch(30 * 24);
+    const ids = Array.from(
+      { length: count },
+      (_, index) => `shared-match-${String(index).padStart(4, "0")}`,
+    );
+
+    await prisma.match.createMany({
+      data: ids.map((id) => ({
+        id,
+        requesterId: requester.id,
+        responderId: responder.id,
+        createdAt: hoursAgo(25),
+      })),
+    });
+
+    return { requester, responder, oldMatch: match, ids };
+  };
+
+  it("breaks ties on the id when the run is full", async () => {
+    const { ids } = await seedSharedSilentMatches(MAX_CANDIDATES_PER_QUERY + 1);
+
+    const candidates = await selectUnansweredMatchCandidates(NOW);
+
+    expect([
+      ...new Set(candidates.map(({ url }) => url.split("/")[1])),
+    ]).toEqual(ids.slice(1).reverse());
+  });
+
+  /**
+   * The message table has to be big enough that a list of every spoken match
+   * no longer fits in Postgres' hash memory (about 130k rows on the default
+   * settings). A `NOT IN` over that list is then re-read once per match and
+   * runs far past the timeout here.
+   */
+  it("stays fast once the messages outgrow hash memory", async () => {
+    const { requester, responder, oldMatch } =
+      await seedSharedSilentMatches(3000);
+
+    await prisma.$executeRaw`
+      INSERT INTO "Message" ("id", "content", "senderId", "receiverId", "matchId")
+      SELECT 'bulk-message-' || n, 'oi', ${requester.id}, ${responder.id}, ${oldMatch.id}
+      FROM generate_series(1, 200000) AS n
+    `;
+    await prisma.$executeRawUnsafe('ANALYZE "Message"');
+
+    await expect(selectUnansweredMatchCandidates(NOW)).resolves.toHaveLength(
+      MAX_CANDIDATES_PER_QUERY * 2,
+    );
+  }, 60_000);
 });
 
 describe("selectNewDogsNearbyCandidates", () => {

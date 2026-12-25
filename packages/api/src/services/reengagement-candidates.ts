@@ -174,16 +174,6 @@ const REACHABLE_USER = Prisma.sql`
 `;
 
 /**
- * The same rule, for the one selector that goes through Prisma rather than
- * raw SQL. Both halves are needed for the same reason the SQL needs both.
- */
-const REACHABLE_USER_WHERE = {
-  deletedAt: null,
-  pushToken: { not: null },
-  NOT: { pushToken: "" },
-} satisfies Prisma.UserWhereInput;
-
-/**
  * Matches that went silent, one candidate per side that can be reached.
  *
  * Both sides get the nudge because either of them can break the silence and
@@ -217,41 +207,59 @@ export const selectUnansweredMatchCandidates = async (
         },
       } as const;
 
+      // Raw because Prisma writes `messages: { none: ... }` as
+      // `id NOT IN (SELECT "matchId" FROM "Message")`. Once that list outgrows
+      // Postgres' hash memory it is re-read for every match, and the cron never
+      // finishes. NOT EXISTS stays one anti join at any size.
+      //
+      // At least one side has to still have a live token. Either side can
+      // break the silence, so a match is worth pulling for one reachable
+      // half; a match where neither device answers any more is not, and
+      // leaving it in let dead installs fill the per run candidate ceiling
+      // and pushed the reachable people behind them out of the run.
+      //
+      // Newest first. The limit is a ceiling on one run, and the rows most
+      // likely to be already claimed by a dedupe key are the oldest ones, so
+      // ordering the other way would let a backlog starve fresh matches. The
+      // id settles ties, so the cut at the limit is the same every run.
+      const due = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT "Match"."id"
+        FROM "Match"
+        JOIN "Dog" AS "Requester" ON "Requester"."id" = "Match"."requesterId"
+          AND "Requester"."deletedAt" IS NULL AND "Requester"."banned" = false
+        JOIN "User" AS "RequesterUser" ON "RequesterUser"."id" = "Requester"."userId"
+          AND "RequesterUser"."deletedAt" IS NULL
+        JOIN "Dog" AS "Responder" ON "Responder"."id" = "Match"."responderId"
+          AND "Responder"."deletedAt" IS NULL AND "Responder"."banned" = false
+        JOIN "User" AS "ResponderUser" ON "ResponderUser"."id" = "Responder"."userId"
+          AND "ResponderUser"."deletedAt" IS NULL
+        WHERE "Match"."deletedAt" IS NULL
+        AND "Match"."createdAt" >= ${newerThan}
+        AND "Match"."createdAt" < ${olderThan}
+        AND NOT EXISTS (
+          SELECT 1 FROM "Message"
+          WHERE "Message"."matchId" = "Match"."id"
+          AND "Message"."deletedAt" IS NULL
+        )
+        AND EXISTS (
+          SELECT 1 FROM "User"
+          WHERE "User"."id" IN ("Requester"."userId", "Responder"."userId")
+          AND ${REACHABLE_USER}
+        )
+        ORDER BY "Match"."createdAt" DESC, "Match"."id" DESC
+        LIMIT ${MAX_CANDIDATES_PER_QUERY}
+      `;
+
+      if (due.length === 0) return [];
+
       const matches = await prisma.match.findMany({
-        where: {
-          deletedAt: null,
-          createdAt: { gte: newerThan, lt: olderThan },
-          messages: { none: { deletedAt: null } },
-          requester: {
-            deletedAt: null,
-            banned: false,
-            user: { deletedAt: null },
-          },
-          responder: {
-            deletedAt: null,
-            banned: false,
-            user: { deletedAt: null },
-          },
-          // At least one side has to still have a live token. Either side can
-          // break the silence, so a match is worth pulling for one reachable
-          // half; a match where neither device answers any more is not, and
-          // leaving it in let dead installs fill the per run candidate ceiling
-          // and pushed the reachable people behind them out of the run.
-          OR: [
-            { requester: { user: REACHABLE_USER_WHERE } },
-            { responder: { user: REACHABLE_USER_WHERE } },
-          ],
-        },
+        where: { id: { in: due.map(({ id }) => id) } },
         select: {
           id: true,
           requester: { select: dogSelect },
           responder: { select: dogSelect },
         },
-        // Newest first. The take is a ceiling on one run, and the rows most
-        // likely to be already claimed by a dedupe key are the oldest ones, so
-        // ordering the other way would let a backlog starve fresh matches.
-        orderBy: { createdAt: "desc" },
-        take: MAX_CANDIDATES_PER_QUERY,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
 
       return matches.flatMap((match) =>
