@@ -1,5 +1,5 @@
 import type { Language } from "@pegada/shared/i18n/types/types";
-import type { Prisma } from "@prisma/client";
+import type { Message, Prisma } from "@prisma/client";
 
 import prisma from "@pegada/database";
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
@@ -18,6 +18,12 @@ type MatchParticipants = {
   requester: { id: string; createdAt: Date };
   responder: { id: string; createdAt: Date };
 };
+
+/** A match and its newest message that was not deleted. `id` is the message's, null when there is none. */
+type MatchRow = { matchId: string; otherDogId: string } & (
+  | Omit<Message, "matchId">
+  | { id: null }
+);
 
 class MatchService {
   language?: Language;
@@ -185,66 +191,103 @@ class MatchService {
     }
   }
 
+  /**
+   * Every match of a dog with the other dog and the last message, busiest chat
+   * first. The Messages tab polls this, so its cost has to depend on this dog's
+   * own matches and never on how many messages everybody else has sent.
+   *
+   * Raw SQL on purpose. Prisma sorts by a relation count by grouping the whole
+   * Message table, loads every message of every match to keep one of each, and
+   * applies the shadowban by reading every dog and every rejected photo.
+   *
+   * The count and the last message are two probes per match rather than one pass
+   * over all of the dog's messages. The single pass has to sort them, which is
+   * far slower once somebody has thousands.
+   */
   static async getMatchesForDog(dogId: string) {
-    const matches = await prisma.match.findMany({
-      where: {
-        OR: [{ requesterId: dogId }, { responderId: dogId }],
-        AND: {
-          deletedAt: null,
-          requester: {
-            deletedAt: null,
-            banned: false,
-            images: {
-              // Shadowban
-              some: { status: IMAGE_STATUS.APPROVED },
-              none: { status: IMAGE_STATUS.REJECTED },
-            },
-          },
-          responder: {
-            deletedAt: null,
-            banned: false,
-            images: {
-              // Shadowban
-              some: { status: IMAGE_STATUS.APPROVED },
-              none: { status: IMAGE_STATUS.REJECTED },
-            },
-          },
-        },
-      },
-      include: {
-        requester: {
-          select: dogSelect,
-        },
-        responder: {
-          select: dogSelect,
-        },
-        messages: {
-          orderBy: { createdAt: "desc" },
-          where: { deletedAt: null },
-          take: 1,
-        },
-      },
-      orderBy: {
-        messages: {
-          _count: "desc",
-        },
-      },
+    const rows = await prisma.$queryRaw<MatchRow[]>`
+      WITH "DogMatch" AS (
+        SELECT
+          "Match"."id",
+          "Match"."createdAt",
+          CASE
+            WHEN "Match"."requesterId" = ${dogId} THEN "Match"."responderId"
+            ELSE "Match"."requesterId"
+          END AS "otherDogId"
+        FROM "Match"
+        WHERE ("Match"."requesterId" = ${dogId} OR "Match"."responderId" = ${dogId})
+        AND "Match"."deletedAt" IS NULL
+      ),
+      /* Both sides of a match have to be visible. This dog is on all of them, so
+         it is checked once here instead of once per match. */
+      "VisibleDog" AS (
+        SELECT "Dog"."id"
+        FROM "Dog"
+        WHERE "Dog"."id" IN (
+          SELECT "DogMatch"."otherDogId" FROM "DogMatch"
+          UNION
+          SELECT ${dogId}::text
+        )
+        AND "Dog"."deletedAt" IS NULL
+        AND "Dog"."banned" = false
+        /* Shadowban: at least one approved photo and no rejected one. */
+        AND EXISTS (
+          SELECT 1 FROM "Image"
+          WHERE "Image"."dogId" = "Dog"."id"
+          AND "Image"."status" = ${IMAGE_STATUS.APPROVED}::"ImageStatus"
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "Image"
+          WHERE "Image"."dogId" = "Dog"."id"
+          AND "Image"."status" = ${IMAGE_STATUS.REJECTED}::"ImageStatus"
+        )
+      )
+      SELECT "DogMatch"."id" AS "matchId", "DogMatch"."otherDogId", "LastMessage".*
+      FROM "DogMatch"
+      JOIN "VisibleDog" ON "VisibleDog"."id" = "DogMatch"."otherDogId"
+      /* Deleted messages count towards the order, they are just never shown. */
+      CROSS JOIN LATERAL (
+        SELECT COUNT(*) AS "count"
+        FROM "Message"
+        WHERE "Message"."matchId" = "DogMatch"."id"
+      ) AS "Messages"
+      LEFT JOIN LATERAL (
+        SELECT
+          "Message"."id",
+          "Message"."content",
+          "Message"."createdAt",
+          "Message"."deletedAt",
+          "Message"."senderId",
+          "Message"."receiverId"
+        FROM "Message"
+        WHERE "Message"."matchId" = "DogMatch"."id"
+        AND "Message"."deletedAt" IS NULL
+        ORDER BY "Message"."createdAt" DESC, "Message"."id" DESC
+        LIMIT 1
+      ) AS "LastMessage" ON true
+      WHERE EXISTS (SELECT 1 FROM "VisibleDog" WHERE "VisibleDog"."id" = ${dogId})
+      /* Ties go to the newest match, then the id, so polls never reshuffle. */
+      ORDER BY "Messages"."count" DESC, "DogMatch"."createdAt" DESC, "DogMatch"."id"
+    `;
+
+    if (rows.length === 0) return [];
+
+    const dogs = await prisma.dog.findMany({
+      where: { id: { in: [dogId, ...rows.map((row) => row.otherDogId)] } },
+      select: dogSelect,
     });
+    const dogsById = new Map(dogs.map((dog) => [dog.id, dog]));
+    const currentDog = dogsById.get(dogId);
 
-    // Prepare a list of matched dogs
-    const matchedDogs = matches.map((match) => {
-      const currentDog =
-        match.requester.id === dogId ? match.requester : match.responder;
-
-      const otherDog =
-        match.requester.id === dogId ? match.responder : match.requester; // Get the dog that is not the current dog
-
-      const dog = transformDistanceBetweenUserAndDog(otherDog, currentDog.user);
+    return rows.flatMap(({ otherDogId, ...message }) => {
+      const otherDog = dogsById.get(otherDogId);
+      // Only when the row was removed between the two queries.
+      if (!currentDog || !otherDog) return [];
 
       return {
-        id: match.id,
-        dog,
-        lastMessage: match.messages[0],
+        id: message.matchId,
+        dog: transformDistanceBetweenUserAndDog(otherDog, currentDog.user),
+        lastMessage: message.id === null ? undefined : message,
         interest: undefined,
         // TODO: Removed to improve performance, implement a better way later
         // interest: await prisma.interest.findFirst({
@@ -261,8 +304,6 @@ class MatchService {
         // }),
       };
     });
-
-    return Promise.all(matchedDogs);
   }
 }
 
