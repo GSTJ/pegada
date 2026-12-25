@@ -5,6 +5,7 @@ import { View } from "react-native";
 
 import { useRouter } from "expo-router";
 
+import { getAvatarSource } from "@/components/image-props";
 import { Text } from "@/components/text";
 import { SceneName } from "@/types/scene-name";
 
@@ -31,10 +32,7 @@ export const Preview: React.FC<PreviewProps> = ({ item }) => {
       style={styles.container}
     >
       <Picture
-        source={{
-          uri: item.dog.images[0]?.url,
-          blurhash: item.dog.images[0]?.blurhash ?? undefined,
-        }}
+        source={getAvatarSource(item.dog.images[0])}
         style={styles.picture}
       />
       <View style={styles.content}>

@@ -255,6 +255,9 @@ enum ImageStatus {
 model Image {
   id  String @id(map: "idx_57672_PRIMARY") @default(uuid())
   url String
+  /// A small copy of the same photo for avatars, stored next to it by the image
+  /// job. Null when there is none, and readers fall back to `url`.
+  thumbnailUrl String?
 
   dog       Dog      @relation("DogImages", fields: [dogId], references: [id])
   dogId     String

@@ -2,6 +2,7 @@ jest.mock("@aws-sdk/client-s3", () => {
   const send = jest.fn().mockResolvedValue({});
 
   return {
+    ...jest.requireActual("@aws-sdk/client-s3"),
     send,
     S3Client: jest.fn(() => ({ send })),
     CopyObjectCommand: jest.fn((input: unknown) => ({ type: "copy", input })),
@@ -9,13 +10,24 @@ jest.mock("@aws-sdk/client-s3", () => {
       type: "delete",
       input,
     })),
+    PutObjectCommand: jest.fn((input: unknown) => ({ type: "put", input })),
+    HeadObjectCommand: jest.fn((input: unknown) => ({ type: "head", input })),
   };
 });
 
-import { CopyObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  NotFound,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
 
 import { config } from "./config";
-import { deleteImageFromS3, moveImageToFolder } from "./file-upload";
+import {
+  deleteImageFromS3,
+  moveImageToFolder,
+  storeThumbnail,
+} from "./file-upload";
 
 const { send } = jest.requireMock("@aws-sdk/client-s3") as { send: jest.Mock };
 
@@ -26,7 +38,7 @@ const { send } = jest.requireMock("@aws-sdk/client-s3") as { send: jest.Mock };
 const BUCKET_URL = `https://${config.AWS_S3_BUCKET_NAME}.s3.${config.AWS_REGION}.amazonaws.com`;
 
 beforeEach(() => {
-  send.mockResolvedValue({});
+  send.mockReset().mockResolvedValue({});
 });
 
 describe("moveImageToFolder", () => {
@@ -156,11 +168,113 @@ describe("deleteImageFromS3", () => {
     );
   });
 
+  it("deletes the photo first and its small copy second", async () => {
+    await deleteImageFromS3(`${BUCKET_URL}/dogs/1712345678`);
+
+    expect(
+      jest.mocked(DeleteObjectCommand).mock.calls.map(([{ Key }]) => Key),
+    ).toEqual(["dogs/1712345678", "dogs/1712345678-thumbnail"]);
+  });
+
   it("refuses a URL on a host we do not serve images from", async () => {
     await expect(
       deleteImageFromS3("https://example.com/dogs/1712345678"),
     ).rejects.toThrow("configured storage origin");
 
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("storeThumbnail", () => {
+  const photoUrl = `${BUCKET_URL}/dogs/1712345678`;
+  const photoKey = "dogs/1712345678";
+  const thumbnailKey = "dogs/1712345678-thumbnail";
+  const thumbnail = Buffer.from("small");
+
+  const missing = new NotFound({
+    message: "NotFound",
+    $metadata: { httpStatusCode: 404 },
+  });
+
+  it("stores a public WebP next to the photo and returns its URL", async () => {
+    await expect(storeThumbnail(photoUrl, thumbnail)).resolves.toBe(
+      `${BUCKET_URL}/${thumbnailKey}`,
+    );
+
+    expect(PutObjectCommand).toHaveBeenCalledWith({
+      Bucket: config.AWS_S3_BUCKET_NAME,
+      Key: thumbnailKey,
+      Body: thumbnail,
+      ContentType: "image/webp",
+      ACL: "public-read",
+    });
+  });
+
+  it("refuses a URL on a host we do not serve images from", async () => {
+    await expect(
+      storeThumbnail("https://example.com/dogs/1712345678", thumbnail),
+    ).rejects.toThrow("configured storage origin");
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Deleting takes two steps, the photo and then the copy. These are all the
+   * ways those two can fall before, between and after writing the copy and
+   * checking for the photo.
+   */
+  it.each([
+    [2, 0],
+    [1, 1],
+    [1, 0],
+    [0, 2],
+    [0, 1],
+    [0, 0],
+  ])(
+    "leaves nothing online when a deletion crosses it (%i steps before the write, %i before the check)",
+    async (beforeWrite, beforeCheck) => {
+      const bucket = new Set([photoKey]);
+      const pendingDeletion = [photoKey, thumbnailKey];
+      const runDeletion = (steps: number) => {
+        for (const key of pendingDeletion.splice(0, steps)) bucket.delete(key);
+      };
+
+      send.mockImplementation(
+        async ({ type, input }: { type: string; input: { Key: string } }) => {
+          if (type === "put") {
+            runDeletion(beforeWrite);
+            bucket.add(input.Key);
+          }
+          if (type === "head") {
+            runDeletion(beforeCheck);
+            if (!bucket.has(input.Key)) throw missing;
+          }
+          if (type === "delete") bucket.delete(input.Key);
+        },
+      );
+
+      await storeThumbnail(photoUrl, thumbnail).catch(() => undefined);
+      runDeletion(2);
+
+      expect(bucket).toEqual(new Set());
+    },
+  );
+
+  it("fails for a photo that is gone, so no row ends up pointing at the copy", async () => {
+    send.mockResolvedValueOnce({}).mockRejectedValueOnce(missing);
+
+    await expect(storeThumbnail(photoUrl, thumbnail)).rejects.toBe(missing);
+  });
+
+  it("keeps the copy when the check itself failed, a row may already use it", async () => {
+    send
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("socket hang up"));
+
+    await expect(storeThumbnail(photoUrl, thumbnail)).rejects.toThrow(
+      "socket hang up",
+    );
+
+    expect(DeleteObjectCommand).not.toHaveBeenCalled();
   });
 });

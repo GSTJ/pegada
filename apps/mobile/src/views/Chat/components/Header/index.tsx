@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUnistyles } from "react-native-unistyles";
 
 import BackArrow from "@/assets/images/BackArrow.svg";
+import { getAvatarSource } from "@/components/image-props";
 import { NetworkBoundary } from "@/components/NetworkBoundary";
 import { Text } from "@/components/text";
 import { getTrcpContext } from "@/contexts/trcp-context";
@@ -46,10 +47,7 @@ const DogProfileInfo = ({
     >
       <View style={styles.profileInfoContainer}>
         <S.Picture
-          source={{
-            uri: dog.images[0]?.url,
-            blurhash: dog.images[0]?.blurhash ?? undefined,
-          }}
+          source={getAvatarSource(dog.images[0])}
           style={styles.picture}
         />
         <Text numberOfLines={1} fontWeight="bold">

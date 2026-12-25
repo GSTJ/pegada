@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 
 import { useTranslation } from "react-i18next";
 
+import { getAvatarSource } from "@/components/image-props";
 import { styles as componentsStyles } from "@/components/layout";
 import { ThinkingEmoji } from "@/components/MatchActionBar/styles";
 import { Text } from "@/components/text";
@@ -51,10 +52,7 @@ export const Message: React.FC<MessageProps> = ({ item }) => {
     >
       <View>
         <Picture
-          source={{
-            uri: item.dog.images[0]?.url,
-            blurhash: item.dog.images[0]?.blurhash ?? undefined,
-          }}
+          source={getAvatarSource(item.dog.images[0])}
           style={styles.picture}
         />
         {Emoji ? (

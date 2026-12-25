@@ -98,3 +98,18 @@ export const resolveImagePresentationProps = ({
     transition: resolvedTransition,
   };
 };
+
+/**
+ * The source for a photo drawn as an avatar: its small copy, or the original
+ * when there is none (an older photo, or a server that predates the copies).
+ *
+ * Only for boxes up to 80x100 points, which is what the copy is sized for.
+ */
+export const getAvatarSource = (
+  photo:
+    | { url: string; thumbnailUrl?: string | null; blurhash: string | null }
+    | undefined,
+) => ({
+  uri: photo?.thumbnailUrl ?? photo?.url,
+  blurhash: photo?.blurhash ?? undefined,
+});

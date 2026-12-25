@@ -83,6 +83,38 @@ describe("DogService.updateDog", () => {
   });
 });
 
+describe("a photo with a small copy", () => {
+  const url = "https://images.test/owner.webp";
+  const thumbnailUrl = `${url}-thumbnail`;
+
+  it("reaches other people with both URLs", async () => {
+    const dog = await seedDog("copied@pegada.app", url);
+    await prisma.image.updateMany({
+      where: { dogId: dog.id },
+      data: { thumbnailUrl, status: "APPROVED" },
+    });
+
+    const { images } = await DogService.getDogById(dog.id, dog.userId);
+
+    expect(images).toMatchObject([{ url, thumbnailUrl }]);
+  });
+
+  it("is kept, copy included, when a profile is saved without touching it", async () => {
+    const dog = await seedDog("saved@pegada.app", url);
+    await prisma.image.updateMany({
+      where: { dogId: dog.id },
+      data: { thumbnailUrl },
+    });
+
+    await DogService.updateDog(dog.id, { images: [{ url, position: 0 }] });
+
+    await expect(
+      prisma.image.findMany({ where: { dogId: dog.id } }),
+    ).resolves.toMatchObject([{ id: dog.images[0]!.id, url, thumbnailUrl }]);
+    expect(deleteStoredImage).not.toHaveBeenCalled();
+  });
+});
+
 describe("DogService.deleteDog", () => {
   it("deletes the public object before removing its database row", async () => {
     const storedUrl = `https://${config.AWS_S3_BUCKET_NAME}.s3.${config.AWS_REGION}.amazonaws.com/dogs/delete.webp`;

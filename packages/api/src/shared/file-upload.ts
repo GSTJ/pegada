@@ -1,7 +1,10 @@
 import {
   CopyObjectCommand,
   DeleteObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 
@@ -190,17 +193,87 @@ const assertTemporaryUploadKey = (key: string) => {
   }
 };
 
+/**
+ * Where the small copy of a photo lives: right next to it, under a name worked
+ * out from its own. Deleting a photo can then always delete the copy too, even
+ * one whose URL never made it to the database.
+ */
+const thumbnailKeyFor = (key: string) => `${key}-thumbnail`;
+
 export const deleteImageFromS3 = async (url: string) => {
   const { client: storageClient, bucket } = storageForUrl(url);
 
   // Full key, folder prefix included — the old `.split("/").slice(-1)`
   // dropped the "dogs-temporary/" prefix and silently deleted nothing.
-  const command = new DeleteObjectCommand({
-    Bucket: bucket,
-    Key: keyFromUrl(url, bucket),
-  });
+  const key = keyFromUrl(url, bucket);
 
-  await storageClient.send(command);
+  await storageClient.send(
+    new DeleteObjectCommand({ Bucket: bucket, Key: key }),
+  );
+
+  // After the photo and never alongside it: `storeThumbnail` relies on the
+  // order. Deleting an object that does not exist succeeds, so a photo without
+  // a copy needs no check.
+  await storageClient.send(
+    new DeleteObjectCommand({ Bucket: bucket, Key: thumbnailKeyFor(key) }),
+  );
+};
+
+/**
+ * How long storing a small copy may take. The image job has 120 seconds, and
+ * being killed halfway means the whole job runs again.
+ */
+const STORE_THUMBNAIL_TIMEOUT_MS = 15_000;
+
+/** S3 answers 403 instead of 404 to credentials that cannot list the bucket. */
+const isMissingObjectError = (error: unknown) =>
+  error instanceof S3ServiceException &&
+  [403, 404].includes(error.$metadata.httpStatusCode ?? 0);
+
+/**
+ * Store the small copy of a photo next to it and return its public URL.
+ *
+ * The photo can be deleted while its copy is being made, and a copy written
+ * after that would keep a deleted photo online. Deleting removes the photo
+ * first and the copy second, so checking for the photo once the copy is written
+ * covers both orders: either the photo is gone and the copy is removed here, or
+ * it is still there and any deletion has yet to reach the copy.
+ */
+export const storeThumbnail = async (url: string, thumbnail: Buffer) => {
+  const { client: storageClient, bucket, isR2, urlForKey } = storageForUrl(url);
+  const key = keyFromUrl(url, bucket);
+  const thumbnailKey = thumbnailKeyFor(key);
+  const abortSignal = AbortSignal.timeout(STORE_THUMBNAIL_TIMEOUT_MS);
+
+  await storageClient.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: thumbnailKey,
+      Body: thumbnail,
+      ContentType: "image/webp",
+      // Same rule as `moveImageToFolder`: ACLs only exist on the legacy path.
+      ...(isR2 ? {} : { ACL: "public-read" as const }),
+    }),
+    { abortSignal },
+  );
+
+  try {
+    await storageClient.send(
+      new HeadObjectCommand({ Bucket: bucket, Key: key }),
+      { abortSignal },
+    );
+  } catch (error) {
+    // Only when the photo is known to be gone. After a mere network error the
+    // row may already point at this copy, written by an earlier run.
+    if (isMissingObjectError(error)) {
+      await storageClient.send(
+        new DeleteObjectCommand({ Bucket: bucket, Key: thumbnailKey }),
+      );
+    }
+    throw error;
+  }
+
+  return urlForKey(thumbnailKey);
 };
 
 const planImageMove = (url: string, folder: string) => {
@@ -252,7 +325,10 @@ export const moveImageToFolder = async (url: string, folder: string) => {
   // move failing.
   await storageClient.send(command);
 
-  await deleteImageFromS3(url);
+  // Not `deleteImageFromS3`: a pending upload has no small copy to go with it.
+  await storageClient.send(
+    new DeleteObjectCommand({ Bucket: bucket, Key: oldKey }),
+  );
 
   // Rebuilt from the storage's own base URL rather than patched out of the
   // caller's string, so nothing about the incoming URL other than the file
