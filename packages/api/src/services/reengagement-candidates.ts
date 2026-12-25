@@ -95,6 +95,19 @@ const UNLIMITED_DISTANCE_KM = 295;
  */
 export const MAX_CANDIDATES_PER_QUERY = 500;
 
+/**
+ * Bounds the counting in one new-dogs query: people counted times new dogs.
+ *
+ * The count normally stops early, as soon as {@link MAX_CANDIDATES_PER_QUERY}
+ * people qualify. When few do, everybody due would be counted, and that work
+ * grows with the square of the base. This keeps the most recent people and
+ * leaves the rest uncounted until the ones ahead are nudged or swipe again.
+ *
+ * Neither side can be larger than the number of dogs, so below about 7,000
+ * dogs (the square root of this) nobody is ever left out.
+ */
+const MAX_DOG_COMPARISONS = 50_000_000;
+
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -333,6 +346,7 @@ type NewDogsRow = {
  */
 export const selectNewDogsNearbyCandidates = async (
   now: Date,
+  maxComparisons = MAX_DOG_COMPARISONS,
 ): Promise<Candidate[]> => {
   // Sliding, so a user who has never swiped is always shown a full window of
   // new dogs rather than an emptier and emptier one as a period runs out.
@@ -477,6 +491,13 @@ export const selectNewDogsNearbyCandidates = async (
            a time and stops once the limit is full. */
         FROM (
           SELECT * FROM "due" ORDER BY "anchor" DESC NULLS LAST
+          LIMIT (
+            SELECT GREATEST(
+              ${MAX_CANDIDATES_PER_QUERY},
+              ${maxComparisons} / GREATEST(COUNT(*), 1)
+            )
+            FROM "newDog"
+          )
         ) AS "due"
         CROSS JOIN LATERAL (
           SELECT COUNT(*)::int AS "newDogs"

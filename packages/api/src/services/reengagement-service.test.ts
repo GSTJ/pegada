@@ -639,6 +639,171 @@ describe("selectNewDogsNearbyCandidates", () => {
     expect(candidates[1]?.title).toContain("5");
   });
 
+  describe("the rules behind the count", () => {
+    /** About 1,450 km from the fixtures. */
+    const FAR_AWAY = { latitude: -23.55, longitude: -46.63 };
+
+    it.each([
+      ["no radius", null, FAR_AWAY, {}, 1],
+      ["a negative radius", -5, FAR_AWAY, {}, 1],
+      ["the longest radius below unlimited", 294, FAR_AWAY, {}, 0],
+      ["the first radius that means anywhere", 295, FAR_AWAY, {}, 1],
+      ["new dogs with only a longitude", 1, { latitude: null }, {}, 1],
+      ["new dogs with only a latitude", 1, { longitude: null }, {}, 1],
+      ["an owner with only a longitude", 1, FAR_AWAY, { latitude: null }, 1],
+      ["an owner with only a latitude", 1, FAR_AWAY, { longitude: null }, 1],
+    ])(
+      "handles %s",
+      async (_name, preferredMaxDistance, newDogsAt, ownerAt, selected) => {
+        const { user, dog } = await seedInactiveOwnerWithNewDogs(3);
+        await prisma.dog.update({
+          where: { id: dog.id },
+          data: { preferredMaxDistance },
+        });
+        await prisma.user.updateMany({
+          where: { pushToken: null },
+          data: newDogsAt,
+        });
+        await prisma.user.update({ where: { id: user.id }, data: ownerAt });
+
+        await expect(selectNewDogsNearbyCandidates(NOW)).resolves.toHaveLength(
+          selected,
+        );
+      },
+    );
+
+    it("reads an owner with several dogs through the oldest live one", async () => {
+      const { user, dog } = await seedInactiveOwnerWithNewDogs(3);
+      const ownDog = { userId: user.id, name: "Own" };
+      const images = {
+        create: { position: 0, status: "APPROVED" as const, url: "own" },
+      };
+
+      // Older, but gone: either one would hide every new dog if it were read.
+      await prisma.dog.createMany({
+        data: [
+          { gender: "FEMALE" as const, deletedAt: daysAgo(1) },
+          { gender: "FEMALE" as const, banned: true },
+        ].map((gone) => ({ ...ownDog, ...gone, createdAt: daysAgo(90) })),
+      });
+      // Younger, so its gender is not read, it is not new to its own owner,
+      // and the like it gave five days ago is not the latest one.
+      const younger = await prisma.dog.create({
+        data: { ...ownDog, gender: "FEMALE", createdAt: daysAgo(1), images },
+      });
+      await seedInterest(
+        {
+          requesterId: younger.id,
+          responderId: dog.id,
+          swipeType: "INTERESTED",
+          lastPositiveAt: daysAgo(5),
+        },
+        daysAgo(5),
+      );
+
+      const candidates = await selectNewDogsNearbyCandidates(NOW);
+
+      expect(candidates).toHaveLength(1);
+      expect(candidates[0]?.title).toContain("3");
+      expect(candidates[0]?.dedupeKey).toContain(daysAgo(4).toISOString());
+    });
+
+    it("counts only dogs the deck would show", async () => {
+      const { dog } = await seedInactiveOwnerWithNewDogs(3);
+      const seedNewDog = async (
+        dogData: Parameters<typeof generateFakeUserWithDog>[0] = {},
+        userData: Record<string, unknown> = {},
+      ) => {
+        const created = await seedUserWithDog(
+          { gender: "FEMALE", ...dogData },
+          reachableUser({ pushToken: null, ...userData }),
+          daysAgo(1),
+        );
+        return created.dog;
+      };
+
+      await seedNewDog({ gender: "MALE" });
+      await seedNewDog({ banned: true });
+      await seedNewDog({ deletedAt: daysAgo(1) });
+      await seedNewDog({}, { deletedAt: daysAgo(1) });
+      await seedNewDog({ images: {} });
+      const pending = await seedNewDog();
+      await prisma.image.updateMany({
+        where: { dogId: pending.id },
+        data: { status: "PENDING" },
+      });
+      const rejected = await seedNewDog();
+      await prisma.image.create({
+        data: {
+          dogId: rejected.id,
+          position: 1,
+          status: "REJECTED",
+          url: "rejected",
+        },
+      });
+      const passedOn = await seedNewDog();
+      await seedInterest(
+        {
+          requesterId: dog.id,
+          responderId: passedOn.id,
+          swipeType: "NOT_INTERESTED",
+        },
+        hoursAgo(12),
+      );
+
+      const [candidate] = await selectNewDogsNearbyCandidates(NOW);
+
+      expect(candidate?.title).toContain("3");
+    });
+  });
+
+  it("stops counting at the work limit, most recent people first", async () => {
+    // Quiet for longer than the ones below, so they are counted last.
+    const { user, dog } = await seedInactiveOwnerWithNewDogs(3);
+    await prisma.interest.updateMany({
+      where: { requesterId: dog.id },
+      data: { lastPositiveAt: daysAgo(6) },
+    });
+
+    // A full run of people the new dogs are too far away for.
+    const stuck = Array.from(
+      { length: MAX_CANDIDATES_PER_QUERY },
+      (_, index) => `stuck-${index}`,
+    );
+    await prisma.user.createMany({
+      data: stuck.map((id) => ({
+        ...reachableUser({ latitude: -23.55, longitude: -46.63 }),
+        id,
+        email: `${id}@test.example`,
+      })),
+    });
+    await prisma.dog.createMany({
+      data: stuck.map((id) => ({
+        id,
+        userId: id,
+        name: id,
+        gender: "MALE" as const,
+        preferredMaxDistance: 1,
+        createdAt: daysAgo(DEFAULT_DOG_AGE_DAYS),
+      })),
+    });
+    await prisma.interest.createMany({
+      data: stuck.map((id) => ({
+        requesterId: id,
+        responderId: dog.id,
+        swipeType: "INTERESTED" as const,
+        createdAt: daysAgo(4),
+        lastPositiveAt: daysAgo(4),
+      })),
+    });
+
+    const candidates = await selectNewDogsNearbyCandidates(NOW);
+    expect(candidates.map(({ userId }) => userId)).toEqual([user.id]);
+
+    // Never fewer than a full run of people, however little work is allowed.
+    await expect(selectNewDogsNearbyCandidates(NOW, 1)).resolves.toEqual([]);
+  });
+
   it("does not check every new dog again for each owner", async () => {
     const owners = 12;
     for (const _owner of Array.from({ length: owners })) {
