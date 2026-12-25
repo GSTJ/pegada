@@ -72,7 +72,10 @@ const config: ExpoConfig = {
   primaryColor: "#EE61A1",
   updates: {
     url: "https://u.expo.dev/cadfd124-f01c-4d16-910e-1455f62a3b03",
-    fallbackToCacheTimeout: 10000,
+    // Never hold the splash for the update check: at 10000 a hanging or slow
+    // network kept every cold start waiting up to 10 s before any JS ran. A new
+    // update downloads in the background and applies on the next cold start.
+    fallbackToCacheTimeout: 0,
   },
 
   experiments: {
