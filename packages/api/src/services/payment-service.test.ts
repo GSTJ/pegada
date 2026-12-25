@@ -218,14 +218,6 @@ describe("PaymentService.handleRevenueCatEvent", () => {
   });
 
   describe("granting premium", () => {
-    const grantingTypes = [
-      "INITIAL_PURCHASE",
-      "RENEWAL",
-      "UNCANCELLATION",
-      "PRODUCT_CHANGE",
-      "NON_RENEWING_PURCHASE",
-    ] as const;
-
     it("ignores anonymous purchasers", async () => {
       await service.handleRevenueCatEvent({
         event: buildEvent({
@@ -242,13 +234,6 @@ describe("PaymentService.handleRevenueCatEvent", () => {
   });
 
   describe("never demoting on missing data", () => {
-    const grantingTypes = [
-      "INITIAL_PURCHASE",
-      "RENEWAL",
-      "UNCANCELLATION",
-      "PRODUCT_CHANGE",
-    ] as const;
-
     it("advances only the ordering mark when a rejected event names no expiry", async () => {
       await service.handleRevenueCatEvent({
         event: buildEvent({

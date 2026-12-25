@@ -1,5 +1,3 @@
-import type { Event } from "../types/revenuecat";
-
 import prisma from "@pegada/database";
 import { PlanType } from "@prisma/client";
 

@@ -400,7 +400,7 @@ describe("SuggestionService", () => {
               create: {
                 position: 0,
                 status: IMAGE_STATUS.PENDING,
-                url: faker.image.urlLoremFlickr(),
+                url: faker.image.url(),
               },
             },
           }),
@@ -429,12 +429,12 @@ describe("SuggestionService", () => {
                   {
                     position: 0,
                     status: IMAGE_STATUS.PENDING,
-                    url: faker.image.urlLoremFlickr(),
+                    url: faker.image.url(),
                   },
                   {
                     position: 1,
                     status: IMAGE_STATUS.APPROVED,
-                    url: faker.image.urlLoremFlickr(),
+                    url: faker.image.url(),
                   },
                 ],
               },
