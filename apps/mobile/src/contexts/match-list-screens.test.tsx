@@ -280,9 +280,11 @@ const writers: [string, () => unknown, Record<string, string>][] = [
   [
     "matching from the deck",
     () =>
-      runSaga({ dispatch: jest.fn(), getState: jest.fn() }, swipeUserRequest, {
-        payload: swipeLike,
-      } as never).toPromise(),
+      runSaga(
+        { dispatch: jest.fn(), getState: () => ({ dogs: { config: {} } }) },
+        swipeUserRequest,
+        { payload: swipeLike } as never,
+      ).toPromise(),
     { rex: "hello", luna: "oi", bob: "new match" },
   ],
 ];
