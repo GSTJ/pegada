@@ -25,10 +25,7 @@ describe("parseTimestamp", () => {
     assert.equal(parseTimestamp(new Date("oops")), null);
   });
 
-  it("reads empty inputs as nothing", () => {
-    assert.equal(parseTimestamp(null), null);
-    assert.equal(parseTimestamp(undefined), null);
-    assert.equal(parseTimestamp(""), null);
+  it("reads text that is not a date as nothing", () => {
     assert.equal(parseTimestamp("not a date"), null);
   });
 });

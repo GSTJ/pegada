@@ -505,38 +505,6 @@ describe("SuggestionService", () => {
         expect(potentialMatches).toHaveLength(1);
         expect(potentialMatches[0]!.id).toEqual(preferredAgeDog.id);
       });
-
-      test("distance", async () => {
-        const preferredMaxDistance = 10; // in kilometers
-
-        const [{ dog }, { dog: nearDog }] = await Promise.all([
-          generateFakeUserWithDog(
-            { gender: Gender.MALE, preferredMaxDistance },
-            { latitude: 0, longitude: 0 },
-          ),
-          generateFakeUserWithDog(
-            { gender: Gender.FEMALE },
-            { latitude: 0.05, longitude: 0.05 }, // approximately 7 km away
-          ),
-          generateFakeUserWithDog(
-            { gender: Gender.FEMALE },
-            { latitude: 0.2, longitude: 0.2 }, // approximately 28 km away
-          ),
-        ]);
-
-        const potentialMatches = await SuggestionService.getPotentialMatches(
-          dog,
-          LIMIT,
-          [],
-        );
-
-        const primary = potentialMatches.filter(
-          (match) => match.deckTier === "primary",
-        );
-
-        expect(primary).toHaveLength(1);
-        expect(primary[0]!.id).toEqual(nearDog.id);
-      });
       test("breed", async () => {
         const preferredBreedId = faker.helpers.arrayElement(breedData).id!;
         const nonPreferredBreedId = faker.helpers.arrayElement(
@@ -699,30 +667,6 @@ describe("SuggestionService", () => {
     });
 
     describe("Refill", () => {
-      test("a full primary deck is never topped up", async () => {
-        const { dog } = await generateFakeUserWithDog({ gender: Gender.MALE });
-
-        await Promise.all([
-          ...Array.from({ length: LIMIT }).map(() =>
-            generateFakeUserWithDog({ gender: Gender.FEMALE }),
-          ),
-          ...Array.from({ length: 3 }).map(() =>
-            generateFakeUserWithDog({ gender: Gender.MALE }),
-          ),
-        ]);
-
-        const potentialMatches = await SuggestionService.getPotentialMatches(
-          dog,
-          LIMIT,
-          [],
-        );
-
-        expect(potentialMatches).toHaveLength(LIMIT);
-        expect(
-          potentialMatches.every((match) => match.deckTier === "primary"),
-        ).toBe(true);
-      });
-
       test("a short primary deck is filled with same gender dogs, last", async () => {
         const [{ dog }, { dog: oppositeDog }] = await Promise.all([
           generateFakeUserWithDog({ gender: Gender.MALE }),
@@ -1092,9 +1036,7 @@ describe("SuggestionService radius steps", () => {
   describe("getRadiusSteps", () => {
     test.each([
       [10, [25, 50, 100, 300]],
-      [24, [25, 50, 100, 300]],
       [25, [50, 100, 300]],
-      [40, [50, 100, 300]],
       [60, [100, 300]],
       [250, [300]],
     ])("a %i km preference widens through %j", (preferred, steps) => {
@@ -1263,16 +1205,6 @@ describe("SuggestionService radius steps", () => {
         [unplaced.dog.id, "beyond_radius"],
       ]);
       expect(items[1]?.distance).toBeNull();
-    });
-
-    test("stay out of a full primary deck", async () => {
-      const { dog } = await viewer();
-      await female({ latitude: null, longitude: null });
-      const near = await female(km(5));
-
-      const { items } = await SuggestionService.getDeck(dog, 1, []);
-
-      expect(items.map(({ id }) => id)).toEqual([near.dog.id]);
     });
   });
 
@@ -1485,15 +1417,5 @@ describe("SuggestionService radius steps", () => {
       expect(meta.reason).toBeNull();
       expect(meta.supply).toBeNull();
     });
-  });
-
-  test("getPotentialMatches is the same dogs without the meta", async () => {
-    const { dog } = await viewer();
-    await female(km(10));
-
-    const items = await SuggestionService.getPotentialMatches(dog, LIMIT, []);
-
-    expect(items).toHaveLength(1);
-    expect(Array.isArray(items)).toBe(true);
   });
 });

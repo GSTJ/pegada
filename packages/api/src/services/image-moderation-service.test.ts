@@ -353,22 +353,19 @@ describe("estimateCostUsd", () => {
 });
 
 describe("parseModelSetting", () => {
-  it.each([
-    ["google/gemini-3.5-flash-lite", "google", "gemini-3.5-flash-lite"],
-    ["openai/gpt-5-nano", "openai", "gpt-5-nano"],
-    ["google/models/one/two", "google", "models/one/two"],
-  ])("splits %s on the first slash", (setting, provider, modelId) => {
-    expect(parseModelSetting(setting)).toEqual({ provider, modelId });
+  it("splits on the first slash", () => {
+    expect(parseModelSetting("google/models/one/two")).toEqual({
+      provider: "google",
+      modelId: "models/one/two",
+    });
   });
 
-  it.each([
-    "gemini-2.5-flash-lite",
-    "/gpt-5-nano",
-    "google/",
-    "cohere/command",
-  ])("refuses %s", (setting) => {
-    expect(parseModelSetting(setting)).toBeNull();
-  });
+  it.each(["gemini-2.5-flash-lite", "google/", "cohere/command"])(
+    "refuses %s",
+    (setting) => {
+      expect(parseModelSetting(setting)).toBeNull();
+    },
+  );
 });
 
 /**

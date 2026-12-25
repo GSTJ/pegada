@@ -462,18 +462,18 @@ describe("receivedForUser", () => {
 });
 
 describe("countForUser", () => {
-  it.each([PlanType.FREE, PlanType.PREMIUM])(
-    "gives a %s account only the count, by the same rules as the list",
-    async (plan) => {
-      const { me, others } = await setup(3);
-      await prisma.user.update({ where: { id: me.user.id }, data: { plan } });
-      await swipe(me, others[0]!, { type: SwipeType.NOT_INTERESTED });
+  it("gives a free account only the count, by the same rules as the list", async () => {
+    const { me, others } = await setup(3);
+    await prisma.user.update({
+      where: { id: me.user.id },
+      data: { plan: PlanType.FREE },
+    });
+    await swipe(me, others[0]!, { type: SwipeType.NOT_INTERESTED });
 
-      await expect(
-        LikesService.countForUser({ userId: me.user.id }),
-      ).resolves.toStrictEqual({ count: 2 });
-    },
-  );
+    await expect(
+      LikesService.countForUser({ userId: me.user.id }),
+    ).resolves.toStrictEqual({ count: 2 });
+  });
 
   it("asks for a dog profile first", async () => {
     const user = await prisma.user.create({

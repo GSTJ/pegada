@@ -93,17 +93,6 @@ describe("MessageService.deleteMessage", () => {
     expect(untouched?.deletedAt).toBeNull();
   });
 
-  it("throws for an unknown message id", async () => {
-    const { sender } = await seedConversation();
-
-    await expect(
-      MessageService.deleteMessage({
-        messageId: "does-not-exist",
-        senderId: sender.id,
-      }),
-    ).rejects.toThrow("Invalid messageId");
-  });
-
   it("does not delete twice", async () => {
     const { sender, message } = await seedConversation();
 

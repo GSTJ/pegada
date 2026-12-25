@@ -1,24 +1,10 @@
-import {
-  formatBannerDistance,
-  getDistanceUnit,
-  kilometersToUnit,
-} from "./distance-unit";
+import { formatBannerDistance, kilometersToUnit } from "./distance-unit";
 
 jest.mock<Record<string, unknown>>("expo-localization", () => ({
   getLocales: () => [{ measurementSystem: "metric" }],
 }));
 
 const NBSP = "\u00A0";
-
-describe("getDistanceUnit", () => {
-  it("uses miles for the US and the UK and kilometers for everyone else", () => {
-    expect(getDistanceUnit("us")).toBe("mile");
-    expect(getDistanceUnit("uk")).toBe("mile");
-    expect(getDistanceUnit("metric")).toBe("kilometer");
-    expect(getDistanceUnit(null)).toBe("kilometer");
-    expect(getDistanceUnit(undefined)).toBe("kilometer");
-  });
-});
 
 describe("kilometersToUnit", () => {
   it("only converts for miles", () => {

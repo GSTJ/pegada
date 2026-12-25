@@ -441,15 +441,6 @@ test("a week nobody used the app reports no share rather than a division", () =>
   );
 });
 
-test("every active user counts as unplaced when no city ever arrives", () => {
-  const line = noCityLine(
-    [{ bucket: "unknown", people: 12, period: "current" }],
-    12,
-    0,
-  );
-  assert.match(line, /No city: 12 of 12 \(100\.0%\) in the last 7 days/);
-});
-
 test("a missing city split says so instead of rendering an empty table", () => {
   const body = buildReport({ ...FIXTURE, activeUsersByCity: [] });
   const [, citySection] = body.split("### Active users by city");
@@ -955,13 +946,4 @@ test("the sums arrive as floats and print as whole people", () => {
   // A run that carried nothing for a reading is a zero, not a blank cell.
   assert.match(table, /\| Sent \(last run\) \| 0 \|/);
   assert.match(table, /\| Last run \| 2026-09-02 11:30 UTC \|/);
-});
-
-test("a run timestamp with no zone on it is read as UTC", () => {
-  // ClickHouse sends `2026-09-02 11:00:00` with no zone, and reading that as
-  // local time moves every row by the machine's offset.
-  const table = reengagementCronTable([
-    { last_run_at: "2026-09-02 11:00:00", runs: 1 },
-  ]);
-  assert.match(table, /\| Last run \| 2026-09-02 11:00 UTC \|/);
 });

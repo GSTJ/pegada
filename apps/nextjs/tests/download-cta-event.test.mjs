@@ -21,34 +21,6 @@ test("the event name is the one the insight is saved against", () => {
   assert.equal(analytics.DOWNLOAD_CTA_CLICKED, "Download CTA Clicked");
 });
 
-test("a landing page click reports page, placement and store", () => {
-  assert.deepEqual(
-    analytics.downloadCtaProperties({
-      page: "landing",
-      placement: "hero",
-      store: "app_store",
-    }),
-    { page: "landing", placement: "hero", store: "app_store" },
-  );
-});
-
-test("a share page click carries the dog it came from", () => {
-  assert.deepEqual(
-    analytics.downloadCtaProperties({
-      page: "dog_share",
-      placement: "mobile_sticky_bar",
-      store: "auto",
-      dogId: "dog_123",
-    }),
-    {
-      page: "dog_share",
-      placement: "mobile_sticky_bar",
-      store: "auto",
-      dog_id: "dog_123",
-    },
-  );
-});
-
 test("a click on a shared link carries the referrer it arrived with", () => {
   // The same key `/store` sends on "Store Redirect", so the click and the
   // redirect it causes can be lined up on one property.

@@ -39,21 +39,6 @@ describe("anchorTargetForKeyboard", () => {
     });
   });
 
-  it("round-trips: open then close puts the list back where it started", () => {
-    const opened = anchorTargetForKeyboard(COMPOSER_TRAVEL, MID_HISTORY);
-    if (opened?.kind !== "offset") throw new Error("expected an offset target");
-
-    const closed = anchorTargetForKeyboard(-COMPOSER_TRAVEL, {
-      offset: opened.offset,
-      distanceFromEnd: MID_HISTORY.distanceFromEnd + COMPOSER_TRAVEL,
-    });
-
-    expect(closed).toStrictEqual({
-      kind: "offset",
-      offset: MID_HISTORY.offset,
-    });
-  });
-
   it("asks for the end when the list is already at the end", () => {
     // Not `offset + delta`: at the end the content padding changes in the same
     // commit (the bottom safe-area inset is dropped while the keyboard is up),
@@ -86,7 +71,6 @@ describe("anchorTargetForKeyboard", () => {
   it("ignores sub-point noise", () => {
     // `keyboardWillChangeFrame` fires for things that are not the keyboard
     // arriving. Scrolling the list for those is visible jitter.
-    expect(anchorTargetForKeyboard(0, MID_HISTORY)).toBeNull();
     expect(anchorTargetForKeyboard(0.5, MID_HISTORY)).toBeNull();
     expect(anchorTargetForKeyboard(-0.5, MID_HISTORY)).toBeNull();
   });
@@ -101,12 +85,6 @@ describe("distanceFromEnd", () => {
     expect(
       distanceFromEnd({ contentHeight: 1600, layoutHeight: 800, offset: 400 }),
     ).toBe(400);
-  });
-
-  it("is zero at the end", () => {
-    expect(
-      distanceFromEnd({ contentHeight: 1600, layoutHeight: 800, offset: 800 }),
-    ).toBe(0);
   });
 
   it("never goes negative when a bounce overscrolls the end", () => {

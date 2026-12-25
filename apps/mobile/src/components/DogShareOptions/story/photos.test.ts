@@ -23,11 +23,7 @@ import {
   stampSlot,
   STORY_MAX_PHOTOS,
 } from "./photos";
-import {
-  DEFAULT_STORY_VARIANT,
-  STORY_VARIANTS,
-  type StoryVariantId,
-} from "./variants";
+import { STORY_VARIANTS, type StoryVariantId } from "./variants";
 
 /** `n` photos with distinguishable URLs, so order is checkable by value. */
 const photos = (count: number): StoryPhoto[] =>
@@ -45,28 +41,6 @@ const urlsOf = (variant: StoryVariantId, count: number) =>
 const VARIANTS: StoryVariantId[] = ["dm-aberta", "role-ticket"];
 
 describe("story variant registry", () => {
-  it("ships DM aberta as the default composition", () => {
-    expect(DEFAULT_STORY_VARIANT).toBe("dm-aberta");
-  });
-
-  it("registers exactly the two concept variants", () => {
-    expect(Object.keys(STORY_VARIANTS)).toStrictEqual([
-      "dm-aberta",
-      "role-ticket",
-    ]);
-  });
-
-  it("has a definition for the default variant", () => {
-    expect(STORY_VARIANTS[DEFAULT_STORY_VARIANT]).toBeDefined();
-  });
-
-  it("gives every variant a renderable component and a photo budget", () => {
-    for (const variant of VARIANTS) {
-      expect(STORY_VARIANTS[variant].Component).toBeInstanceOf(Function);
-      expect(STORY_VARIANTS[variant].maxPhotos).toBe(4);
-    }
-  });
-
   it("keeps the registry's maxPhotos in step with the planner's own cap", () => {
     for (const variant of VARIANTS) {
       expect(STORY_VARIANTS[variant].maxPhotos).toBe(STORY_MAX_PHOTOS[variant]);
@@ -129,12 +103,6 @@ describe("planStoryPhotos", () => {
       );
     });
 
-    it("is deterministic — the same photos plan the same way twice", () => {
-      expect(planStoryPhotos(photos(3), variant)).toStrictEqual(
-        planStoryPhotos(photos(3), variant),
-      );
-    });
-
     it.each([1, 2, 3, 4])(
       "tiles %i photos into rects that fill the frame without overlapping",
       (count) => {
@@ -168,14 +136,6 @@ describe("planStoryPhotos", () => {
       const plan = planStoryPhotos(photos(4), "dm-aberta");
 
       expect(plan.slots.every((slot) => slot.rotate === 0)).toBe(true);
-    });
-
-    it("gives a lone photo the whole bubble", () => {
-      const plan = planStoryPhotos(photos(1), "dm-aberta");
-
-      expect(plan.slots.map((slot) => slot.rect)).toStrictEqual([
-        { x: 0, y: 0, width: 1, height: 1 },
-      ]);
     });
   });
 

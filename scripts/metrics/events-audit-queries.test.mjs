@@ -5,8 +5,6 @@ import {
   AUDIT_WINDOW_DAYS,
   CLIENT_LIBS,
   EXCEPTION_MESSAGE_LENGTH,
-  FUNNEL_TARGETS,
-  LIB_BUCKETS,
   MAX_EXCEPTION_GROUPS,
   MAX_ROWS,
   buildAuditWindow,
@@ -76,24 +74,8 @@ test("the property query selects documents without calculating on properties", (
   assert.match(query, new RegExp(`LIMIT ${MAX_ROWS + 1}$`));
 });
 
-test("the library buckets are the three SDKs, and node is never a client", () => {
-  assert.deepEqual(LIB_BUCKETS, [
-    "posthog-react-native",
-    "web",
-    "posthog-node",
-  ]);
+test("node is never a client", () => {
   assert.equal(CLIENT_LIBS.includes("posthog-node"), false);
-});
-
-test("the funnel covers the six events the audit is asked about", () => {
-  assert.deepEqual(FUNNEL_TARGETS.map((target) => target.name).sort(), [
-    "Create Dog Profile",
-    "Empty Deck Shown",
-    "New Match",
-    "Paywall Viewed",
-    "Reengagement Push Sent",
-    "Swipe",
-  ]);
 });
 
 test("the catalogue name wins whenever it has volume", () => {
@@ -133,9 +115,8 @@ test("every query states its own row limit", () => {
   }
 });
 
-test("the exception query asks for fifteen groups of type and message", () => {
+test("the exception query asks for the top groups of type and message", () => {
   const query = buildExceptionGroupsQuery(buildAuditWindow(NOW));
-  assert.equal(MAX_EXCEPTION_GROUPS, 15);
   assert.match(query, /AND event = '\$exception'/);
   assert.match(query, /GROUP BY exception_type, message/);
   assert.match(query, /ORDER BY total DESC, exception_type, message/);

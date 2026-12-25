@@ -15,6 +15,23 @@
       "cache": false,
       "passThroughEnv": ["*"]
     },
+    // The suites outside the workspace packages, plus the Maestro check
+    // helpers. Listed here so `pnpm test` runs them next to the package suites
+    // instead of after them. Uncached for the same reason they always were:
+    // they read workflows, scripts and installed packages turbo does not hash.
+    "test:checks": {
+      "cache": false
+    },
+    "//#test:release": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "//#test:security": {
+      "cache": false
+    },
+    "//#test:metrics": {
+      "cache": false
+    },
     // No `outputs`. It used to declare the `.tsbuildinfo` the packages pointed
     // `tsBuildInfoFile` at, but magic-tsconfig 1.1.0 dropped `incremental` from
     // base.json and internal-package.json (a stale build-info file made

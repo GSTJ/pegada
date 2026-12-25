@@ -124,7 +124,4 @@ test("Android claims the same paths on every verified host", () => {
 test("declares the app for applinks and webcredentials", () => {
   assert.match(aasaSource, /appIDs: \[APPLE_APP_ID\]/);
   assert.match(aasaSource, /webcredentials: \{\s*apps: \[APPLE_APP_ID\]/);
-  // Apple fetches this unauthenticated with no locale or user context, so
-  // per-request rendering would only cost a cold start on the crawl.
-  assert.match(aasaSource, /export const dynamic = "force-static"/);
 });

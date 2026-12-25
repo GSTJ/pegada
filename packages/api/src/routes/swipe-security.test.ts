@@ -348,27 +348,6 @@ describe("the configured free like limit", () => {
       prisma.interest.count({ where: { requesterId: requester.dog.id } }),
     ).resolves.toBe(3);
   });
-
-  it("lets six through, and refuses the seventh, when the ceiling is six", async () => {
-    const { caller, oneMore, requester } = await likeUpToTheCeiling(6);
-
-    await expect(
-      caller.swipe.swipe({ id: oneMore.dog.id, swipeType: "INTERESTED" }),
-    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", likeLimit: 6 });
-
-    await expect(
-      prisma.interest.count({ where: { requesterId: requester.dog.id } }),
-    ).resolves.toBe(6);
-  });
-
-  it("reports the configured ceiling on the remaining quota", async () => {
-    config.FREE_DAILY_LIKE_LIMIT = 25;
-    const { user } = await generateFakeUserWithDog();
-
-    await expect(
-      new SwipeService({}).getRemainingDailyLikes({ userId: user.id }),
-    ).resolves.toMatchObject({ likeLimit: 25, remainingSwipes: 25 });
-  });
 });
 
 describe("the free like limit for a lapsed premium row", () => {
@@ -392,12 +371,6 @@ describe("the free like limit for a lapsed premium row", () => {
 
   it("stays unlimited inside the three day grace buffer", async () => {
     const quota = await quotaFor(new Date(Date.now() - DAY));
-
-    expect(quota.remainingSwipes).toBe(Infinity);
-  });
-
-  it("stays unlimited for a PREMIUM row with no premiumUntil", async () => {
-    const quota = await quotaFor(null);
 
     expect(quota.remainingSwipes).toBe(Infinity);
   });

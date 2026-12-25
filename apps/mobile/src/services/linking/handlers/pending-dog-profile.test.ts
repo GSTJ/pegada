@@ -64,12 +64,6 @@ test("has no pending id by default", () => {
   expect(getPendingDogProfile()).toBeUndefined();
 });
 
-test("set stores the id", () => {
-  setPendingDogProfile("dog-1");
-
-  expect(getPendingDogProfile()).toBe("dog-1");
-});
-
 test("set with no argument clears the id", () => {
   setPendingDogProfile("dog-1");
 

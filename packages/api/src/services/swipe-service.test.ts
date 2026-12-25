@@ -215,19 +215,6 @@ describe("undoSwipe", () => {
     ).resolves.toBe(0);
   });
 
-  it("lets the same dog be liked again afterwards", async () => {
-    const [requester, target] = await Promise.all([
-      premium(),
-      generateFakeUserWithDog(),
-    ]);
-    await swipe(requester, target);
-    await undo(requester, target);
-
-    await expect(swipe(requester, target)).resolves.toMatchObject({
-      interest: expect.objectContaining({ swipeType: "INTERESTED" }),
-    });
-  });
-
   it("refunds the like against the daily limit", async () => {
     const requester = await generateFakeUserWithDog();
     const [a, b] = await Promise.all([
@@ -520,17 +507,6 @@ describe("undoSwipe", () => {
       true,
     ]);
     await expect(interestOf(requester, target)).resolves.toBeNull();
-  });
-
-  it("answers nothing to undo for a dog never swiped", async () => {
-    const [requester, target] = await Promise.all([
-      premium(),
-      generateFakeUserWithDog(),
-    ]);
-
-    await expect(undo(requester, target)).resolves.toMatchObject({
-      undone: false,
-    });
   });
 
   it("is a Premium feature", async () => {

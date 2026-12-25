@@ -167,14 +167,10 @@ name: E2E Mobile (Maestro)
 #      them, per the "Build iOS" step's own comment below).
 #
 # SAFETY NET: a bad swap (wrong bytecode header, invalidated signature,
-# stale entry point) must fail loudly. The same "Launch app" +
-# check-01 liveness probe used to gate the required suite runs again
-# right after the swap, INSIDE the build job. If it fails, the build job
-# falls back to a full `xcodebuild` build in the SAME run rather than
-# shipping a broken artifact to every downstream job. This costs one
-# extra full-build's worth of time only in the rare case a swap silently
-# produced a broken app, every normal run pays only the cost of whichever
-# path (swap or full build) actually succeeded.
+# stale entry point) must fail loudly. The required suite runs on the
+# swapped .app in the same job, so a swap that produced a broken app turns
+# the gate red instead of passing. A swap that fails before producing an
+# .app falls back to a full `xcodebuild` build in the same run.
 # ---------------------------------------------------------------------------
 # SHARDING THE EXTENDED SUITE
 # ---------------------------------------------------------------------------
@@ -267,9 +263,7 @@ name: E2E Mobile (Maestro)
 #   `e2e-required-gate` carries the ruleset's check NAME and runs with
 #   `if: always()`. It passes when there were no mobile-relevant changes
 #   (or the PR is still a draft), and otherwise mirrors the real result
-#   of the build + required suite. The suite job that does the actual
-#   work kept its id but was renamed to "iOS E2E (required suite)", since
-#   the hard-gate NAME now belongs to the gate job.
+#   of the job that builds the app and runs the required suite.
 #
 # Net effect: mobile PRs behave exactly as before (same shards, same
 # secrets, same skips, red when the suite is red), and non-mobile PRs get
@@ -421,14 +415,17 @@ jobs:
             apps/mobile/.maestro/quarantined.txt
 
   # -------------------------------------------------------------------------
-  # 1. Build iOS (required variant), builds/restores the .app that
-  #    01-launch runs against (dead-localhost API_URL baked in).
-  #    Uploads the .app as an artifact; e2e-ios-required just downloads
-  #    and runs it, so a build failure and a flow failure are cleanly
-  #    separated in the Actions UI.
+  # 1. Build iOS and run the required suite on the same machine.
+  #    Builds/restores the .app (dead-localhost API_URL baked in), then
+  #    runs REQUIRED_FLOWS against it. No continue-on-error on the suite.
+  #
+  #    The suite used to be its own job. The build job already booted a
+  #    simulator and asserted signin-email before uploading the .app, then
+  #    a second runner downloaded it, booted cold and asserted the same
+  #    thing: about 8 more minutes per mobile PR for one identical check.
   # -------------------------------------------------------------------------
   build-ios-required:
-    name: Build iOS (required)
+    name: Build iOS + required suite
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     needs: quarantine-lint
     runs-on: macos-latest
@@ -438,8 +435,6 @@ jobs:
     # reported it as `cancelled`, not `timed out`. 75 leaves real headroom
     # for a cold build; a warm fingerprint hit still finishes in minutes.
     timeout-minutes: 75
-    outputs:
-      app-artifact: ${{ steps.vars.outputs.app-artifact }}
     env:
       # Required flows must not DEPEND on the API, but the app's config
       # schema hard-requires EXPO_PUBLIC_API_URL to boot: zod throws on
@@ -461,12 +456,6 @@ jobs:
       EXPO_PUBLIC_ANDROID_GOOGLE_MAPS_API_KEY: ci-stub
       EXPO_PUBLIC_MAESTRO_E2E: "1"
     steps:
-      - name: Set variant vars
-        id: vars
-        run: |
-          echo "variant=required" >> "$GITHUB_OUTPUT"
-          echo "app-artifact=ios-app-required" >> "$GITHUB_OUTPUT"
-
       - name: Select Xcode
         run: |
           set -euo pipefail
@@ -557,6 +546,41 @@ jobs:
           path: apps/mobile/app-cache
           key: ${{ runner.os }}-app-required-${{ env.FINGERPRINT }}
 
+      - name: Pick simulator (pinned)
+        run: |
+          set -euo pipefail
+          DEVICE_ID=$(xcrun simctl list devices available --json \
+            | SIM_DEVICE="$SIM_DEVICE" SIM_RUNTIME_PREFIX="$SIM_RUNTIME_PREFIX" python3 -c "
+          import json,os,sys,re
+          want_name=os.environ['SIM_DEVICE']
+          want_runtime=os.environ['SIM_RUNTIME_PREFIX']
+          data=json.load(sys.stdin)['devices']
+          candidates=[]
+          for runtime,devices in data.items():
+              if 'iOS' not in runtime: continue
+              m=re.search(r'iOS-(\\d+)', runtime)
+              if not m: continue
+              normalized=f'iOS {m.group(1)}'
+              if not normalized.startswith(want_runtime): continue
+              for dev in devices:
+                  if dev.get('name')==want_name:
+                      candidates.append((runtime, dev['udid']))
+          candidates.sort(reverse=True)
+          print(candidates[0][1] if candidates else '')
+          ")
+          if [ -z "$DEVICE_ID" ]; then
+            echo "::error::No simulator matching device='$SIM_DEVICE' runtime prefix='$SIM_RUNTIME_PREFIX'"
+            exit 1
+          fi
+          echo "SIMULATOR_UDID=$DEVICE_ID" >> "$GITHUB_ENV"
+
+      # A cold boot takes about two minutes, so on a bundle swap it runs
+      # behind the pod install and the JS export. A full xcodebuild needs the
+      # memory more, so on a cache miss the boot waits for the install step.
+      - name: Start simulator boot
+        if: steps.app-cache.outputs.cache-hit == 'true'
+        run: xcrun simctl boot "$SIMULATOR_UDID" || true
+
       - name: Stub Google Services files
         working-directory: apps/mobile
         run: |
@@ -637,7 +661,15 @@ jobs:
 
       - name: CocoaPods install
         working-directory: apps/mobile/ios
-        run: pod install
+        # The CocoaPods CDN answers 429 when it is busy. That says nothing
+        # about the change under test, so wait and ask again.
+        run: |
+          for attempt in 1 2 3; do
+            pod install && exit 0
+            echo "::warning::pod install attempt $attempt failed"
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       # Needed on both paths: bundle-swap uses hermesc from here, full
       # build compiles from here too.
@@ -702,7 +734,7 @@ jobs:
             || { echo "::warning::codesign failed, falling back to full build"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; }
 
           # Place the swapped .app where the verify/upload steps (and the
-          # e2e jobs' find) expect build products to live.
+          # shards' find) expect build products to live.
           PROD_DIR="ios/build/Build/Products/Release-iphonesimulator"
           mkdir -p "$PROD_DIR"
           rm -rf "$PROD_DIR"/*.app
@@ -782,183 +814,15 @@ jobs:
           rm -rf app-cache/*.app
           cp -R "$APP_PATH" app-cache/
 
-      # Verify whichever .app we ended up with (swapped or freshly built)
-      # actually boots, BEFORE uploading it for every downstream job to
-      # consume. Reuses the exact same driverless liveness probe the
-      # required flow itself uses later (checks/01-launch.sh), so a
-      # broken artifact is caught here, inside the build job, where we
-      # can still fall back, rather than failing every shard downstream.
-      #
-      # The first maestro invocation on a fresh runner compiles + installs
-      # Maestro's XCUITest driver on the simulator, which blows the
-      # default driver-startup window (the 'Failed to connect to
-      # 127.0.0.1:22087' class of failure), hence the raised
-      # MAESTRO_DRIVER_STARTUP_TIMEOUT and the two throwaway warm-up
-      # invocations before the real probe, same pattern the e2e jobs use.
-      - name: Boot simulator + verify .app liveness
-        id: verify
-        env:
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
-        run: |
-          set -euo pipefail
-          DEVICE_ID=$(xcrun simctl list devices available --json \
-            | SIM_DEVICE="$SIM_DEVICE" SIM_RUNTIME_PREFIX="$SIM_RUNTIME_PREFIX" python3 -c "
-          import json,os,sys,re
-          want_name=os.environ['SIM_DEVICE']
-          want_runtime=os.environ['SIM_RUNTIME_PREFIX']
-          data=json.load(sys.stdin)['devices']
-          candidates=[]
-          for runtime,devices in data.items():
-              if 'iOS' not in runtime: continue
-              m=re.search(r'iOS-(\\d+)', runtime)
-              if not m: continue
-              normalized=f'iOS {m.group(1)}'
-              if not normalized.startswith(want_runtime): continue
-              for dev in devices:
-                  if dev.get('name')==want_name:
-                      candidates.append((runtime, dev['udid']))
-          candidates.sort(reverse=True)
-          print(candidates[0][1] if candidates else '')
-          ")
-          if [ -z "$DEVICE_ID" ]; then
-            echo "::error::No simulator matching device='$SIM_DEVICE' runtime prefix='$SIM_RUNTIME_PREFIX'"
-            exit 1
-          fi
-          xcrun simctl boot "$DEVICE_ID" || true
-          xcrun simctl bootstatus "$DEVICE_ID" -b
-          echo "SIMULATOR_UDID=$DEVICE_ID" >> "$GITHUB_ENV"
-
-          APP_PATH=$(find apps/mobile/ios/build -name "*.app" -type d -path "*Release-iphonesimulator*" | head -1)
-          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
-          xcrun simctl launch "$DEVICE_ID" app.pegada
-          sleep 20
-          # Warm the driver (first invocation installs the XCUITest
-          # runner and often exceeds even generous timeouts).
-          maestro hierarchy > /dev/null 2>&1 || true
-          maestro hierarchy > /dev/null 2>&1 || true
-          ok=0
-          for attempt in 1 2 3; do
-            if maestro hierarchy 2>/dev/null | grep -q '"signin-email"'; then
-              ok=1
-              break
-            fi
-            echo "[verify] attempt $attempt: signin-email not found yet, retrying..."
-            sleep 10
-          done
-          if [ "$ok" -eq 1 ]; then
-            echo "[verify] PASS - .app is alive (signin-email present)"
-          else
-            echo "::error::[verify] FAIL - built .app did not reach SignIn. Refusing to upload a broken artifact."
-            exit 1
-          fi
-
-      - name: Upload .app artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: ${{ steps.vars.outputs.app-artifact }}
-          path: apps/mobile/ios/build/Build/Products/Release-iphonesimulator/*.app
-          retention-days: 1
-
-  # -------------------------------------------------------------------------
-  # 2. REQUIRED iOS suite. This is the job that actually runs the flows.
-  #    Downloads the .app built above; no compiling here, just sim boot +
-  #    maestro. No continue-on-error anywhere. Retries the maestro
-  #    invocation up to 3 times to absorb single-run noise.
-  #
-  #    Its result is what "iOS E2E (required, hard gate)" reports, but the
-  #    ruleset-facing NAME lives on the e2e-required-gate job below so the
-  #    check can also report on runs where this job never needs to start.
-  # -------------------------------------------------------------------------
-  e2e-ios-required:
-    name: iOS E2E (required suite)
-    needs: build-ios-required
-    runs-on: macos-latest
-    timeout-minutes: 20
-    env:
-      APPLE_MAGIC_EMAIL: ${{ secrets.APPLE_MAGIC_EMAIL || 'test@pegada.app,delete-me@pegada.app,journey-a@pegada.app,journey-b@pegada.app' }}
-      APPLE_MAGIC_CODE: ${{ secrets.APPLE_MAGIC_CODE || '424242' }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Cache Maestro
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ runner.temp }}/maestro
-          key: maestro-${{ runner.os }}-2.6.0
-
-      - name: Install Maestro
-        run: |
-          MAESTRO_DIR="$RUNNER_TEMP/maestro"
-          if [ ! -x "$MAESTRO_DIR/bin/maestro" ]; then
-            .github/scripts/install-maestro.sh "$MAESTRO_DIR"
-          fi
-          echo "$MAESTRO_DIR/bin" >> "$GITHUB_PATH"
-
-      - name: Download built .app
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: ${{ needs.build-ios-required.outputs.app-artifact }}
-          path: app-download
-
-      - name: Boot iOS simulator (pinned)
-        run: |
-          set -euo pipefail
-          DEVICE_ID=$(xcrun simctl list devices available --json \
-            | SIM_DEVICE="$SIM_DEVICE" SIM_RUNTIME_PREFIX="$SIM_RUNTIME_PREFIX" python3 -c "
-          import json,os,sys,re
-          want_name=os.environ['SIM_DEVICE']
-          want_runtime=os.environ['SIM_RUNTIME_PREFIX']
-          data=json.load(sys.stdin)['devices']
-          candidates=[]
-          for runtime,devices in data.items():
-              friendly=runtime.split('SimRuntime.')[-1].replace('-', ' ').replace('iOS ', 'iOS ')
-              if 'iOS' not in runtime: continue
-              m=re.search(r'iOS-(\\d+)', runtime)
-              if not m: continue
-              major=m.group(1)
-              normalized=f'iOS {major}'
-              if not normalized.startswith(want_runtime): continue
-              for dev in devices:
-                  if dev.get('name')==want_name:
-                      candidates.append((runtime, dev['udid']))
-          if not candidates:
-              print('', end='')
-          else:
-              candidates.sort(reverse=True)
-              print(candidates[0][1])
-          ")
-          if [ -z "$DEVICE_ID" ]; then
-            echo "::error::No simulator matching device='$SIM_DEVICE' runtime prefix='$SIM_RUNTIME_PREFIX'"
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "Booting pinned simulator: $DEVICE_ID ($SIM_DEVICE, $SIM_RUNTIME_PREFIX)"
-          xcrun simctl boot "$DEVICE_ID" || true
-          xcrun simctl bootstatus "$DEVICE_ID" -b
-          echo "SIMULATOR_UDID=$DEVICE_ID" >> $GITHUB_ENV
-
+      # No-op when the simulator is already up from "Start simulator boot".
       - name: Install app on simulator
         run: |
           set -euo pipefail
-          APP_PATH=$(find app-download -name "*.app" -type d | head -1)
-          if [ -z "$APP_PATH" ]; then
-            echo "::error::No .app found in downloaded artifact"
-            exit 1
-          fi
+          xcrun simctl boot "$SIMULATOR_UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+          APP_PATH=$(find apps/mobile/ios/build -name "*.app" -type d -path "*Release-iphonesimulator*" | head -1)
           xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"
 
-      # A "Warm up Maestro driver" step (two throwaway `maestro hierarchy`
-      # calls) used to live here. Deleted: REQUIRED_FLOWS is only
-      # "01-launch", and that flow runs the driverless-of-`maestro-test`
-      # branch below (checks/01-launch.sh), which never calls `maestro
-      # test` and so never consumes a warmed driver session — its own
-      # first `maestro hierarchy` call pays the cold-driver-compile cost
-      # regardless of whether this step ran first. Pure waste for the
-      # required job today (~4-6.5 min/PR). Reinstate this step ONLY if a
-      # future REQUIRED_FLOW actually exercises `maestro test`.
-      #
       # The required suite is small enough to enumerate. We loop through
       # the comma-separated REQUIRED_FLOWS and execute each as its own
       # maestro invocation so a single failing flow has a clean failure
@@ -1076,7 +940,7 @@ jobs:
           cp ~/Library/Logs/DiagnosticReports/Pegada*.ips crash-diagnostics/ 2>/dev/null
           maestro hierarchy > crash-diagnostics/hierarchy.json 2>&1 || true
           cp ~/.maestro/tests/*/maestro.log crash-diagnostics/ 2>/dev/null
-          APP_PATH=$(find app-download -name "*.app" -type d | head -1)
+          APP_PATH=$(find apps/mobile/ios/build -name "*.app" -type d -path "*Release-iphonesimulator*" | head -1)
           cp "$APP_PATH/main.jsbundle" crash-diagnostics/ 2>/dev/null
           echo "::group::pegada fatal lines"
           grep -iE "fatal|exception|abort|Invalid environment|No script URL" \
@@ -1110,17 +974,17 @@ jobs:
   #
   #       no mobile-relevant changes -> pass (nothing to test)
   #       draft pull request         -> pass (suite intentionally deferred)
-  #       otherwise                  -> pass only if the build AND the
-  #                                     required suite both succeeded
+  #       otherwise                  -> pass only if the job that builds
+  #                                     and runs the suite succeeded
   #
-  #     Anything other than `success` on those two jobs (failure, cancelled,
-  #     or an unexpected skip) fails the gate. That last case matters: a
+  #     Anything other than `success` on that job (failure, cancelled, or
+  #     an unexpected skip) fails the gate. That last case matters: a
   #     skipped job must never be read as a pass when we DID expect it to
   #     run, which is the exact hole this whole file was written to close.
   # -------------------------------------------------------------------------
   e2e-required-gate:
     name: iOS E2E (required, hard gate)
-    needs: [changes, build-ios-required, e2e-ios-required]
+    needs: [changes, build-ios-required]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1130,7 +994,6 @@ jobs:
           MOBILE: ${{ needs.changes.outputs.mobile }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           BUILD_RESULT: ${{ needs.build-ios-required.result }}
-          SUITE_RESULT: ${{ needs.e2e-ios-required.result }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           set -euo pipefail
@@ -1145,7 +1008,6 @@ jobs:
 
           echo "changes=$CHANGES_RESULT (mobile=$MOBILE)"
           echo "build-ios-required=$BUILD_RESULT"
-          echo "e2e-ios-required=$SUITE_RESULT"
 
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "::error::The path filter job did not succeed, so we cannot tell whether the iOS suite was needed. Failing closed."
@@ -1165,14 +1027,14 @@ jobs:
             exit 0
           fi
 
-          if [ "$BUILD_RESULT" = "success" ] && [ "$SUITE_RESULT" = "success" ]; then
+          if [ "$BUILD_RESULT" = "success" ]; then
             echo "Build and required suite both passed."
             summary "Passed: the iOS build and the required Maestro suite both succeeded."
             exit 0
           fi
 
-          echo "::error::iOS build was '$BUILD_RESULT' and the required suite was '$SUITE_RESULT'; both must be 'success'."
-          summary "Failed: the iOS build was \`$BUILD_RESULT\` and the required suite was \`$SUITE_RESULT\`. Both must succeed."
+          echo "::error::The iOS build and required suite job was '$BUILD_RESULT', it must be 'success'."
+          summary "Failed: the iOS build and required suite job was \`$BUILD_RESULT\`, it must succeed."
           exit 1
 
   # -------------------------------------------------------------------------
@@ -1362,7 +1224,15 @@ jobs:
       - name: CocoaPods install
         if: steps.preflight.outputs.skip != 'true'
         working-directory: apps/mobile/ios
-        run: pod install
+        # The CocoaPods CDN answers 429 when it is busy. That says nothing
+        # about the change under test, so wait and ask again.
+        run: |
+          for attempt in 1 2 3; do
+            pod install && exit 0
+            echo "::warning::pod install attempt $attempt failed"
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       - name: Locate app name / hermesc
         if: steps.preflight.outputs.skip != 'true'

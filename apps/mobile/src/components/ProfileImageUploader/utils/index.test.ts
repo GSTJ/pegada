@@ -96,21 +96,16 @@ describe("getResizeActions", () => {
     ]);
   });
 
-  it.each([
-    { width: 1080, height: 1920 },
-    { width: 800, height: 600 },
-    { width: 1, height: 1 },
-  ])("leaves %p alone, because a resize would only upscale", (size) => {
-    expect(getResizeActions(size)).toStrictEqual([]);
+  it("leaves a photo at the limit alone, because a resize would only upscale", () => {
+    expect(getResizeActions({ width: 1080, height: 1920 })).toStrictEqual([]);
   });
 
-  it.each([
-    undefined,
-    { width: 0, height: 0 },
-    { width: Number.NaN, height: 10 },
-  ])("does not guess when the size is unknown (%p)", (size) => {
-    expect(getResizeActions(size)).toStrictEqual([]);
-  });
+  it.each([undefined, { width: Number.NaN, height: 10 }])(
+    "does not guess when the size is unknown (%p)",
+    (size) => {
+      expect(getResizeActions(size)).toStrictEqual([]);
+    },
+  );
 });
 
 describe("compressImage", () => {

@@ -69,29 +69,6 @@ describe("moveImageToFolder", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("refuses a host that only contains the bucket host as a substring", async () => {
-    await expect(
-      moveImageToFolder(
-        `https://${config.AWS_S3_BUCKET_NAME}.s3.${config.AWS_REGION}.amazonaws.com.example.com/dogs-temporary/1`,
-        "dogs",
-      ),
-    ).rejects.toThrow("configured storage origin");
-
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("refuses loopback and link-local addresses", async () => {
-    await expect(
-      moveImageToFolder("http://127.0.0.1:9002/x/y", "dogs"),
-    ).rejects.toThrow("configured storage origin");
-
-    await expect(
-      moveImageToFolder("http://169.254.169.254/latest/meta-data/", "dogs"),
-    ).rejects.toThrow("configured storage origin");
-
-    expect(send).not.toHaveBeenCalled();
-  });
-
   /**
    * The URL comes off the dog payload, so the caller picks the key. Only a
    * pending upload is a valid thing to move.

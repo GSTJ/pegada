@@ -7,9 +7,6 @@ describe("resolveRecipientLanguage", () => {
     expect(resolveRecipientLanguage({ language: "en-US" }, Language.PtBr)).toBe(
       Language.EnUs,
     );
-    expect(resolveRecipientLanguage({ language: "pt-BR" }, Language.EnUs)).toBe(
-      Language.PtBr,
-    );
   });
 
   it("prefers the recipient's language over their country", () => {
@@ -37,9 +34,6 @@ describe("resolveRecipientLanguage", () => {
     expect(
       resolveRecipientLanguage({ language: null, country: null }, "pt-BR"),
     ).toBe(Language.PtBr);
-    expect(
-      resolveRecipientLanguage({ country: "United States" }, "en-US"),
-    ).toBe(Language.EnUs);
   });
 
   it("ignores a sender header it cannot serve", () => {

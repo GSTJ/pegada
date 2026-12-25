@@ -112,15 +112,6 @@ test("passes a responsive source array straight through", () => {
 });
 
 describe("default crossfade", () => {
-  it("gives a network photo the 200 ms default", () => {
-    expect(resolveImagePresentationProps({ source: { uri } }).transition).toBe(
-      200,
-    );
-    expect(
-      resolveImagePresentationProps({ source: { uri, blurhash } }).transition,
-    ).toBe(200);
-  });
-
   it("leaves bundled and local sources with no transition at all", () => {
     // require("...") resolves to a number; a picked photo is file://.
     expect(

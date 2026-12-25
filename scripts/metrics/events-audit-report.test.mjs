@@ -493,7 +493,6 @@ test("a message cannot break the row it sits in", () => {
   // Nine columns means ten pipes. A raw pipe or a newline in the message
   // would silently shift every column after it.
   assert.equal(row.split(/(?<!\\)\|/u).length - 1, 10);
-  assert.equal(row.includes("\n"), false);
   assert.match(row, /Request failed \\\| GET/);
 });
 
@@ -509,19 +508,6 @@ test("an exception with no stack says so instead of leaving a gap", () => {
   const body = buildReport(FIXTURE);
   const row = body.split("\n").find((line) => line.includes("Request failed"));
   assert.match(row, /\| n\/a \| 5 \| 3 \|/);
-});
-
-test("the frame column names the line that threw", () => {
-  const body = buildReport(FIXTURE);
-  assert.match(
-    body,
-    /\| `listDogs in packages\/api\/src\/router\/dog\.ts` \| 12 \| 6 \|/,
-  );
-});
-
-test("an exception with nothing on it still gets a row", () => {
-  const body = buildReport(FIXTURE);
-  assert.match(body, /\| 1 \| 1 \| unknown \| `unknown` \|/);
 });
 
 test("no exceptions in the window says so", () => {

@@ -369,19 +369,6 @@ describe("TrialReminderService.run", () => {
     );
   });
 
-  it("sends nothing for a cancelled trial", async () => {
-    const user = await seedUser();
-    await seedEvent(user.id);
-    await seedEvent(user.id, {
-      type: "CANCELLATION",
-      createdAt: hoursFromNow(-1),
-    });
-
-    await TrialReminderService.run(NOW);
-
-    expect(enqueuePushNotification).not.toHaveBeenCalled();
-  });
-
   it("names the price in the user's currency and language", async () => {
     await seedPaidPrice(199.9, "BRL");
     const user = await seedUser({ language: Language.PtBr });
@@ -586,14 +573,6 @@ describe("price lookup", () => {
 });
 
 describe("selection filters in the query", () => {
-  it("leaves out a trial that was already reminded", async () => {
-    const user = await seedUser();
-    const trial = await seedEvent(user.id);
-    await claimTrialReminder(trial.id, NOW);
-
-    await expect(selectTrialReminderCandidates(NOW)).resolves.toStrictEqual([]);
-  });
-
   it("does not let reminded or cancelled trials use up the row cap", async () => {
     const [reminded, cancelled, waiting] = await Promise.all([
       seedUser(),

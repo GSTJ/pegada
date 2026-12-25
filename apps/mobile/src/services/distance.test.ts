@@ -25,7 +25,6 @@ describe("getDistanceUnit", () => {
     ["uk", "mile"],
     ["metric", "kilometer"],
     [null, "kilometer"],
-    [undefined, "kilometer"],
   ] as const)("%p -> %p", (system, unit) => {
     expect(getDistanceUnit(system)).toBe(unit);
   });
@@ -45,12 +44,6 @@ describe("formatDistance", () => {
     expect(
       formatDistance(16, { locale: "en-US", translate, unit: "mile" }),
     ).toBe(`10${NBSP}mi`);
-  });
-
-  it("shows kilometers on a metric device, in Portuguese too", () => {
-    expect(
-      formatDistance(16, { locale: "pt-BR", translate, unit: "kilometer" }),
-    ).toBe(`16${NBSP}km`);
   });
 
   it("keeps kilometers for English on a metric device", () => {

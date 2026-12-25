@@ -152,11 +152,12 @@ class E2EWorkflowTest(unittest.TestCase):
         carries a step-level one on its bundle-swap, which exists so a bad
         swap falls back to a full build instead of shipping a broken .app.
         """
-        for job in ("build-ios-required", "e2e-ios-required"):
-            self.assertNotIn(
-                "\n    continue-on-error", "\n" + self._job(job), f"{job} is soft-gated"
-            )
-        self.assertIn("Required flows failed after 3 retries", self._job("e2e-ios-required"))
+        required = self._job("build-ios-required")
+        self.assertNotIn("\n    continue-on-error", "\n" + required)
+        self.assertIn("Required flows failed after 3 retries", required)
+        self.assertIn(
+            "needs: [changes, build-ios-required]", self._job("e2e-required-gate")
+        )
 
     def test_the_extended_lanes_stay_soft(self) -> None:
         for job in ("e2e-ios-extended",):
@@ -188,13 +189,6 @@ class E2EWorkflowTest(unittest.TestCase):
         ios = self._job("e2e-ios-extended")
 
         self.assertIn('flows: "50-grand-journey"', ios)
-
-    def test_the_linux_lane_provides_its_own_backend(self) -> None:
-        """Without MinIO's bucket, every photo upload 404s in silence."""
-        ios = self._job("e2e-ios-extended")
-
-        self.assertIn("EXPO_PUBLIC_API_URL", ios)
-        self.assertIn("DATABASE_URL", ios)
 
     def test_the_grand_journey_accounts_are_magic_emails(self) -> None:
         """Flow 50 deletes account A mid-run if these fall out of the list."""

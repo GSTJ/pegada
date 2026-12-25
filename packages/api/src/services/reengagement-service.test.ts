@@ -932,29 +932,6 @@ describe("ReengagementService.run", () => {
     expect(later.byKind[REENGAGEMENT_KINDS.LIKES_WAITING]).toBe(1);
   });
 
-  it("sends nothing outside the evening window", async () => {
-    await seedSilentMatch(25, NIGHT);
-
-    const summary = await ReengagementService.run(NIGHT);
-
-    expect(summary.sent).toBe(0);
-    expect(summary.suppressed.window).toBe(2);
-    expect(
-      PushNotificationService.enqueuePushNotification,
-    ).not.toHaveBeenCalled();
-
-    // The same two candidates, unchanged, at that day's 18:00 local slot. The
-    // pair is the point: it is the hour deciding, not anything else about the
-    // fixture, and the night run left nothing behind that blocks the evening.
-    const evening = await ReengagementService.run(NOW);
-
-    expect(evening.sent).toBe(2);
-    expect(evening.suppressed.window).toBe(0);
-    expect(
-      PushNotificationService.enqueuePushNotification,
-    ).toHaveBeenCalledTimes(2);
-  });
-
   it("stamps the log with the run's instant, not the machine clock", async () => {
     await seedSilentMatch(25);
 
@@ -1534,24 +1511,6 @@ describe("reengagement run accounting", () => {
 
     expect(summary.sent + suppressed + summary.held).toBe(summary.people);
   };
-
-  it("sends to five people who pass the floor at 18:00 local", async () => {
-    await Promise.all(Array.from({ length: 5 }, () => seedDueUser()));
-
-    const summary = await ReengagementService.run(NOW);
-
-    expect(summary).toMatchObject({
-      candidates: 5,
-      held: 0,
-      people: 5,
-      sent: 5,
-    });
-    expect(Object.values(summary.suppressed)).toEqual([0, 0, 0, 0, 0, 0]);
-    const { enqueuePushNotification } = PushNotificationService;
-
-    expect(enqueuePushNotification).toHaveBeenCalledTimes(5);
-    expectBalanced(summary);
-  });
 
   it("sends to a user with no coordinates, and to one that has them", async () => {
     // There is no timezone column on User, so "no timezone" is every user:

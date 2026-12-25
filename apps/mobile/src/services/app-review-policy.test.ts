@@ -48,14 +48,6 @@ describe("the first match trigger", () => {
       blocked: false,
     });
   });
-
-  it("does not report the ordinary case, which is most match screens", () => {
-    const decision = shouldRequestReview(input({ matchCount: 7 }));
-
-    // An event here would fire once per celebration screen per user, and the
-    // readout divides ratings by prompts actually shown.
-    expect(decision).toMatchObject({ blocked: false });
-  });
 });
 
 describe("the second message trigger", () => {

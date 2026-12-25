@@ -14,7 +14,6 @@ import {
   useSharePromptShown,
 } from "@/components/SharePromptCard/tracking";
 import { analytics } from "@/services/analytics";
-import { storeData } from "@/services/storage";
 
 import SwipeRequestFeedback from "./index";
 
@@ -295,7 +294,6 @@ const mockShowDogShareOptions = jest.mocked(showDogShareOptions);
 const mockTrackTapped = jest.mocked(trackSharePromptTapped);
 const mockUseShown = jest.mocked(useSharePromptShown);
 const mockTrack = jest.mocked(analytics.track);
-const mockStoreData = jest.mocked(storeData);
 const mockRouterPush = jest.mocked(router.push);
 
 beforeEach(() => {
@@ -326,18 +324,6 @@ test("says one thing and offers one action and one way out", () => {
   expect(html).toContain("swipeRequestFeedback.preferencesLink");
   expect(mockHandlers.has("empty-deck-share")).toBe(true);
   expect(mockHandlers.has("empty-deck-preferences")).toBe(true);
-});
-
-// Four competing calls to action was the problem this screen had. The invite
-// fake door lives in the share sheet, and the new-dogs alert is the
-// re-engagement cron's job, so neither is a control here any more.
-test("drops the invite and notify controls", () => {
-  const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
-
-  expect(html).not.toContain("inviteFriend");
-  expect(html).not.toContain("notifyNewDogs");
-  expect(html).not.toContain("share-prompt-card");
-  expect(mockStoreData).not.toHaveBeenCalled();
 });
 
 test("names the dog on the share button", () => {

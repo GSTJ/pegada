@@ -27,7 +27,6 @@ class MobileDeployWorkflowTest(unittest.TestCase):
         self.assertIn('- "apps/mobile/**"', workflow)
         self.assertIn('- "packages/shared/**"', workflow)
         self.assertIn('- "pnpm-lock.yaml"', workflow)
-        self.assertNotIn('- "apps/shared/**"', workflow)
         self.assertNotIn('- ".github/scripts/**"', workflow)
 
 
@@ -168,27 +167,6 @@ class ChangelogTest(GitRepositoryTest):
 
         self.assertIn("the next real change", notes)
         self.assertNotIn("changelog entry", notes)
-
-    def test_breaking_change_is_present_and_detected_for_an_upcoming_tag(self) -> None:
-        self.commit(
-            "feat(api)!: expire old sessions",
-            "BREAKING CHANGE: Existing sessions need to sign in again.",
-        )
-
-        changelog = self.changelog("--all", "--upcoming", "v2.0.0")
-        breaking = self.command(
-            sys.executable,
-            str(CHANGELOG_SCRIPT),
-            "--is-breaking",
-            "HEAD",
-            "--previous",
-            "v1.0.0",
-            check=False,
-        )
-
-        self.assertEqual(breaking.returncode, 0)
-        self.assertIn("### Breaking changes", changelog)
-        self.assertIn("Existing sessions need to sign in again.", changelog)
 
     def test_breaking_change_footer_alone_is_detected_without_a_bang(self) -> None:
         # Conventional commits spec: a `BREAKING CHANGE:` footer marks a

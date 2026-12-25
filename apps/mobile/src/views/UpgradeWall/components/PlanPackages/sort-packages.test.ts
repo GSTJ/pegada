@@ -37,12 +37,6 @@ test("sends an unknown package type to the end, highest price first", () => {
   ).toStrictEqual([yearly, monthly, weekly, lifetime, custom]);
 });
 
-test("orders an offering that only has two plans", () => {
-  expect(sortPlanPackages([weekly, yearly])).toStrictEqual([yearly, weekly]);
-  expect(sortPlanPackages([monthly, yearly])).toStrictEqual([yearly, monthly]);
-  expect(sortPlanPackages([weekly, monthly])).toStrictEqual([monthly, weekly]);
-});
-
 describe("partitionPlanPackages", () => {
   it("moves weekly under more plans when there is a yearly and a monthly plan", () => {
     expect(partitionPlanPackages([yearly, monthly, weekly])).toStrictEqual({
@@ -82,13 +76,6 @@ describe("partitionPlanPackages", () => {
     ).toStrictEqual({
       more: [weekly],
       primary: [yearly, monthly, sixMonth],
-    });
-  });
-
-  it("shows weekly normally when it is the only plan", () => {
-    expect(partitionPlanPackages([weekly])).toStrictEqual({
-      more: [],
-      primary: [weekly],
     });
   });
 

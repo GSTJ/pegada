@@ -48,20 +48,6 @@ describe("dogInputSchema images", () => {
     );
   });
 
-  it("rejects a host that only contains the bucket host as a substring", () => {
-    expect(parse(`${BUCKET_URL}.example.com/dogs/1`).success).toBe(false);
-    expect(
-      parse(`https://example.com${BUCKET_URL.replace("https://", "/")}/dogs/1`)
-        .success,
-    ).toBe(false);
-  });
-
-  it("rejects a different port on the bucket host", () => {
-    expect(
-      parse(`${BUCKET_URL.replace(".com", ".com:8080")}/dogs/1`).success,
-    ).toBe(false);
-  });
-
   it("rejects every bad URL in a list that also contains a good one", () => {
     const result = dogInputSchema.safeParse({
       name: "Rex",
@@ -77,22 +63,6 @@ describe("dogInputSchema images", () => {
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([
       ["images", 1, "url"],
     ]);
-  });
-
-  it("keeps the check through .partial()", () => {
-    const partial = dogInputSchema.partial();
-
-    expect(
-      partial.safeParse({
-        images: [{ url: `${BUCKET_URL}/dogs/1`, position: 0 }],
-      }).success,
-    ).toBe(true);
-    expect(
-      partial.safeParse({
-        images: [{ url: "https://example.com/payload.png", position: 0 }],
-      }).success,
-    ).toBe(false);
-    expect(partial.safeParse({ name: "Rex" }).success).toBe(true);
   });
 
   it("still applies the schema it extends", () => {

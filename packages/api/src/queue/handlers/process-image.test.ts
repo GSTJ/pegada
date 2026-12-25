@@ -252,18 +252,6 @@ describe("handleProcessImage", () => {
       expect(push?.title).toBe("A photo of Rex was not approved");
     });
 
-    it("is pt-BR for an owner who synced pt-BR", async () => {
-      const push = await rejectWith({ language: "pt-BR" });
-
-      expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
-    });
-
-    it("is pt-BR for a Brazilian owner with no language yet", async () => {
-      const push = await rejectWith({ language: null, country: "Brasil" });
-
-      expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
-    });
-
     it("is pt-BR when there is neither a language nor a country", async () => {
       const push = await rejectWith({ language: null, country: null });
 

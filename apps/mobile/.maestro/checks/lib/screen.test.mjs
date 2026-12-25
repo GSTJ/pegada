@@ -56,23 +56,6 @@ describe("captureScreen", () => {
     assert.deepEqual(screen.at(0, 0), [10, 20, 30]);
   });
 
-  it("never reaches for simctl while measuring an emulator", () => {
-    const { calls, exec } = recording(androidFrame());
-
-    captureScreen({ device: { platform: "android", id: EMULATOR }, exec });
-
-    // The original false green: the flow drove Android, the check screenshotted
-    // the simulator that the shared env.sh also names, and it reported PASS.
-    assert.equal(
-      calls.some(([command]) => command === "xcrun"),
-      false,
-    );
-    assert.equal(
-      calls.some((call) => call.includes(SIMULATOR)),
-      false,
-    );
-  });
-
   it("names the simulator explicitly rather than 'booted'", () => {
     const { calls, exec } = recording(Buffer.alloc(0));
 

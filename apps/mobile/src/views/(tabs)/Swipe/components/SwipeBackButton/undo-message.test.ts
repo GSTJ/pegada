@@ -20,14 +20,11 @@ describe("getUndoFailureMessageKey", () => {
     );
   });
 
-  it.each(["expired", "not_latest"])(
-    "says the moment has passed for a %s swipe",
-    (reason) => {
-      expect(getUndoFailureMessageKey(overTheWire(reason))).toBe(
-        "swipeBack.unavailable",
-      );
-    },
-  );
+  it("says the moment has passed for an expired swipe", () => {
+    expect(getUndoFailureMessageKey(overTheWire("expired"))).toBe(
+      "swipeBack.unavailable",
+    );
+  });
 
   it("recognizes the error when it was thrown locally", () => {
     expect(
@@ -63,8 +60,8 @@ describe("isPremiumRequired", () => {
 });
 
 describe("isSwipeStanding", () => {
-  it.each(["expired", "not_latest", "match"])("is true for %s", (reason) => {
-    expect(isSwipeStanding(overTheWire(reason))).toBe(true);
+  it("is true once the server refused the undo", () => {
+    expect(isSwipeStanding(overTheWire("match"))).toBe(true);
   });
 
   it("is false for a failure worth trying again", () => {

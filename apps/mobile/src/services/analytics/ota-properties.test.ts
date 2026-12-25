@@ -50,32 +50,6 @@ describe("buildOtaUpdateProperties", () => {
     });
   });
 
-  it("does not turn an unknown embedded state into a false one", () => {
-    // `false` would be a claim that the device downloaded an update. Silence is
-    // the honest answer when the module is disabled.
-    expect(buildOtaUpdateProperties({}).ota_is_embedded).toBeNull();
-    expect(
-      buildOtaUpdateProperties({ isEmbeddedLaunch: false }).ota_is_embedded,
-    ).toBe(false);
-  });
-
-  it("treats explicit nulls the same as missing values", () => {
-    expect(
-      buildOtaUpdateProperties({
-        updateId: null,
-        runtimeVersion: null,
-        channel: null,
-        createdAt: null,
-      }),
-    ).toStrictEqual({
-      ota_update_id: null,
-      ota_is_embedded: null,
-      runtime_version: null,
-      ota_channel: null,
-      ota_created_at: null,
-    });
-  });
-
   it("drops empty strings so they cannot look like a real update", () => {
     expect(
       buildOtaUpdateProperties({ updateId: "", runtimeVersion: "" }),

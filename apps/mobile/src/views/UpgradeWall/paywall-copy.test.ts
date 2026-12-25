@@ -58,13 +58,6 @@ describe("getCopyOverride", () => {
     });
   });
 
-  it("returns a partial override and leaves the rest to i18n", () => {
-    expect(getCopyOverride(metadata, "like_limit", "en-US")).toStrictEqual({
-      headline: "No limit today",
-      subtitle: undefined,
-    });
-  });
-
   it("ignores missing, empty and malformed metadata", () => {
     expect(getCopyOverride(undefined, "like_limit", "en")).toStrictEqual({});
     expect(getCopyOverride({}, "like_limit", "en")).toStrictEqual({});

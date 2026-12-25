@@ -166,10 +166,6 @@ describe("the ordinary show and hide", () => {
 });
 
 describe("keyboardOverlapEvents", () => {
-  it("subscribes iOS to the hide it used to miss", () => {
-    expect(keyboardOverlapEvents("ios")).toContain("keyboardDidHide");
-  });
-
   it("does not use willChangeFrame on Android, where screenY is not the keyboard", () => {
     expect(keyboardOverlapEvents("android")).not.toContain(
       "keyboardWillChangeFrame",

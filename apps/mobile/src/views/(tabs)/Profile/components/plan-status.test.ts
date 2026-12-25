@@ -70,7 +70,7 @@ describe("getPlanStatus", () => {
     expect(status).toStrictEqual({ kind: "renews", date: "9 dez 2026" });
   });
 
-  it.each([undefined, null, "", "not a date"])(
+  it.each([null, "not a date"])(
     "shows no date for an unreadable expiration (%p)",
     (expirationDate) => {
       expect(

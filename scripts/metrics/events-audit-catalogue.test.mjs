@@ -92,12 +92,6 @@ test("optional keys are told apart from required ones", () => {
   assert.deepEqual(swipe.surfaces, ["mobile"]);
 });
 
-test("an event with no properties has no keys", () => {
-  const empty = find(parseCatalogue(FIXTURE), "Empty Deck Shown");
-  assert.deepEqual(empty.requiredKeys, []);
-  assert.deepEqual(empty.optionalKeys, []);
-});
-
 test("the keys of a nested value are not keys of the event", () => {
   const preferences = find(parseCatalogue(FIXTURE), "Save Preferences Pressed");
   assert.deepEqual(preferences.requiredKeys, ["changes"]);

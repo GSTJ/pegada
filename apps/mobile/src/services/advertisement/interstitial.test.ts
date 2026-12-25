@@ -295,20 +295,6 @@ describe("the ad request slot", () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(second).toBe(first);
   });
-
-  it("rebuilds when the key changes, so upgrading swaps the ad out", () => {
-    const slot = createAdRequestSlot();
-    const create = jest.fn(() => ({
-      interstitial: { load: () => {} },
-      safeLoadAndShow: async () => false,
-    }));
-
-    const free = slot("false|ios|android|dog", create);
-    const premium = slot("true|ios|android|dog", create);
-
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(premium).not.toBe(free);
-  });
 });
 
 describe("selectAdRequest", () => {

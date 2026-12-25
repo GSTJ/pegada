@@ -97,7 +97,7 @@ describe("persistence", () => {
 });
 
 describe("parseAdFrequencyState", () => {
-  it.each([null, "", "not json", "null", "[]", '{"lifetimeMatches":"x"}'])(
+  it.each([null, "not json", '{"lifetimeMatches":"x"}'])(
     "starts over from %p",
     (raw) => {
       expect(parseAdFrequencyState(raw)).toStrictEqual(

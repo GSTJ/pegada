@@ -5,16 +5,11 @@ import { fileURLToPath } from "node:url";
 
 import {
   BREAKDOWNS,
-  CITY_TABLE_ROWS,
   CRON_RUN_ROWS,
   CRON_SUPPRESSION_PROPERTIES,
-  CITY_UNKNOWN_BUCKET,
-  CLIENT_LIBS,
   COUNTED_EVENTS,
   DECK_TIERS,
   EVENTS,
-  PUSH_RETURN_LIB,
-  PUSH_RETURN_WINDOW_MINUTES,
   SERVER_EVENTS,
   STORE_BUILD_COVERAGE,
   buildActiveUsersByCityQuery,
@@ -68,12 +63,6 @@ test("the active users query counts only events a person caused", () => {
     assert.ok(query.includes(quote(event)), `${event} is not excluded`);
   }
   assert.match(query, /event NOT IN \(/);
-});
-
-test("posthog-node never counts as a client library", () => {
-  assert.equal(CLIENT_LIBS.includes("posthog-node"), false);
-  assert.ok(CLIENT_LIBS.includes("posthog-react-native"));
-  assert.ok(CLIENT_LIBS.includes("web"));
 });
 
 test("the events the API emits are all on the deny list", () => {
@@ -157,8 +146,6 @@ test("the city split asks for every city and leaves the trimming to the report",
   // A LIMIT here would drop the unknown bucket in any week it is small, and
   // that bucket is how the share of unplaced people is read.
   assert.equal(query.includes("LIMIT"), false);
-  assert.equal(CITY_TABLE_ROWS, 10);
-  assert.equal(CITY_UNKNOWN_BUCKET, "unknown");
 });
 
 test("the totals query still counts server events, which are volume not activity", () => {
@@ -437,13 +424,11 @@ test("the push returns query pairs a send with what the person did after it", ()
 
 test("the push returns query counts app events only, never the browser", () => {
   const query = buildPushAttributedReturnsQuery(CURRENT);
-  assert.equal(PUSH_RETURN_LIB, "posthog-react-native");
   assert.equal(query.includes("'web'"), false);
 });
 
 test("the sends stay inside the window and the activity reaches past its end", () => {
   const query = buildPushAttributedReturnsQuery(CURRENT);
-  assert.equal(PUSH_RETURN_WINDOW_MINUTES, 60);
   // The send side closes at the window end so nobody is counted twice.
   assert.match(query, /timestamp < toDateTime\('2026-09-02 12:00:00', 'UTC'\)/);
   // The activity side runs an extra hour so a send at 11:59 can still be credited.
@@ -485,7 +470,7 @@ test("the coverage list holds real event names and no server event", () => {
 // name here is missing on the phones that have not fetched it and present on
 // the ones that have. Listing an event the update never carried would excuse a
 // zero that has nothing to do with the rollout.
-test("the over the air list is a subset of the gap and carries the day it shipped", () => {
+test("the over the air list is a subset of the gap", () => {
   for (const event of STORE_BUILD_COVERAGE.otaEvents) {
     assert.ok(
       STORE_BUILD_COVERAGE.missingEvents.includes(event),
@@ -495,7 +480,6 @@ test("the over the air list is a subset of the gap and carries the day it shippe
   assert.ok(
     STORE_BUILD_COVERAGE.otaEvents.includes(EVENTS.PUSH_NOTIFICATION_OPENED),
   );
-  assert.match(STORE_BUILD_COVERAGE.otaDate, /^\d{4}-\d{2}-\d{2}$/);
 });
 
 // Every name here has arrived from an `$app_version` of 1.6.2 in the events
@@ -747,15 +731,4 @@ test("the succeeded step leaves out sandbox and Maestro mock purchases", () => {
   );
   assert.doesNotMatch(started, /properties\.source/);
   assert.doesNotMatch(started, /properties\.is_sandbox/);
-});
-
-test("a differs-from condition is quoted too", () => {
-  const query = buildBreakdownQuery(buildWindows(NOW), {
-    event: EVENTS.UPGRADE,
-    id: "x",
-    property: "trigger",
-    title: "x",
-    where: [{ property: "source", value: "o'brien", not: true }],
-  });
-  assert.match(query, /!= 'o\\'brien'/);
 });

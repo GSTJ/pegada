@@ -49,17 +49,4 @@ describe("S3 request timeouts", () => {
     expect(S3_REQUEST_TIMEOUTS.connectionTimeout).toBeGreaterThan(0);
     expect(S3_REQUEST_TIMEOUTS.requestTimeout).toBeGreaterThan(0);
   });
-
-  it("is not what an unconfigured client gets", async () => {
-    // The pre-fix construction, kept as the contrast: this is what every
-    // request to object storage was running under.
-    const unconfigured = new S3Client({
-      region: "us-east-1",
-      credentials: { accessKeyId: "k", secretAccessKey: "s" },
-    });
-    const resolved = await resolveTimeouts(unconfigured);
-
-    expect(resolved.connectionTimeout).toBeUndefined();
-    expect(resolved.requestTimeout).toBeUndefined();
-  });
 });

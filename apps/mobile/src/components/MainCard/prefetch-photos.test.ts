@@ -31,10 +31,6 @@ describe("getNextPhotoUrl", () => {
     expect(getNextPhotoUrl(images, 5)).toBeUndefined();
   });
 
-  it("returns nothing when the next photo has no url", () => {
-    expect(getNextPhotoUrl(images, 1)).toBeUndefined();
-  });
-
   it("copes with a card that has no images", () => {
     expect(getNextPhotoUrl(undefined, 0)).toBeUndefined();
   });

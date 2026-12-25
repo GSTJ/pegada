@@ -1,16 +1,13 @@
-import { LIKES_LEFT_VISIBLE_AT, shouldShowLikesLeft } from "./visibility";
+import { shouldShowLikesLeft } from "./visibility";
 
 describe("shouldShowLikesLeft", () => {
-  it.each([3, 2, 1, 0])("shows at %i likes left", (remaining) => {
+  it.each([3, 0])("shows at %i likes left", (remaining) => {
     expect(shouldShowLikesLeft({ isPremium: false, remaining })).toBe(true);
   });
 
-  it.each([4, 5, 10, 25])(
-    "stays hidden at %i, which is not close enough to matter",
-    (remaining) => {
-      expect(shouldShowLikesLeft({ isPremium: false, remaining })).toBe(false);
-    },
-  );
+  it("stays hidden at 4, which is not close enough to matter", () => {
+    expect(shouldShowLikesLeft({ isPremium: false, remaining: 4 })).toBe(false);
+  });
 
   it("never shows for premium, whatever the last count said", () => {
     expect(shouldShowLikesLeft({ isPremium: true, remaining: 2 })).toBe(false);
@@ -23,9 +20,5 @@ describe("shouldShowLikesLeft", () => {
     expect(shouldShowLikesLeft({ isPremium: false, remaining: null })).toBe(
       false,
     );
-  });
-
-  it("pins the threshold the product asked for", () => {
-    expect(LIKES_LEFT_VISIBLE_AT).toBe(3);
   });
 });

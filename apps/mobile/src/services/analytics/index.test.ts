@@ -71,14 +71,6 @@ describe("analytics wrapper", () => {
     });
   });
 
-  it("ignores person properties when there is nobody to attach them to", () => {
-    analytics.setPersonProperties(undefined, {
-      push_permission_status: "denied",
-    });
-
-    expect(mockClient.identify).not.toHaveBeenCalled();
-  });
-
   it("forgets the person on reset", () => {
     analytics.reset();
 

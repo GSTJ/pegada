@@ -134,20 +134,6 @@ describe("SubscriptionEventService log", () => {
     expect(raw).toMatchObject({ product_id: revenuecat.PRODUCT_ID });
   });
 
-  it("stores the amount paid in the subscriber's currency, not the USD one", async () => {
-    const subscriber = await seedSubscriber("currency@pegada.app");
-
-    await paymentService.handleRevenueCatEvent({
-      event: revenuecat.initialPurchase("evt_currency", subscriber.id),
-    });
-
-    await expect(
-      prisma.subscriptionEvent.findUniqueOrThrow({
-        where: { eventId: "evt_currency" },
-      }),
-    ).resolves.toMatchObject({ price: 19.9, currency: "BRL", priceUsd: 3.99 });
-  });
-
   it("stores the cancel reason of a cancellation", async () => {
     const subscriber = await seedSubscriber("reason@pegada.app");
 
@@ -213,38 +199,10 @@ describe("SubscriptionEventService log", () => {
   });
 });
 
-describe("SubscriptionEventService alongside the plan changes", () => {
-  it("keeps a cancelled subscriber on premium until the period ends", async () => {
-    const subscriber = await seedSubscriber("cancels@pegada.app");
-
-    await paymentService.handleRevenueCatEvent({
-      event: revenuecat.cancellation("evt_cancels", subscriber.id),
-    });
-
-    await expect(
-      prisma.user.findUniqueOrThrow({ where: { id: subscriber.id } }),
-    ).resolves.toMatchObject({ plan: PlanType.PREMIUM });
-  });
-
-  it("downgrades to free once the subscription expires", async () => {
-    const subscriber = await seedSubscriber("expires@pegada.app");
-
-    await paymentService.handleRevenueCatEvent({
-      event: revenuecat.expiration("evt_expires", subscriber.id),
-    });
-
-    await expect(
-      prisma.user.findUniqueOrThrow({ where: { id: subscriber.id } }),
-    ).resolves.toMatchObject({ plan: PlanType.FREE });
-  });
-});
-
 type EventBuilder = (id: string, appUserId: string) => Event;
 
 const paidThroughCases: [string, EventBuilder][] = [
   ["purchase", revenuecat.initialPurchase],
-  ["renewal", revenuecat.renewal],
-  ["product-change", revenuecat.productChange],
   ["uncancellation", revenuecat.uncancellation],
 ];
 

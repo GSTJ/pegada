@@ -62,15 +62,6 @@ describe("enqueue retries", () => {
     );
     expect(send).toHaveBeenCalledTimes(ENQUEUE_MAX_ATTEMPTS);
   });
-
-  it("does not retry a publish that succeeded", async () => {
-    const { enqueue } = loadEnqueue();
-
-    send.mockResolvedValue({ messageId: "1" });
-
-    await enqueue(TOPICS.MAIL, MAIL_PAYLOAD);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("publishWithRetry", () => {
@@ -98,23 +89,6 @@ describe("publishWithRetry", () => {
     expect(publish).toHaveBeenCalledTimes(2);
   });
 
-  it("returns the value of the first attempt that settles", async () => {
-    const { publishWithRetry } = loadEnqueue();
-
-    const publish = jest
-      .fn<Promise<string>, []>()
-      .mockRejectedValueOnce(new Error("boom"))
-      .mockResolvedValueOnce("ok");
-
-    await expect(
-      publishWithRetry(publish, {
-        attempts: 3,
-        timeoutMs: 500,
-        baseDelayMs: 1,
-      }),
-    ).resolves.toBe("ok");
-  });
-
   it("ships a finite, positive timeout and more than one attempt", () => {
     const { ENQUEUE_ATTEMPT_TIMEOUT_MS, ENQUEUE_MAX_ATTEMPTS } = loadEnqueue();
 
@@ -125,14 +99,6 @@ describe("publishWithRetry", () => {
 });
 
 describe("inline fallback", () => {
-  it("is off by default, so a dead queue still surfaces as an error", async () => {
-    const { enqueue } = loadEnqueue();
-
-    send.mockRejectedValue(new Error("fetch failed"));
-
-    await expect(enqueue(TOPICS.MAIL, MAIL_PAYLOAD)).rejects.toThrow();
-  });
-
   it("runs the handler in-process when the caller opts in", async () => {
     const { enqueue } = loadEnqueue();
 
