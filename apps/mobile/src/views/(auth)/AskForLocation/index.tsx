@@ -33,6 +33,61 @@ const AskForLocation: React.FC = () => {
   const { t } = useTranslation();
   const router = useRouter();
 
+  const enableLocation = async () => {
+    try {
+      setLoading(true);
+      await updateUserLocation();
+      router.push("/swipe");
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === UpdateLocationError.PermissionNotGranted
+      ) {
+        return Alert.alert(
+          t("askForLocation.enableLocation"),
+          t("askForLocation.permissionPrompt"),
+          [
+            {
+              text: t("askForLocation.activate"),
+              onPress: () => {
+                Linking.openSettings().catch(sendError);
+              },
+            },
+          ],
+        );
+      }
+
+      sendError(error);
+
+      // No fix yet is worth another try, so stay here instead of moving on.
+      if (
+        error instanceof Error &&
+        error.message === UpdateLocationError.PositionTimeout
+      ) {
+        return Alert.alert(
+          t("common.somethingWrong"),
+          t("locationMap.updateLocationError"),
+          [
+            {
+              text: t("common.skip"),
+              onPress: () => router.push(SceneName.Swipe),
+            },
+            {
+              text: t("networkBoundary.requestError.retry"),
+              onPress: () => void enableLocation(),
+            },
+          ],
+        );
+      }
+
+      Alert.alert(t("common.somethingWrong"), t("common.tryAgainLater"));
+
+      router.push(SceneName.Swipe);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -74,42 +129,7 @@ const AskForLocation: React.FC = () => {
         <Button
           testID="location-allow"
           loading={loading}
-          onPress={async () => {
-            try {
-              setLoading(true);
-              await updateUserLocation();
-              router.push("/swipe");
-            } catch (error) {
-              if (
-                error instanceof Error &&
-                error.message === UpdateLocationError.PermissionNotGranted
-              ) {
-                return Alert.alert(
-                  t("askForLocation.enableLocation"),
-                  t("askForLocation.permissionPrompt"),
-                  [
-                    {
-                      text: t("askForLocation.activate"),
-                      onPress: () => {
-                        Linking.openSettings().catch(sendError);
-                      },
-                    },
-                  ],
-                );
-              }
-
-              sendError(error);
-
-              Alert.alert(
-                t("common.somethingWrong"),
-                t("common.tryAgainLater"),
-              );
-
-              router.push(SceneName.Swipe);
-            } finally {
-              setLoading(false);
-            }
-          }}
+          onPress={enableLocation}
         >
           {t("askForLocation.enableLocation")}
         </Button>
