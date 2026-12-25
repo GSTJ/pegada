@@ -1,4 +1,5 @@
 import type { FeedbackStatus } from "../components/feedback";
+import type { MessagePages } from "./message-pages";
 import type { RouterOutputs } from "@/contexts/trpc-provider";
 
 import { useLocalSearchParams } from "expo-router";
@@ -7,7 +8,11 @@ import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 
 import { getTrcpContext } from "@/contexts/trcp-context";
 
-import { getNextMessagesParam, PAGE_SIZE } from "./message-sync";
+import {
+  getNextMessagesParam,
+  landOlderPage,
+  PAGE_SIZE,
+} from "./message-pages";
 import { useFetchNewMessages } from "./use-fetch-new-messages";
 
 type Message = RouterOutputs["message"]["allByMatch"][number];
@@ -38,10 +43,14 @@ export const useChatPagination = () => {
       queryFn: fetchMessages,
       initialPageParam: undefined,
       getNextPageParam: getNextMessagesParam,
-      // Refetching an infinite query asks for every loaded page again, one
-      // after the other: 25 pages of history was 25 requests each time the app
-      // came back. `useFetchNewMessages` catches up in one instead.
+      // A refetch asks for every loaded page again, one after the other.
+      // `useFetchNewMessages` catches up in one request instead.
       staleTime: Infinity,
+      structuralSharing: (current, landed) =>
+        landOlderPage(
+          current as MessagePages | undefined,
+          landed as MessagePages,
+        ),
     });
 
   const loadMore = () => {
@@ -56,12 +65,7 @@ export const useChatPagination = () => {
   // FlashList v2 dropped the `inverted` prop, so the list renders top-down.
   // Reverse so the oldest message renders at the top and the newest renders
   // at the bottom — adjacent to the Send composer, matching chat UX.
-  const messages = data
-    ? data.pages
-        .flat()
-        .filter((message) => !message.deletedAt)
-        .reverse()
-    : [];
+  const messages = data ? data.pages.flat().reverse() : [];
 
   return {
     messages,
