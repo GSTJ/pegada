@@ -214,18 +214,34 @@ export const deleteThumbnailFromS3 = async (url: string) => {
   );
 };
 
-/** Delete a photo and its small copy. Rejects if either is still there. */
+/** Delete a photo everywhere it is stored. Rejects if anything is still there. */
 export const deleteImageFromS3 = async (url: string) => {
-  const { client: storageClient, bucket } = storageForUrl(url);
+  const { client: storageClient, bucket, isR2 } = storageForUrl(url);
 
   // Full key, folder prefix included — the old `.split("/").slice(-1)`
   // dropped the "dogs-temporary/" prefix and silently deleted nothing.
-  const command = new DeleteObjectCommand({
-    Bucket: bucket,
-    Key: keyFromUrl(url, bucket),
-  });
+  const key = keyFromUrl(url, bucket);
 
-  await storageClient.send(command);
+  const deletions = [
+    storageClient.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })),
+  ];
+
+  // Photos on S3 also have a copy on R2 under the same key. Pending uploads
+  // never got one.
+  if (!isR2 && r2Client && !key.startsWith(`${TEMPORARY_UPLOAD_PREFIX}/`)) {
+    deletions.push(
+      r2Client.send(
+        new DeleteObjectCommand({ Bucket: config.R2_BUCKET_NAME, Key: key }),
+      ),
+    );
+  }
+
+  // Both are tried even if one fails, and any failure rejects so callers retry.
+  const results = await Promise.allSettled(deletions);
+  const failure = results.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (failure) throw failure.reason;
 
   // After the photo and never alongside it: `storeThumbnail` relies on it.
   await deleteThumbnailFromS3(url);
