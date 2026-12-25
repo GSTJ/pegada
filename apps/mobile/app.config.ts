@@ -115,18 +115,32 @@ const config: ExpoConfig = {
         android: {
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
+          // The size win is in AndroidX, Kotlin, Guava and the like. Libraries
+          // that JS, C++ or reflection reach by name save almost nothing, and a
+          // renamed class there only fails at runtime, so they stay whole. Play
+          // services too: purchases and ads can't be tested on an emulator.
           extraProguardRules: [
             // https://docs.page/invertase/react-native-google-mobile-ads/european-user-consent#handling-consent
-            "-keep class com.google.android.gms.internal.consent_sdk.** { *; }",
-            // Expo builds the `error.code` JS sees from the exception's class
-            // name (`ModuleNotFoundException` is `ERR_MODULE_NOT_FOUND`). Once
-            // R8 renames the class the code is something like `ERR_B`, and it
-            // changes with every build. The shared ones are nested in
-            // `Exceptions`, which has to survive too or they turn into
-            // `ERR_EXCEPTIONS$_MISSING_ACTIVITY`.
-            "-keepnames class * extends expo.modules.kotlin.exception.CodedException",
-            "-keep class expo.modules.kotlin.exception.Exceptions",
-          ].join("\n"),
+            "com.google.android.gms",
+            "com.google.android.ump",
+            "app.pegada",
+            "expo.modules",
+            "com.facebook.react",
+            "com.swmansion",
+            "com.margelo.nitro",
+            "com.unistyles",
+            "com.horcrux.svg",
+            "com.airbnb.android.react.lottie",
+            "com.rnmaps",
+            "com.canhub.cropper",
+            "com.revenuecat.purchases",
+            "com.android.billingclient",
+            "io.invertase.googlemobileads",
+            "com.google.firebase.messaging",
+            "com.posthog",
+          ]
+            .map((name) => `-keep class ${name}.** { *; }`)
+            .join("\n"),
         },
       },
     ],
