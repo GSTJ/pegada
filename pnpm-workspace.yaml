@@ -37,6 +37,8 @@ overrides:
   # GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f. 7.1.2 also fixes a Windows
   # regression from 7.1.1.
   cross-spawn@7: 7.1.2
+  # css-select 5 expects domutils to export isTag. v7 gets it from domhandler.
+  css-select@5: 7.0.0
   # css-what parser/stringifier stack exhaustion and CSS delimiter injection.
   css-what: 8.1.0
   decode-uri-component: 0.5.1
@@ -47,6 +49,10 @@ overrides:
   form-data: ^4.0.6
   # GHSA high/medium advisories (Dependabot #587, #588): first patched in 3.5.0.
   dompurify: ^3.5.0
+  # Critters extends Element.prototype on nodes created by htmlparser2.
+  domhandler: 6.0.1
+  # htmlparser2 still requests v3, which has no patched release.
+  domutils: 4.1.2
   image-size@1: ^1.2.1
   joi: 17.13.9
   js-yaml@3: ^3.15.2
@@ -70,7 +76,7 @@ overrides:
   on-headers: ^1.1.0
   picomatch@2: ^2.3.2
   postcss: ^8.5.18
-  postcss-selector-parser: ^7.1.6
+  postcss-selector-parser: ^7.2.1
   source-map-js: ^1.2.2
   tinypool: ^2.1.2
   compression: ^1.8.2
