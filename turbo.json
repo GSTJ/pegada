@@ -19,15 +19,14 @@
     // helpers. Listed here so `pnpm test` runs them next to the package suites
     // instead of after them. Uncached for the same reason they always were:
     // they read workflows, scripts and installed packages turbo does not hash.
+    // `test:security` is not here on purpose. It gives each hostile input 1 to
+    // 3 seconds, so it needs the CPU to itself and runs after everything else.
     "test:checks": {
       "cache": false
     },
     "//#test:release": {
       "cache": false,
       "passThroughEnv": ["*"]
-    },
-    "//#test:security": {
-      "cache": false
     },
     "//#test:metrics": {
       "cache": false
