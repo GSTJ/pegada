@@ -113,9 +113,20 @@ const config: ExpoConfig = {
           useFrameworks: "static",
         },
         android: {
-          // https://docs.page/invertase/react-native-google-mobile-ads/european-user-consent#handling-consent
-          extraProguardRules:
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          extraProguardRules: [
+            // https://docs.page/invertase/react-native-google-mobile-ads/european-user-consent#handling-consent
             "-keep class com.google.android.gms.internal.consent_sdk.** { *; }",
+            // Expo builds the `error.code` JS sees from the exception's class
+            // name (`ModuleNotFoundException` is `ERR_MODULE_NOT_FOUND`). Once
+            // R8 renames the class the code is something like `ERR_B`, and it
+            // changes with every build. The shared ones are nested in
+            // `Exceptions`, which has to survive too or they turn into
+            // `ERR_EXCEPTIONS$_MISSING_ACTIVITY`.
+            "-keepnames class * extends expo.modules.kotlin.exception.CodedException",
+            "-keep class expo.modules.kotlin.exception.Exceptions",
+          ].join("\n"),
         },
       },
     ],
