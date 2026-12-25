@@ -373,6 +373,17 @@ describe("selectUnansweredMatchCandidates", () => {
   });
 });
 
+type PlanNode = {
+  "Relation Name"?: string;
+  "Actual Loops": number;
+  Plans?: PlanNode[];
+};
+
+/** How many times a finished query went back to the photo table. */
+const countImageLookups = (node: PlanNode): number =>
+  (node["Relation Name"] === "Image" ? node["Actual Loops"] : 0) +
+  (node.Plans ?? []).reduce((sum, child) => sum + countImageLookups(child), 0);
+
 describe("selectNewDogsNearbyCandidates", () => {
   /** An inactive owner plus `count` dogs created since they stopped swiping. */
   const seedInactiveOwnerWithNewDogs = async (count: number) => {
@@ -601,6 +612,60 @@ describe("selectNewDogsNearbyCandidates", () => {
     });
 
     await expect(selectNewDogsNearbyCandidates(NOW)).resolves.toEqual([]);
+  });
+
+  it("counts each owner from their own last like", async () => {
+    // Quiet for 6 and 4 days, so the older window holds dogs the newer must not.
+    const { user: earlier, dog: earlierDog } =
+      await seedInactiveOwnerWithNewDogs(3);
+    await prisma.interest.updateMany({
+      where: { requesterId: earlierDog.id },
+      data: { lastPositiveAt: daysAgo(6) },
+    });
+    const { user: later } = await seedInactiveOwnerWithNewDogs(1);
+    await seedUserWithDog(
+      { gender: "FEMALE" },
+      reachableUser({ pushToken: null }),
+      daysAgo(5),
+    );
+
+    const candidates = await selectNewDogsNearbyCandidates(NOW);
+
+    expect(candidates.map(({ userId }) => userId)).toEqual([
+      later.id,
+      earlier.id,
+    ]);
+    expect(candidates[0]?.title).toContain("4");
+    expect(candidates[1]?.title).toContain("5");
+  });
+
+  it("does not check every new dog again for each owner", async () => {
+    const owners = 12;
+    for (const _owner of Array.from({ length: owners })) {
+      // oxlint-disable-next-line no-await-in-loop -- Fixture rows are created in order so their timestamps stay distinct.
+      await seedInactiveOwnerWithNewDogs(1);
+    }
+
+    const queries = jest.spyOn(prisma, "$queryRaw");
+    await expect(selectNewDogsNearbyCandidates(NOW)).resolves.toHaveLength(
+      owners,
+    );
+    const calls = queries.mock.calls as [TemplateStringsArray, ...unknown[]][];
+    queries.mockRestore();
+
+    const lookups = await Promise.all(
+      calls.map(async ([strings, ...values]) => {
+        const [row] = await prisma.$queryRaw<
+          { "QUERY PLAN": [{ Plan: PlanNode }] }[]
+        >`EXPLAIN (ANALYZE, FORMAT JSON) ${Prisma.sql(strings, ...values)}`;
+
+        return countImageLookups(row!["QUERY PLAN"][0].Plan);
+      }),
+    );
+
+    // One look for an approved photo and one for a rejected photo per new dog,
+    // however many owners are due.
+    expect(Math.max(...lookups)).toBeLessThanOrEqual(owners * 2);
   });
 });
 
