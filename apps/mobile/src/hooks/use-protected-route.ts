@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import type { InitialRoute } from "@/services/launch-route";
+
+import { useEffect, useRef, useState } from "react";
 
 import { useSegments } from "expo-router";
 
 import { getInitialRouteName } from "@/services/get-initial-route-name";
-
-type InitialRoute = Awaited<ReturnType<typeof getInitialRouteName>>;
+import { resolveLaunchRoute } from "@/services/launch-route";
 
 // https://docs.expo.dev/router/reference/authentication/
 export const useProtectedRoute = (): {
@@ -13,19 +14,31 @@ export const useProtectedRoute = (): {
   const segments = useSegments();
 
   const [initialRouteName, setInitialRouteName] = useState<InitialRoute>();
+  const isLaunch = useRef(true);
 
   const inAuthGroup = segments[0] === "(auth)";
 
   useEffect(() => {
-    const handleRouting = async () => {
-      // It is safe to call this without a try/catch because the
-      // `getInitialRouteName` function will always return a valid route name.
-      const initialRouteName = await getInitialRouteName();
+    // The launch can land before the server has answered, so the person may have
+    // moved (a logout, a sign in) by the time it does. That move asks again, and
+    // an older answer must not overrule the newer one.
+    let isDeciding = true;
 
-      setInitialRouteName(initialRouteName);
+    const land = (routeName: InitialRoute) => {
+      if (isDeciding) setInitialRouteName(routeName);
+      return isDeciding;
     };
 
-    void handleRouting();
+    // It is safe to call these without a try/catch because they always end in a
+    // valid route name.
+    if (isLaunch.current) void resolveLaunchRoute(land);
+    else void getInitialRouteName().then(land);
+
+    isLaunch.current = false;
+
+    return () => {
+      isDeciding = false;
+    };
 
     // Makes sure the user cannot bypass the authentication flow
     // when entering via a deeplink

@@ -42,6 +42,17 @@ type IInitialState = {
     remainingLikesSeq?: number;
     /** From the last page the server sent. Gone again on a refetch. */
     deckMeta?: SwipeDeckMeta;
+    /**
+     * Set while the cards are the ones the last session left on disk:
+     * `restored` until the swipe screen asks for a new deck, `refreshing` until
+     * that answer is in.
+     */
+    lastSession?: "restored" | "refreshing";
+    /**
+     * Every dog swiped or answered since the deck was started, whatever became
+     * of the request. A deck asked for before the swipe can still list it.
+     */
+    swipedIds: string[];
   };
 };
 
@@ -61,6 +72,8 @@ export const initialState: IInitialState = {
     remainingLikes: undefined,
     remainingLikesSeq: undefined,
     deckMeta: undefined,
+    lastSession: undefined,
+    swipedIds: [],
   },
 };
 
@@ -155,6 +168,7 @@ const swipeUserRequest = (
 
     draft.config.lastCardId = payload.id;
     draft.config.pendingSwipeId = payload.id;
+    draft.config.swipedIds.push(payload.id);
 
     return draft;
   });
@@ -200,6 +214,7 @@ const removeCardHandler = (
     draft.request.data = draft.request.data.filter(
       (dog) => dog.id !== payload.id,
     );
+    draft.config.swipedIds.push(payload.id);
 
     // The card "go back" would bring back is gone too.
     if (draft.config.lastCardId === payload.id) {
@@ -239,6 +254,10 @@ const swipeBackHandler = (
   { payload }: ActionType<typeof swipeBack>,
 ) =>
   produce(state, (draft) => {
+    draft.config.swipedIds = draft.config.swipedIds.filter(
+      (id) => id !== payload.id,
+    );
+
     if (draft.config.lastCardId === payload.id) {
       draft.config.lastCardId = undefined;
     }

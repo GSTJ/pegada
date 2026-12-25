@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import "@/config";
-import { router, SplashScreen, Stack } from "expo-router";
+import { router, SplashScreen, Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
 import { PostHogProvider } from "posthog-react-native";
@@ -61,6 +61,8 @@ const ThemedStatusBar = () => {
 
 const App = () => {
   const { initialRouteName } = useProtectedRoute();
+  const pathname = useRef("");
+  pathname.current = usePathname();
   const [themeReady, setThemeReady] = useState(false);
 
   // Keep the native splash up until the stored theme override has been
@@ -72,10 +74,22 @@ const App = () => {
   }, []);
 
   useEffect(() => {
-    if (initialRouteName && themeReady) {
-      SplashScreen.hideAsync()?.catch(sendError);
-      router.replace(initialRouteName);
+    if (!initialRouteName || !themeReady) return;
+
+    SplashScreen.hideAsync()?.catch(sendError);
+
+    // The server's answer can come after the app is open on the last session's
+    // cards. The deck request may have found the same thing first and already
+    // moved the person, and replacing a form with itself would empty it.
+    if (pathname.current === initialRouteName) return;
+
+    // A chat or a profile may be open by then too, and `replace` only swaps the
+    // top of the stack. Same as the version check in services/force-update.
+    if (initialRouteName !== SceneName.Swipe && router.canDismiss()) {
+      router.dismissAll();
     }
+
+    router.replace(initialRouteName);
   }, [initialRouteName, themeReady]);
 
   useTrackScreens();

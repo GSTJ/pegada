@@ -8,6 +8,7 @@ import { store } from "@/store";
 import { Actions } from "@/store/reducers/dogs";
 import { SceneName } from "@/types/scene-name";
 
+import { forgetLastSession } from "./last-session";
 import { setInitialNotification } from "./linking/handlers/initial-notification";
 import { deleteData, StorageKeys } from "./storage";
 
@@ -16,6 +17,7 @@ export const logout = async () => {
     setInitialNotification(undefined);
 
     await deleteData(StorageKeys.Token);
+    await forgetLastSession();
 
     // The review triggers ask "is this YOUR first match, YOUR second
     // message", so their counters belong to the session that is ending. The

@@ -50,6 +50,11 @@ jest.mock<Record<string, unknown>>("@/services/get-logged-user-id", () => ({
   getLoggedUserID: jest.fn(),
 }));
 
+jest.mock<Record<string, unknown>>("@/services/last-session", () => ({
+  confirmLastSession: jest.fn(),
+  forgetLastSession: jest.fn(),
+}));
+
 jest.mock<Record<string, unknown>>("@/services/storage", () => ({
   getData: jest.fn(),
   StorageKeys: { Token: "token" },

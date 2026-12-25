@@ -61,6 +61,14 @@ const fetchWithTimeout = async (url: string, options: RequestInit) => {
   }
 };
 
+/**
+ * The session the person was last told is over.
+ *
+ * A screen sends several requests at once and a dead session refuses them all.
+ * That is one logout and one message, not one per response.
+ */
+let refusedAuthorization: string | null = null;
+
 export const trpcQueryClient = api.createClient({
   links: [
     httpBatchLink({
@@ -112,7 +120,15 @@ export const trpcQueryClient = api.createClient({
             return errorMessage === "UNAUTHORIZED";
           });
 
-          if (unauthorized) {
+          const authorization = new Headers(
+            (options as RequestInit).headers,
+          ).get(RequestHeaders.Authorization);
+
+          const isKnown =
+            authorization !== null && authorization === refusedAuthorization;
+
+          if (unauthorized && !isKnown) {
+            refusedAuthorization = authorization;
             Alert.alert(
               i18n.t("session.expired"),
               i18n.t("session.expiredMessage"),

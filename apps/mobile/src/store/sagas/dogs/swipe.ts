@@ -167,13 +167,15 @@ export const swipeUserRequest = function* ({
 
 const FETCH_THRESHOLD = 5;
 
-const handleCardFetching = function* () {
+export const handleCardFetching = function* () {
   const { request, config }: RootReducer["dogs"] = yield select(
     (state: RootReducer) => state.dogs,
   );
 
   if (
     request.data.length >= FETCH_THRESHOLD ||
+    // The deck that replaces the restored cards is already on its way.
+    config.lastSession ||
     config.likeLimitResetAt ||
     request.error ||
     !config.hasMore

@@ -9,6 +9,7 @@ import { router } from "expo-router";
 import { getTrcpContext } from "@/contexts/trcp-context";
 import { sendError } from "@/services/error-tracking";
 import { rememberFreeDailyLikeLimit } from "@/services/free-daily-like-limit";
+import { forgetLastSession } from "@/services/last-session";
 import { SceneName } from "@/types/scene-name";
 
 /** The build the user is on, in the same shape the API compares against. */
@@ -71,6 +72,9 @@ export const useForceUpdateOnForeground = () => {
           rememberFreeDailyLikeLimit(freeDailyLikeLimit);
 
           if (!forceUpdate) return;
+
+          // Or the next cold start would open on the cards instead of the wall.
+          void forgetLastSession();
 
           // `replace` alone only swaps the top of the stack: everything the
           // user had pushed stays underneath, and one back gesture puts them
