@@ -2,7 +2,7 @@ import type { SwipeDog } from "@/store/reducers/dogs/swipe";
 
 import { useEffect, useRef, useState } from "react";
 import * as React from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 
 import { useRouter } from "expo-router";
 
@@ -27,6 +27,7 @@ import Pagination from "./components/Pagination";
 import PersonalInfo from "./components/PersonalInfo";
 import { createPhotoBrowseTracker } from "./photo-browse-tracker";
 import {
+  getMountedPhotos,
   getNextPhotoUrl,
   getPrefetchUrls,
   prefetchPhotos,
@@ -61,6 +62,7 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
 }) => {
   const { images = [] } = dog;
   const [currentImage, setCurrentImage] = useState(startImageIndex);
+  const [failedIds, setFailedIds] = useState<string[]>([]);
   const router = useRouter();
   // One tracker for the life of this card, so each photo index reports once.
   const browseTracker = useRef(
@@ -76,6 +78,11 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
   const tilt = useSharedValue(0);
 
   const currentPhoto = images[currentImage];
+  const keepNeighbours = isTopCard && Platform.OS === "android";
+  const mountedPhotos = getMountedPhotos(images, currentImage, {
+    keepNeighbours,
+    failedIds,
+  });
 
   const nextCardPhotoUrl = useSelector(getNextCardFirstPhotoUrl);
   const nextPhotoUrl = getNextPhotoUrl(images, currentImage);
@@ -84,9 +91,10 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
   // Only the top card warms anything: the photo after the one on screen, which
   // re-runs on every tap through the photos, and the first photo of the card
   // underneath. The rest of the deck stays idle so a full-resolution decode
-  // never piles up on Android.
+  // never piles up on Android, where the neighbours are mounted instead and the
+  // card underneath has already loaded its own first photo.
   useEffect(() => {
-    if (!isTopCard) return;
+    if (!isTopCard || keepNeighbours) return;
 
     void prefetchPhotos(
       getPrefetchUrls({
@@ -94,7 +102,7 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
         nextCardPhotoUrl: upcomingCardPhotoUrl,
       }),
     );
-  }, [isTopCard, nextPhotoUrl, upcomingCardPhotoUrl]);
+  }, [isTopCard, keepNeighbours, nextPhotoUrl, upcomingCardPhotoUrl]);
 
   const openUserProfile = () => {
     // Keep the pushed screen warm so the native transition never lands on a
@@ -151,13 +159,28 @@ const VisitingCard: React.FC<VisitingCardProps> = ({
 
   return (
     <Container testID="swipe-card" {...props} style={[props.style, transform]}>
-      <Picture
-        source={{
-          uri: currentPhoto?.url,
-          blurhash: currentPhoto?.blurhash ?? undefined,
-        }}
-        key={currentPhoto?.id}
-      />
+      {mountedPhotos.map((photo) => {
+        const isCurrent = photo === currentPhoto;
+
+        return (
+          <Picture
+            key={photo.id}
+            source={{
+              uri: photo.url,
+              blurhash: photo.blurhash ?? undefined,
+            }}
+            style={isCurrent ? undefined : styles.neighbour}
+            importantForAccessibility={
+              isCurrent ? undefined : "no-hide-descendants"
+            }
+            onError={
+              keepNeighbours
+                ? () => setFailedIds((ids) => [...new Set(ids).add(photo.id)])
+                : undefined
+            }
+          />
+        );
+      })}
       <Scrim
         style={styles.scrim}
         colors={[
