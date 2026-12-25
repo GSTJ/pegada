@@ -208,5 +208,25 @@ export const handleProcessImage = async (image: IProcessImageJobData) => {
 
   await reportModeration(image, moderation);
 
+  // Last on purpose. The photo is already published by now, so a slow or
+  // failed copy costs nothing but the copy: the app falls back to the original.
+  // A redelivered job finds the copy already there and leaves it alone.
+  if (moderation.status === IMAGE_STATUS.APPROVED && !updated.thumbnailUrl) {
+    try {
+      const thumbnail = await ImageProcessingService.createThumbnail({
+        arrayBuffer,
+      });
+      if (thumbnail) {
+        await ImageService.saveThumbnail({
+          id: image.id,
+          url: image.url,
+          thumbnail,
+        });
+      }
+    } catch (error) {
+      sendError(error, { image_id: image.id });
+    }
+  }
+
   return updated;
 };

@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 
 import { Text } from "@/components/text";
+import { useAvatarSource } from "@/hooks/use-avatar-source";
 import { SceneName } from "@/types/scene-name";
 
 import { Container, Picture, styles } from "./styles";
@@ -19,6 +20,7 @@ type PreviewProps = {
 
 export const Preview: React.FC<PreviewProps> = ({ item }) => {
   const router = useRouter();
+  const avatar = useAvatarSource(item.dog.images[0]);
 
   return (
     <Container
@@ -30,13 +32,7 @@ export const Preview: React.FC<PreviewProps> = ({ item }) => {
       }
       style={styles.container}
     >
-      <Picture
-        source={{
-          uri: item.dog.images[0]?.url,
-          blurhash: item.dog.images[0]?.blurhash ?? undefined,
-        }}
-        style={styles.picture}
-      />
+      <Picture {...avatar} style={styles.picture} />
       <View style={styles.content}>
         <Text fontSize="xs" fontWeight="semibold" numberOfLines={1}>
           {item.dog.name}

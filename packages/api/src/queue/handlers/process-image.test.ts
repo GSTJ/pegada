@@ -4,12 +4,14 @@ jest.mock("../../services/image-processing-service", () => ({
       .fn()
       .mockResolvedValue({ status: "APPROVED", result: null, mode: "off" }),
     createBlurhash: jest.fn().mockResolvedValue("blur"),
+    createThumbnail: jest.fn(),
   },
 }));
 
 jest.mock("../../services/image-service", () => ({
   ImageService: {
-    updateImage: jest.fn().mockResolvedValue({}),
+    updateImage: jest.fn(),
+    saveThumbnail: jest.fn(),
     getImageOwner: jest.fn().mockResolvedValue({
       dogId: "dog-id",
       dog: {
@@ -32,6 +34,7 @@ jest.mock("../../errors/errors", () => ({ sendError: jest.fn() }));
 
 import { ReadableStream } from "node:stream/web";
 
+import { sendError } from "../../errors/errors";
 import { ImageProcessingService } from "../../services/image-processing-service";
 import { ImageService } from "../../services/image-service";
 import { PushNotificationService } from "../../services/push-notification-service";
@@ -49,6 +52,8 @@ const fetchMock = jest.fn();
 
 const moderateImage = jest.mocked(ImageProcessingService.moderateImage);
 const updateImage = jest.mocked(ImageService.updateImage);
+const createThumbnail = jest.mocked(ImageProcessingService.createThumbnail);
+const saveThumbnail = jest.mocked(ImageService.saveThumbnail);
 const enqueuePushNotification = jest.mocked(
   PushNotificationService.enqueuePushNotification,
 );
@@ -68,6 +73,9 @@ const REJECTION = {
 beforeEach(() => {
   fetchMock.mockResolvedValue(new Response(new Uint8Array(8)));
   global.fetch = fetchMock as unknown as typeof fetch;
+  updateImage.mockResolvedValue({ thumbnailUrl: null } as never);
+  createThumbnail.mockResolvedValue(Buffer.from("small"));
+  saveThumbnail.mockResolvedValue(undefined);
   moderateImage.mockResolvedValue({
     status: "APPROVED",
     result: null,
@@ -334,6 +342,61 @@ describe("handleProcessImage", () => {
     ).resolves.toBeDefined();
 
     expect(updateImage).toHaveBeenCalled();
+  });
+
+  describe("the small copy", () => {
+    const image = { id: "image-id", url: `${BUCKET_URL}/dogs/7` };
+
+    it("is made only once the photo is published", async () => {
+      await handleProcessImage(image);
+
+      expect(saveThumbnail).toHaveBeenCalledWith({
+        ...image,
+        thumbnail: Buffer.from("small"),
+      });
+      expect(createThumbnail.mock.invocationCallOrder[0]).toBeGreaterThan(
+        updateImage.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it.each([
+      ["the resize", createThumbnail],
+      ["the storage", saveThumbnail],
+    ])("does not fail the job when %s does", async (_name, step) => {
+      step.mockRejectedValue(new Error("no copy today"));
+
+      await expect(handleProcessImage(image)).resolves.toBeDefined();
+
+      expect(updateImage).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "APPROVED", blurhash: "blur" }),
+      );
+      expect(sendError).toHaveBeenCalledWith(expect.any(Error), {
+        image_id: "image-id",
+      });
+    });
+
+    it("is not made for a rejected photo", async () => {
+      moderateImage.mockResolvedValue({
+        status: "REJECTED",
+        result: REJECTION,
+        mode: "enforce",
+      });
+
+      await handleProcessImage(image);
+
+      expect(createThumbnail).not.toHaveBeenCalled();
+      expect(saveThumbnail).not.toHaveBeenCalled();
+    });
+
+    it("is left alone when the job is delivered twice", async () => {
+      updateImage.mockResolvedValue({
+        thumbnailUrl: `${image.url}-thumbnail`,
+      } as never);
+
+      await handleProcessImage(image);
+
+      expect(saveThumbnail).not.toHaveBeenCalled();
+    });
   });
 
   it("follows a redirect that stays on the configured storage origin", async () => {

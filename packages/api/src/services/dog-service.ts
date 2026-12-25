@@ -13,7 +13,10 @@ import {
 import { enqueue } from "../queue/enqueue";
 import { TOPICS } from "../queue/topics";
 import { transformDistanceBetweenUserAndDog } from "../shared/dog-distance";
-import { deleteImageFromS3 } from "../shared/file-upload";
+import {
+  deleteImageFromS3,
+  deleteThumbnailFromS3,
+} from "../shared/file-upload";
 import { isAllowedImageUrl } from "../shared/image-url";
 import { ImageService } from "./image-service";
 
@@ -117,6 +120,20 @@ export class DogService {
     const { imagesToDelete, imagesToCreate, imagesToUpdate } =
       this.#classifyImages(existingImages, dogInput.images ?? []);
 
+    // Images stored before the current storage origins were configured (a
+    // retired S3 bucket, a dev fixture) have nothing of ours behind them, and
+    // asking the storage layer to route them throws.
+    const storedUrlsToDelete = imagesToDelete
+      .map((image) => image.url)
+      .filter((url) => isAllowedImageUrl(url));
+
+    // The small copies go before anything else changes. The photos can only go
+    // once the save is certain, and by then the rows are gone, so nothing would
+    // try again if storage refused. Here the save just fails and can be retried.
+    await Promise.all(
+      storedUrlsToDelete.map((url) => deleteThumbnailFromS3(url)),
+    );
+
     const imagesToCreatePermanent =
       await ImageService.makeTemporaryImagesPermanent(
         imagesToCreate,
@@ -156,14 +173,8 @@ export class DogService {
     >;
 
     await Promise.all([
-      // If database operations are successful, delete from S3. Images stored
-      // before the current storage origins were configured (a retired S3
-      // bucket, a dev fixture) have nothing of ours behind them, and asking
-      // the storage layer to route them throws — which would reject this
-      // Promise.all *after* the transaction had already committed.
-      ...imagesToDelete
-        .filter((image) => isAllowedImageUrl(image.url))
-        .map((image) => deleteImageFromS3(image.url)),
+      // If database operations are successful, delete from S3.
+      ...storedUrlsToDelete.map((url) => deleteImageFromS3(url)),
 
       // Classify images, create blurhashes and update image status
       ...(updatedDog?.images ?? []).flatMap((image) =>
