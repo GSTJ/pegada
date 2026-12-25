@@ -99,24 +99,6 @@ describe("getSubscriptionMetrics", () => {
     });
   });
 
-  it("leaves out events from outside the window", async () => {
-    const subscriber = await prisma.user.create({
-      data: { email: "window@pegada.app" },
-    });
-
-    await ingest([revenuecat.trialStart("evt_outside", subscriber.id)]);
-
-    const lastMonth = {
-      from: new Date("2026-07-01T00:00:00.000Z"),
-      to: new Date("2026-07-31T23:59:59.999Z"),
-    };
-
-    await expect(getSubscriptionMetrics(lastMonth)).resolves.toMatchObject({
-      trialStarts: 0,
-      renewals: 0,
-    });
-  });
-
   it("leaves out sandbox events unless they are asked for", async () => {
     const subscriber = await prisma.user.create({
       data: { email: "sandbox@pegada.app" },

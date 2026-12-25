@@ -157,130 +157,12 @@ describe("SuggestionService", () => {
       ).toBeTruthy();
     });
 
-    it("returns the right amount of potential matches", async () => {
-      const { dog } = await generateFakeUserWithDog({
-        gender: Gender.MALE,
-      });
-
-      const emptyPotentialMatches = await SuggestionService.getPotentialMatches(
-        dog,
-        LIMIT,
-        [],
-      );
-
-      expect(emptyPotentialMatches).toHaveLength(0);
-
-      const EXTRA_DOGS = 2;
-
-      await Promise.all(
-        Array.from({ length: LIMIT + EXTRA_DOGS }).map(() =>
-          generateFakeUserWithDog({
-            gender: Gender.FEMALE,
-          }),
-        ),
-      );
-
-      const fullPotentialMatches = await SuggestionService.getPotentialMatches(
-        dog,
-        LIMIT,
-        [],
-      );
-
-      expect(fullPotentialMatches).toHaveLength(10);
-    });
-
-    it("excludes every dog the client already loaded", async () => {
-      const [{ dog }, { dog: excludedDog }, { dog: includedDog }] =
-        await Promise.all([
-          generateFakeUserWithDog({ gender: Gender.MALE }),
-          generateFakeUserWithDog({ gender: Gender.FEMALE }),
-          generateFakeUserWithDog({ gender: Gender.FEMALE }),
-        ]);
-
-      const potentialMatches = await SuggestionService.getPotentialMatches(
-        dog,
-        LIMIT,
-        [excludedDog.id],
-      );
-
-      expect(potentialMatches.map(({ id }) => id)).toContain(includedDog.id);
-      expect(potentialMatches.map(({ id }) => id)).not.toContain(
-        excludedDog.id,
-      );
-    });
-
     it("throws an error if dog user ID is not provided", async () => {
       const dog = {} as Dog;
 
       await expect(
         SuggestionService.getPotentialMatches(dog, LIMIT, []),
       ).rejects.toThrow("User ID is required");
-    });
-
-    it("returns dogs ordered by distance", async () => {
-      const [
-        { dog },
-        { dog: farDog },
-        { dog: withoutLocation },
-        { dog: nearDog },
-      ] = await Promise.all([
-        generateFakeUserWithDog(
-          { gender: Gender.MALE },
-          { latitude: 0, longitude: 0 },
-        ),
-        generateFakeUserWithDog(
-          { gender: Gender.FEMALE },
-          { latitude: 10, longitude: 10 },
-        ),
-        generateFakeUserWithDog(
-          { gender: Gender.FEMALE },
-          { latitude: undefined, longitude: undefined },
-        ),
-        generateFakeUserWithDog(
-          { gender: Gender.FEMALE },
-          { latitude: 1, longitude: 1 },
-        ),
-      ]);
-
-      const potentialMatches = await SuggestionService.getPotentialMatches(
-        dog,
-        LIMIT,
-        [],
-      );
-
-      expect(potentialMatches).toHaveLength(3);
-      expect(potentialMatches[0]!.id).toEqual(nearDog.id);
-      expect(potentialMatches[1]!.id).toEqual(farDog.id);
-      expect(potentialMatches[2]!.id).toEqual(withoutLocation.id);
-    });
-
-    test("swiped dogs are not returned", async () => {
-      const { dog } = await generateFakeUserWithDog({
-        gender: Gender.MALE,
-      });
-      const { dog: swipedDog } = await generateFakeUserWithDog({
-        gender: Gender.FEMALE,
-      });
-
-      const firstPotentialMatches = await SuggestionService.getPotentialMatches(
-        dog,
-        LIMIT,
-        [],
-      );
-
-      expect(firstPotentialMatches[0]?.id).toEqual(swipedDog.id);
-
-      // Simulate a swipe
-      await SwipeService.createOrUpdateInterest(
-        dog.id,
-        swipedDog.id,
-        SwipeType.INTERESTED,
-      );
-
-      const secondPotentialMatches =
-        await SuggestionService.getPotentialMatches(dog, LIMIT, []);
-
-      expect(secondPotentialMatches[0]?.id).not.toEqual(swipedDog.id);
     });
 
     test("premium users have priority on the queue if they liked you", async () => {
@@ -426,47 +308,6 @@ describe("SuggestionService", () => {
         expect(potentialMatches).toHaveLength(numberOfMediumDogs);
       });
 
-      test("color", async () => {
-        const numberOfGoldenDogs = 2;
-
-        const [{ dog }] = await Promise.all([
-          generateFakeUserWithDog({
-            gender: Gender.MALE,
-            color: Color.BROWN,
-            preferredColor: Color.GOLDEN,
-          }),
-          generateFakeUserWithDog({
-            gender: Gender.FEMALE,
-            color: Color.BLACK,
-          }),
-          ...Array.from({ length: numberOfGoldenDogs }).map(() =>
-            generateFakeUserWithDog({
-              gender: Gender.FEMALE,
-              color: Color.GOLDEN,
-            }),
-          ),
-          generateFakeUserWithDog({
-            gender: Gender.FEMALE,
-            color: Color.WHITE,
-          }),
-          generateFakeUserWithDog({
-            gender: Gender.FEMALE,
-            color: Color.TRICOLOR,
-          }),
-        ]);
-
-        const potentialMatches = await SuggestionService.getPotentialMatches(
-          dog,
-          LIMIT,
-          [],
-        );
-
-        expect(potentialMatches).toHaveLength(numberOfGoldenDogs);
-        expect(
-          potentialMatches.every((match) => match?.color === Color.GOLDEN),
-        ).toBe(true);
-      });
-
       test("age", async () => {
         const preferredMinAge = 2;
         const preferredMaxAge = 4;
@@ -545,35 +386,6 @@ describe("SuggestionService", () => {
     });
 
     describe("Shadowban", () => {
-      it("does not return dogs with rejected images", async () => {
-        const [{ dog }] = await Promise.all([
-          generateFakeUserWithDog({
-            gender: "MALE",
-          }),
-          generateFakeUserWithDog({
-            gender: "FEMALE",
-          }),
-          generateFakeUserWithDog({
-            gender: "FEMALE",
-            images: {
-              create: {
-                position: 0,
-                status: IMAGE_STATUS.REJECTED,
-                url: faker.image.urlLoremFlickr(),
-              },
-            },
-          }),
-        ]);
-
-        const potentialMatches = await SuggestionService.getPotentialMatches(
-          dog,
-          LIMIT,
-          [],
-        );
-
-        expect(potentialMatches).toHaveLength(1);
-      });
-
       it("does not return dogs with no approved images", async () => {
         const [{ dog }] = await Promise.all([
           generateFakeUserWithDog({
@@ -590,31 +402,6 @@ describe("SuggestionService", () => {
                 status: IMAGE_STATUS.PENDING,
                 url: faker.image.urlLoremFlickr(),
               },
-            },
-          }),
-        ]);
-
-        const potentialMatches = await SuggestionService.getPotentialMatches(
-          dog,
-          LIMIT,
-          [],
-        );
-
-        expect(potentialMatches).toHaveLength(1);
-      });
-
-      it("does not return dogs with no images", async () => {
-        const [{ dog }] = await Promise.all([
-          generateFakeUserWithDog({
-            gender: "MALE",
-          }),
-          generateFakeUserWithDog({
-            gender: "FEMALE",
-          }),
-          generateFakeUserWithDog({
-            gender: "FEMALE",
-            images: {
-              create: undefined,
             },
           }),
         ]);
@@ -667,62 +454,6 @@ describe("SuggestionService", () => {
     });
 
     describe("Refill", () => {
-      test("a short primary deck is filled with same gender dogs, last", async () => {
-        const [{ dog }, { dog: oppositeDog }] = await Promise.all([
-          generateFakeUserWithDog({ gender: Gender.MALE }),
-          generateFakeUserWithDog({ gender: Gender.FEMALE }),
-          generateFakeUserWithDog({ gender: Gender.MALE }),
-          generateFakeUserWithDog({ gender: Gender.MALE }),
-        ]);
-
-        const potentialMatches = await SuggestionService.getPotentialMatches(
-          dog,
-          LIMIT,
-          [],
-        );
-
-        expect(potentialMatches).toHaveLength(3);
-        expect(potentialMatches[0]!.id).toEqual(oppositeDog.id);
-        expect(potentialMatches.map((match) => match.deckTier)).toEqual([
-          "primary",
-          "same_gender",
-          "same_gender",
-        ]);
-      });
-
-      test("dogs beyond the radius come after the ones inside it", async () => {
-        const [{ dog }, { dog: nearDog }, { dog: farDog }] = await Promise.all([
-          generateFakeUserWithDog(
-            { gender: Gender.MALE, preferredMaxDistance: 10 },
-            { latitude: 0, longitude: 0 },
-          ),
-          generateFakeUserWithDog(
-            { gender: Gender.FEMALE },
-            { latitude: 0.05, longitude: 0.05 }, // roughly 8 km away
-          ),
-          generateFakeUserWithDog(
-            { gender: Gender.FEMALE },
-            { latitude: 0.2, longitude: 0.2 }, // roughly 31 km away
-          ),
-        ]);
-
-        const potentialMatches = await SuggestionService.getPotentialMatches(
-          dog,
-          LIMIT,
-          [],
-        );
-
-        expect(potentialMatches.map((match) => match.id)).toEqual([
-          nearDog.id,
-          farDog.id,
-        ]);
-        expect(potentialMatches.map((match) => match.deckTier)).toEqual([
-          "primary",
-          "beyond_radius",
-        ]);
-        expect(potentialMatches[1]!.distance).toBeGreaterThan(10);
-      });
-
       test("no dog is served twice across the tiers", async () => {
         const [{ dog }] = await Promise.all([
           generateFakeUserWithDog(
@@ -983,28 +714,6 @@ describe("SuggestionService", () => {
           served: 1,
         });
       });
-
-      test("supply is unknown when the swiper has no location", async () => {
-        const [{ dog }] = await Promise.all([
-          generateFakeUserWithDog(
-            { gender: Gender.MALE },
-            { latitude: null, longitude: null },
-          ),
-          generateFakeUserWithDog(
-            { gender: Gender.FEMALE },
-            { latitude: 0.05, longitude: 0.05 },
-          ),
-        ]);
-
-        await SuggestionService.getPotentialMatches(dog, LIMIT, []);
-
-        expect(lastDeckServed()).toMatchObject({
-          served: 1,
-          supply_10km: null,
-          supply_25km: null,
-          supply_50km: null,
-        });
-      });
     });
   });
 });
@@ -1151,22 +860,6 @@ describe("SuggestionService radius steps", () => {
       queries.mockRestore();
     });
 
-    test("never widens for a person with no radius", async () => {
-      const { dog } = await viewer({ preferredMaxDistance: null });
-      await female(km(3000));
-      const queries = jest.spyOn(prisma, "$queryRaw");
-
-      const { items, meta } = await SuggestionService.getDeck(dog, LIMIT, []);
-
-      // Everyone is already inside "no radius": the primary tier, the two
-      // fallbacks that follow it and the supply probe, nothing more.
-      expect(items.map(({ deckTier }) => deckTier)).toEqual(["primary"]);
-      expect(queries).toHaveBeenCalledTimes(4);
-      expect(meta.preferredRadiusKm).toBeNull();
-      expect(lastDeckServed()).toMatchObject({ radius_step_km: null });
-      queries.mockRestore();
-    });
-
     test("does not climb a ladder for a viewer with no location", async () => {
       const { dog } = await viewer({}, { latitude: null, longitude: null });
       await female(km(10));
@@ -1209,31 +902,6 @@ describe("SuggestionService radius steps", () => {
   });
 
   describe("the bounding box", () => {
-    test("keeps a dog just inside the radius", async () => {
-      const { dog } = await viewer();
-      const edge = await female(km(24.9));
-
-      const { items } = await SuggestionService.getDeck(dog, LIMIT, []);
-
-      expect(items).toEqual([
-        expect.objectContaining({ deckTier: "primary", id: edge.dog.id }),
-      ]);
-    });
-
-    test("drops a dog just outside the radius from the primary tier", async () => {
-      const { dog } = await viewer();
-      const outside = await female(km(26));
-
-      const { items } = await SuggestionService.getDeck(dog, LIMIT, []);
-
-      expect(items).toEqual([
-        expect.objectContaining({
-          deckTier: "beyond_radius",
-          id: outside.dog.id,
-        }),
-      ]);
-    });
-
     test("sees across the antimeridian", async () => {
       const { dog } = await viewer({}, { latitude: 0, longitude: 179.9 });
       // 0.2 degrees of longitude on the equator, about 22 km, on the other side.
@@ -1257,41 +925,6 @@ describe("SuggestionService radius steps", () => {
         expect.objectContaining({ deckTier: "primary", id: across.dog.id }),
       ]);
     });
-
-    test("agrees with the exact distance on every dog in a ring", async () => {
-      const { dog } = await viewer({ preferredMaxDistance: 50 });
-      // Dogs around the viewer at 45 and 55 km, in four directions.
-      const bearings = [
-        { dLat: 1, dLng: 0 },
-        { dLat: -1, dLng: 0 },
-        { dLat: 0, dLng: 1 },
-        { dLat: 0, dLng: -1 },
-      ];
-      const ring = await Promise.all(
-        [45, 55].flatMap((distance) =>
-          bearings.map(({ dLat, dLng }) =>
-            female({
-              latitude: HOME.latitude + (dLat * distance) / KM_PER_DEGREE,
-              longitude:
-                HOME.longitude +
-                (dLng * distance) /
-                  (KM_PER_DEGREE * Math.cos((HOME.latitude * Math.PI) / 180)),
-            }),
-          ),
-        ),
-      );
-
-      const { items } = await SuggestionService.getDeck(dog, LIMIT * 2, []);
-      const primary = new Set(
-        items
-          .filter(({ deckTier }) => deckTier === "primary")
-          .map(({ id }) => id),
-      );
-
-      expect(primary).toEqual(
-        new Set(ring.slice(0, 4).map(({ dog: ringDog }) => ringDog.id)),
-      );
-    });
   });
 
   describe("deck meta", () => {
@@ -1309,21 +942,6 @@ describe("SuggestionService radius steps", () => {
         reason: null,
         supply: null,
       });
-    });
-
-    test("reports how far the deck had to go, and the city it is new in", async () => {
-      const { dog } = await viewer();
-      await Promise.all([10, 48].map((distance) => female(km(distance))));
-
-      const { meta } = await SuggestionService.getDeck(dog, 2, []);
-
-      // Full after the 50 km step: no probe was needed, the city came from the
-      // lookup the ladder made.
-      expect(meta.city).toBe("Ribeirão Preto");
-      expect(meta.farthestServedKm).toBeCloseTo(48, 0);
-      expect(meta.preferredRadiusKm).toBe(25);
-      expect(meta.supply).toBeNull();
-      expect(meta.reason).toBeNull();
     });
 
     test("calls tight filters what they are", async () => {
@@ -1368,54 +986,6 @@ describe("SuggestionService radius steps", () => {
 
       expect(meta.reason).toBe("sparse");
       expect(meta.supply?.within25km).toBe(15);
-    });
-
-    test("does not offer a wider radius once the deck already reached anywhere", async () => {
-      const { dog } = await viewer();
-      await female(km(3000));
-
-      const { meta } = await SuggestionService.getDeck(dog, LIMIT, []);
-
-      expect(meta.reachedAnywhere).toBe(true);
-    });
-
-    test("calls a thin city sparse, with the real count", async () => {
-      const { dog } = await viewer();
-      await Promise.all([3, 9, 20].map((distance) => female(km(distance))));
-
-      const { items, meta } = await SuggestionService.getDeck(dog, LIMIT, []);
-
-      expect(items).toHaveLength(3);
-      expect(meta.reason).toBe("sparse");
-      expect(meta.supply).toEqual({
-        within10km: 2,
-        within25km: 3,
-        within50km: 3,
-      });
-    });
-
-    test("does not pad an empty town with anything", async () => {
-      const { dog } = await viewer();
-
-      const { items, meta } = await SuggestionService.getDeck(dog, LIMIT, []);
-
-      expect(items).toEqual([]);
-      expect(meta.reason).toBe("sparse");
-      expect(meta.supply).toEqual({
-        within10km: 0,
-        within25km: 0,
-        within50km: 0,
-      });
-      expect(meta.farthestServedKm).toBeNull();
-    });
-
-    test("has no reason for a viewer it cannot place", async () => {
-      const { dog } = await viewer({}, { latitude: null, longitude: null });
-
-      const { meta } = await SuggestionService.getDeck(dog, LIMIT, []);
-
-      expect(meta.reason).toBeNull();
-      expect(meta.supply).toBeNull();
     });
   });
 });

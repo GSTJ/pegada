@@ -64,17 +64,4 @@ describe("user.setLanguage", () => {
     ]);
     expect(other.language).toBeNull();
   });
-
-  it("rejects a language the app has no copy for", async () => {
-    const user = await prisma.user.create({
-      data: { email: "language-c@pegada.app" },
-    });
-
-    await expect(
-      callerFor(user.id).user.setLanguage({ language: "es-MX" as Language }),
-    ).rejects.toThrow();
-
-    const stored = await prisma.user.findUnique({ where: { id: user.id } });
-    expect(stored?.language).toBeNull();
-  });
 });

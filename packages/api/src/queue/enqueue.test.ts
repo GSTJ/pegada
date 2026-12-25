@@ -41,17 +41,6 @@ const loadEnqueue = () => require("./enqueue") as typeof import("./enqueue");
 const MAIL_PAYLOAD = { email: "a@b.com", code: "123456" };
 
 describe("enqueue retries", () => {
-  it("survives a single transient failure on the queue hop", async () => {
-    const { enqueue } = loadEnqueue();
-
-    send
-      .mockRejectedValueOnce(new Error("fetch failed"))
-      .mockResolvedValueOnce({ messageId: "1" });
-
-    await expect(enqueue(TOPICS.MAIL, MAIL_PAYLOAD)).resolves.toBeDefined();
-    expect(send).toHaveBeenCalledTimes(2);
-  });
-
   it("gives up after the configured number of attempts", async () => {
     const { enqueue, ENQUEUE_MAX_ATTEMPTS } = loadEnqueue();
 

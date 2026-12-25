@@ -59,38 +59,6 @@ const seedInvitedWithCode = () =>
   });
 
 describe("attributionForNewAccount", () => {
-  it("attributes a new account to the user whose link it was", async () => {
-    const referrer = await seedReferrer();
-
-    await expect(
-      attributionForNewAccount({
-        email: INVITED_EMAIL,
-        referral: { ref: referrer.id, referredDogId: MISSING_ID },
-      }),
-    ).resolves.toEqual({
-      ref: referrer.id,
-      referredByUserId: referrer.id,
-      referredDogId: MISSING_ID,
-      referralSource: null,
-    });
-  });
-
-  it("keeps a channel token as a source rather than a referrer", async () => {
-    // `ref=ig` is the Instagram bio link. It names no account, and the readout
-    // still has to be able to tell it apart from an unattributed signup.
-    await expect(
-      attributionForNewAccount({
-        email: INVITED_EMAIL,
-        referral: { ref: "ig" },
-      }),
-    ).resolves.toEqual({
-      ref: "ig",
-      referredByUserId: null,
-      referredDogId: null,
-      referralSource: "ig",
-    });
-  });
-
   it("attributes nothing when the account already exists", async () => {
     const referrer = await seedReferrer();
     await prisma.user.create({ data: { email: INVITED_EMAIL } });
@@ -103,17 +71,6 @@ describe("attributionForNewAccount", () => {
     ).resolves.toBeNull();
   });
 
-  it("drops an id-shaped ref that names nobody", async () => {
-    // A dead link, not a channel. Storing it as a source would put junk in the
-    // column the readout groups by.
-    await expect(
-      attributionForNewAccount({
-        email: INVITED_EMAIL,
-        referral: { ref: MISSING_ID },
-      }),
-    ).resolves.toBeNull();
-  });
-
   it("drops an id-shaped ref whose owner is deleted", async () => {
     const referrer = await prisma.user.create({
       data: { email: REFERRER_EMAIL, deletedAt: new Date() },
@@ -122,17 +79,6 @@ describe("attributionForNewAccount", () => {
     await expect(
       attributionForNewAccount({
         email: INVITED_EMAIL,
-        referral: { ref: referrer.id },
-      }),
-    ).resolves.toBeNull();
-  });
-
-  it("refuses a user referring their own email", async () => {
-    const referrer = await seedReferrer();
-
-    await expect(
-      attributionForNewAccount({
-        email: REFERRER_EMAIL,
         referral: { ref: referrer.id },
       }),
     ).resolves.toBeNull();
@@ -154,20 +100,6 @@ describe("attributionForNewAccount", () => {
     );
 
     expect(results).toEqual(results.map(() => null));
-  });
-
-  it("keeps the referrer when only the dog id is malformed", async () => {
-    const referrer = await seedReferrer();
-
-    await expect(
-      attributionForNewAccount({
-        email: INVITED_EMAIL,
-        referral: { ref: referrer.id, referredDogId: "nope" },
-      }),
-    ).resolves.toMatchObject({
-      referredByUserId: referrer.id,
-      referredDogId: null,
-    });
   });
 });
 

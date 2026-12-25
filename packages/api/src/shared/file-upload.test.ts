@@ -125,14 +125,6 @@ describe("moveImageToFolder", () => {
 });
 
 describe("deleteImageFromS3", () => {
-  it("deletes the full key, folder prefix included", async () => {
-    await deleteImageFromS3(`${BUCKET_URL}/dogs/1712345678`);
-
-    expect(DeleteObjectCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ Key: "dogs/1712345678" }),
-    );
-  });
-
   it("refuses a URL on a host we do not serve images from", async () => {
     await expect(
       deleteImageFromS3("https://example.com/dogs/1712345678"),

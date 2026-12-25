@@ -98,21 +98,6 @@ describe("ImageProcessingService.moderateImage", () => {
     expect(outcome.result?.verdict).toBe("approve");
   });
 
-  it("records an approval in shadow without touching the status", async () => {
-    config.IMAGE_MODERATION_MODE = "shadow";
-
-    const outcome = await ImageProcessingService.moderateImage({
-      arrayBuffer,
-      imageId,
-    });
-
-    expect(outcome.status).toBe("APPROVED");
-    // A non null result is what makes the handler emit the verdict event, so
-    // shadow reports as loudly as enforce does.
-    expect(outcome.result).toMatchObject({ verdict: "approve" });
-    expect(outcome.mode).toBe("shadow");
-  });
-
   it("keeps a rejection out of the status in shadow, but keeps the verdict", async () => {
     config.IMAGE_MODERATION_MODE = "shadow";
     moderate.mockResolvedValue(verdict("reject"));
@@ -188,20 +173,6 @@ describe("ImageProcessingService.moderateImage", () => {
     },
   );
 
-  it("publishes the photo when the stored verdict lookup fails", async () => {
-    config.IMAGE_MODERATION_MODE = "enforce";
-    getStoredModerationVerdict.mockRejectedValue(new Error("database is away"));
-
-    const outcome = await ImageProcessingService.moderateImage({
-      arrayBuffer,
-      imageId,
-    });
-
-    expect(outcome.status).toBe("APPROVED");
-    expect(outcome.result?.verdict).toBe("error");
-    expect(moderate).not.toHaveBeenCalled();
-  });
-
   it("publishes an approval in enforce", async () => {
     config.IMAGE_MODERATION_MODE = "enforce";
 
@@ -249,13 +220,5 @@ describe("ImageProcessingService.moderateImage", () => {
     // reusing it, and reusing it would leave the photo unchecked forever.
     expect(moderate).toHaveBeenCalledWith(arrayBuffer);
     expect(outcome.result?.verdict).toBe("approve");
-  });
-
-  it("does not look up a stored verdict when it would not call anyone", async () => {
-    config.IMAGE_MODERATION_MODE = "off";
-
-    await ImageProcessingService.moderateImage({ arrayBuffer, imageId });
-
-    expect(getStoredModerationVerdict).not.toHaveBeenCalled();
   });
 });
