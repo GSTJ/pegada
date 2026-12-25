@@ -90,6 +90,16 @@ jest.mock<Record<string, unknown>>("react-redux", () => ({
 jest.mock<Record<string, unknown>>("expo-status-bar", () => ({
   StatusBar: () => null,
 }));
+// Neither is needed here. Both ship ES modules that jest does not compile, and
+// a service that logout or the swipe saga runs may import them.
+jest.mock<Record<string, unknown>>("expo-constants", () => ({
+  __esModule: true,
+  default: { expoConfig: { version: "1.7.4" } },
+}));
+jest.mock<Record<string, unknown>>("superjson", () => ({
+  __esModule: true,
+  default: JSON,
+}));
 jest.mock<Record<string, unknown>>("@react-navigation/elements", () => ({}));
 jest.mock<Record<string, unknown>>("@/components/DogShareOptions", () => ({}));
 jest.mock<Record<string, unknown>>("@/components/MainCard", () => ({
@@ -229,6 +239,12 @@ const writers: [string, () => unknown, Record<string, string>][] = [
   [
     "a message arriving in an open chat",
     () => {
+      // The screen waits for the first page, so an open chat always has one.
+      mockApp.queryClient.setQueryData(["messages", "rex"], {
+        pages: [[]],
+        pageParams: [undefined],
+      });
+
       const setTimer = jest.spyOn(globalThis, "setInterval");
       mount(useFetchNewMessages);
       const [[tick, delay] = []] = setTimer.mock.calls;
