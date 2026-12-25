@@ -14,6 +14,10 @@ import { DEFAULT_CACHE_POLICY } from "@/components/image-props";
  * it a second time and the first decode was wasted. A mounted view asks for the
  * right size, and the tap only has to show it.
  *
+ * The photo before stays for the way back. It costs no extra decode, and
+ * without it going back flashes a blank card: the photo is usually still in
+ * memory, but a new view has to mount and fade it in.
+ *
  * On iOS the size is not part of the key and the prefetch is a hit, so it
  * stays.
  *
