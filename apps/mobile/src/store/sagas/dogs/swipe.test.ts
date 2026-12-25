@@ -1,11 +1,15 @@
+import { configureStore, Tuple } from "@reduxjs/toolkit";
 import { produce } from "immer";
-import { runSaga } from "redux-saga";
+import createSagaMiddleware, { runSaga } from "redux-saga";
+import { all } from "redux-saga/effects";
 
 import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
 import rootReducer, { Actions } from "@/store/reducers";
+import listSaga from "@/store/sagas/dogs/list";
+import { getCurrentCardId } from "@/store/selectors";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
-import {
+import swipeSaga, {
   applyLikeQuota,
   loadRemainingLikes,
   OFFERINGS_PREFETCH_AT,
@@ -14,6 +18,7 @@ import {
 
 const mockQuery = jest.fn();
 const mockMutate = jest.fn();
+const mockDeckQuery = jest.fn();
 const mockInvalidateReceived = jest.fn();
 const mockInvalidateCount = jest.fn();
 let mockIsPremium = false;
@@ -25,16 +30,22 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   getTrcpContext: () => ({
     client: {
       swipe: {
+        deck: { query: mockDeckQuery },
         swipe: { mutate: mockMutate },
         remainingLikes: { query: mockQuery },
       },
     },
+    dog: { get: { setData: jest.fn() } },
     match: { getAll: { invalidate: jest.fn() } },
     likes: {
       received: { invalidate: mockInvalidateReceived },
       count: { invalidate: mockInvalidateCount },
     },
   }),
+}));
+jest.mock<Record<string, unknown>>("@/i18n", () => ({
+  __esModule: true,
+  default: { t: (key: string) => key },
 }));
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
   getIsPremium: () => mockIsPremium,
@@ -90,6 +101,7 @@ const run = async <Args extends unknown[]>(
 beforeEach(() => {
   mockQuery.mockReset();
   mockMutate.mockReset();
+  mockDeckQuery.mockReset();
   mockInvalidateReceived.mockReset();
   mockInvalidateCount.mockReset();
   mockPrefetch.mockClear();
@@ -278,6 +290,70 @@ describe("a swipe in flight", () => {
       ).payload.seq;
 
     expect(seqOf(loaded.dispatched)).toBeGreaterThan(seqOf(swiped.dispatched));
+  });
+});
+
+describe("the next page of the deck", () => {
+  const page = (from: number, length: number) => ({
+    items: Array.from({ length }, (_, index) => ({
+      id: `dog-${from + index}`,
+    })),
+  });
+  const settle = () =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+  it("is asked for once however many swipes happen while it is on its way", async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    mockDeckQuery.mockImplementation(() => {
+      const answer = new Promise((resolve) => {
+        answers.push(resolve);
+      });
+      return answer;
+    });
+    mockMutate.mockResolvedValue({});
+
+    const sagas = createSagaMiddleware();
+    const store = configureStore({
+      reducer: rootReducer,
+      middleware: () => new Tuple(sagas),
+    });
+    const task = sagas.run(function* () {
+      yield all([listSaga, swipeSaga]);
+    });
+    const swipeTopCards = async (count: number) => {
+      for (let swipes = 0; swipes < count; swipes += 1) {
+        const id = getCurrentCardId(store.getState())!;
+        store.dispatch(
+          Actions.dogs.swipe.request({ id, swipeType: Swipe.Dislike }),
+        );
+        // oxlint-disable-next-line no-await-in-loop -- One swipe after the other, as a person does it.
+        await settle();
+      }
+    };
+
+    store.dispatch(Actions.dogs.list.refetch());
+    // A full page, so the server has more to give.
+    answers[0]!(page(0, 15));
+    await settle();
+
+    // The twelfth swipe leaves fewer than five cards, then two more.
+    await swipeTopCards(14);
+
+    expect(mockDeckQuery).toHaveBeenCalledTimes(2);
+
+    answers[1]!(page(15, 15));
+    await settle();
+
+    expect(store.getState().dogs.request.data.at(-1)?.id).toBe("dog-29");
+
+    // Once it is in, a deck that runs short again asks again.
+    await swipeTopCards(13);
+
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+
+    task.cancel();
   });
 });
 

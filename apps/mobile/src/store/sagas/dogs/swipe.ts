@@ -176,6 +176,9 @@ const handleCardFetching = function* () {
     request.data.length >= FETCH_THRESHOLD ||
     config.likeLimitResetAt ||
     request.error ||
+    // The next page is already on its way. Asking again makes `takeLatest` drop
+    // it, and someone swiping faster than the server answers never gets one.
+    request.loading ||
     !config.hasMore
   ) {
     return;
