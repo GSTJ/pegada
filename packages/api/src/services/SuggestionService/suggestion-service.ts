@@ -114,8 +114,8 @@ type Plan = {
   preferences: Sql;
   swipeHistory: Sql;
   tier: DeckTier;
-  /** Only dogs this close. The plan boxes the scan, the query measures. */
-  radiusKm?: number;
+  /** The exact circle. `preferences` only carries the box around it. */
+  radius?: { km: number; viewer: PlacedViewer };
   /**
    * Set on the steps that widen the radius, with the radius they reach. The
    * last step has no radius at all and carries `ANYWHERE_STEP_KM`.
@@ -276,13 +276,15 @@ export class SuggestionService {
   }
 
   /**
-   * The box, for a tier. Always as strict as the box alone: the flag is false.
+   * The box, as a tier's condition. `OR false` never changes which dogs match.
    *
-   * It is there for the plan Postgres keeps after a few runs of a prepared
-   * statement, made without looking at the values. That plan guesses a box holds
-   * about one user, so in a city it looks up thousands of dogs one at a time.
-   * With a flag it cannot rule out, it has to expect half the table, which costs
-   * more than planning for the real box, so Postgres keeps doing that instead.
+   * After five runs of a prepared statement Postgres may settle on one plan
+   * made without the values. Blind, it guesses a box holds one user and looks
+   * up every dog in a city one at a time. A flag it cannot see is false makes
+   * that plan cost half the table, so it keeps planning for the real box, where
+   * the flag folds away. The bounds could be written into the SQL instead, but
+   * then every person is a new statement and pays a second round trip for it.
+   * The warm connection test fails without this.
    */
   static #buildRadiusCondition(radiusKm: number, viewer: PlacedViewer) {
     return Prisma.sql`(${SuggestionService.#buildBoundingBox(radiusKm, viewer)} OR ${false}::boolean)`;
@@ -368,7 +370,7 @@ export class SuggestionService {
     excludeIds,
     limit,
     preferences,
-    radiusKm,
+    radius,
     rungs,
     swipeHistory,
   }: {
@@ -376,7 +378,7 @@ export class SuggestionService {
     excludeIds: string[];
     limit: number;
     preferences: Sql;
-    radiusKm?: number;
+    radius?: Plan["radius"];
     rungs?: readonly number[];
     swipeHistory: Sql;
   }) {
@@ -399,13 +401,14 @@ export class SuggestionService {
         ? Prisma.sql`AND "Dog"."id" NOT IN (${Prisma.join(excludeIds)})`
         : Prisma.empty;
 
-    // Measured on the distance the query already has. The box in `preferences`
-    // is what narrows the scan; repeating the exact test there made the planner
-    // expect a handful of dogs and look every one of them up on its own.
-    const radiusCondition =
-      radiusKm === undefined
-        ? Prisma.empty
-        : Prisma.sql`WHERE "subquery"."distance" <= ${radiusKm}::float8`;
+    // The exact test sits outside the scan the box narrows. Next to the box it
+    // made the planner expect a handful of dogs and look every one up alone.
+    const radiusCondition = radius
+      ? Prisma.sql`WHERE ST_DistanceSphere(
+            ST_MakePoint("subquery"."longitude", "subquery"."latitude"),
+            ST_MakePoint(${radius.viewer.longitude}::float8, ${radius.viewer.latitude}::float8)
+          ) / 1000 <= ${radius.km}::float8`
+      : Prisma.empty;
 
     return prisma.$queryRaw<DogSafeSchema[]>`
     /* Everything the app shows, read only for the dogs on the page */
@@ -445,10 +448,10 @@ export class SuggestionService {
       ) AS "images",
       "page"."distance",
       /* Create a JSON object for the dogs user */
-      json_build_object('plan', "User"."plan") AS "user"
+      json_build_object('plan', "page"."plan") AS "user"
     FROM (
       /* Walk the dogs in order and stop at the limit */
-      SELECT "ranked"."id", "ranked"."distance", "ranked"."place"
+      SELECT "ranked"."id", "ranked"."distance", "ranked"."plan", "ranked"."place"
       FROM (
         /* Radius rung when widening, then priority, then how close, then who
            was here most recently. The id only settles exact ties, which used
@@ -456,6 +459,7 @@ export class SuggestionService {
         SELECT
           "subquery"."id",
           "subquery"."distance",
+          "subquery"."plan",
           ROW_NUMBER() OVER (
             ORDER BY ${rungOrder}priority DESC, ${SuggestionService.#clusterizedDistancesSql} ASC, "lastActiveAt" DESC NULLS LAST, "subquery"."id" ASC
           ) AS "place"
@@ -463,6 +467,9 @@ export class SuggestionService {
           SELECT
             "Dog"."id",
             "User"."lastActiveAt" AS "lastActiveAt",
+            "User"."latitude",
+            "User"."longitude",
+            "User"."plan",
             /* Calculate the distance between the user and the dog */
             CASE
               WHEN "User"."latitude" IS NULL OR "User"."longitude" IS NULL OR "MainUser"."latitude" IS NULL OR "MainUser"."longitude" IS NULL THEN NULL
@@ -519,7 +526,6 @@ export class SuggestionService {
       LIMIT ${limit}
     ) AS "page"
     JOIN "Dog" ON "Dog"."id" = "page"."id"
-    JOIN "User" ON "User"."id" = "Dog"."userId"
     LEFT JOIN "Breed" ON "Breed"."id" = "Dog"."breedId"
     ORDER BY "page"."place" ASC
   `;
@@ -739,7 +745,7 @@ export class SuggestionService {
         excludeIds,
         limit: remaining,
         preferences: plan.preferences,
-        radiusKm: plan.radiusKm,
+        radius: plan.radius,
         rungs: plan.rungs,
         swipeHistory: plan.swipeHistory,
       });
@@ -826,9 +832,9 @@ export class SuggestionService {
               placedViewer,
             ),
           ];
-    const radiusKm =
+    const radius =
       placedViewer && preferredRadiusKm !== null
-        ? preferredRadiusKm
+        ? { km: preferredRadiusKm, viewer: placedViewer }
         : undefined;
 
     const unswiped = SuggestionService.#buildUnswipedCondition(dog);
@@ -860,7 +866,7 @@ export class SuggestionService {
                   placedViewer,
                 ),
               ]),
-              radiusKm: widestRung,
+              radius: { km: widestRung, viewer: placedViewer },
               rungs,
               step: { km: widestRung },
               swipeHistory: unswiped,
@@ -884,7 +890,7 @@ export class SuggestionService {
           ...attributeConditions,
           ...radiusConditions,
         ]),
-        radiusKm,
+        radius,
         swipeHistory: unswiped,
         tier: "primary",
       },
@@ -894,7 +900,7 @@ export class SuggestionService {
           ...attributeConditions,
           ...radiusConditions,
         ]),
-        radiusKm,
+        radius,
         swipeHistory: unswiped,
         tier: "same_gender",
       },
@@ -904,7 +910,7 @@ export class SuggestionService {
           ...attributeConditions,
           ...radiusConditions,
         ]),
-        radiusKm,
+        radius,
         swipeHistory: recycled,
         tier: "recycled_pass",
       },
