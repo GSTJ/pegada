@@ -78,39 +78,36 @@ export const deleteItem =
   };
 
 /**
- * The widest an uploaded photo gets. Profile photos are shown full-bleed on a
- * phone, where 1080 physical pixels across is already as sharp as the screen
- * can draw it, so anything above it is bytes on the user's data plan (twice:
- * the upload, and every card that later downloads it) for no visible gain.
+ * The box an uploaded photo keeps covering. The swipe card is tall and fills
+ * itself with the photo (cover), so a photo short of this on either side gets
+ * enlarged on screen. iOS only crops to a square, which makes the height the
+ * side that matters there. Pixels past the box are bytes on the user's data
+ * plan (the upload, then every card that downloads it).
  */
-export const MAX_UPLOAD_WIDTH = 1080;
-
-/**
- * The tallest it gets: a 9:16 crop at {@link MAX_UPLOAD_WIDTH} is exactly
- * this, so the shape the picker produces is untouched, and only an unusually
- * tall image has its long edge brought down.
- */
-export const MAX_UPLOAD_HEIGHT = 1920;
+export const COVER_WIDTH = 1080;
+export const COVER_HEIGHT = 1920;
 
 type ImageSize = { width: number; height: number };
 
 /**
- * The resize, if any, that brings a photo inside the upload limits while
- * keeping its aspect ratio: giving `manipulateAsync` one side lets it work out
- * the other. A photo already inside the limits gets no action at all, because
- * a resize also scales UP and would soften a small image for nothing.
+ * The resize, if any, that shrinks a photo as far as it can go while still
+ * covering the box, keeping its aspect ratio: giving `manipulateAsync` one side
+ * lets it work out the other. A photo with a side already at or under the box
+ * gets no action at all, because a resize also scales UP and would soften a
+ * small image for nothing.
  */
 export const getResizeActions = (size: ImageSize | undefined) => {
   if (!size || !(size.width > 0) || !(size.height > 0)) return [];
 
-  if (size.width <= MAX_UPLOAD_WIDTH && size.height <= MAX_UPLOAD_HEIGHT) {
-    return [];
-  }
+  const widthScale = COVER_WIDTH / size.width;
+  const heightScale = COVER_HEIGHT / size.height;
 
-  // Whichever limit is exceeded by the larger factor is the one that binds.
-  return size.width / MAX_UPLOAD_WIDTH >= size.height / MAX_UPLOAD_HEIGHT
-    ? [{ resize: { width: MAX_UPLOAD_WIDTH } }]
-    : [{ resize: { height: MAX_UPLOAD_HEIGHT } }];
+  if (widthScale >= 1 || heightScale >= 1) return [];
+
+  // The larger scale is the one that still covers both sides.
+  return widthScale >= heightScale
+    ? [{ resize: { width: COVER_WIDTH } }]
+    : [{ resize: { height: COVER_HEIGHT } }];
 };
 
 /** Reads the header only, not the pixels. Unknown size is `undefined`. */
@@ -302,7 +299,7 @@ export class ProfileImageUploadError extends Error {
  * the Maestro placeholder skip affordance (`shouldOfferMaestroPlaceholder`).
  *
  * Steps:
- *   1. compress — resize to at most 1080px wide, re-encode to WEBP @ 0.8
+ *   1. compress — shrink to just cover 1080x1920, re-encode to WEBP @ 0.8
  *   2. presign — send the exact byte length and request an upload descriptor:
  *      method, url, headers, and the object's canonical public URL
  *   3. upload — send the bytes exactly as the descriptor says, via

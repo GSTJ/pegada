@@ -64,12 +64,7 @@ jest.mock<Record<string, unknown>>("@/services/get-mime-type", () => ({
   getMimeType: () => "image/webp",
 }));
 
-import {
-  compressImage,
-  getResizeActions,
-  MAX_UPLOAD_HEIGHT,
-  MAX_UPLOAD_WIDTH,
-} from ".";
+import { compressImage, getResizeActions } from ".";
 
 beforeEach(() => {
   mockManipulate.mockClear();
@@ -77,30 +72,35 @@ beforeEach(() => {
 });
 
 describe("getResizeActions", () => {
-  it("brings a 12MP landscape photo down to 1080 wide", () => {
+  it("keeps a square iPhone crop tall enough for the card", () => {
+    // 3024x3024 comes out at 1920x1920.
+    expect(getResizeActions({ width: 3024, height: 3024 })).toStrictEqual([
+      { resize: { height: 1920 } },
+    ]);
+  });
+
+  it("brings a 12MP landscape photo down to 1920 tall", () => {
+    // 4000x3000 comes out at 2560x1920.
     expect(getResizeActions({ width: 4000, height: 3000 })).toStrictEqual([
-      { resize: { width: MAX_UPLOAD_WIDTH } },
+      { resize: { height: 1920 } },
     ]);
   });
 
-  it("brings a 12MP 9:16 crop down to 1080 wide, which fits the height too", () => {
+  it("brings a 12MP 9:16 crop down to 1080x1920", () => {
     expect(getResizeActions({ width: 2268, height: 4032 })).toStrictEqual([
-      { resize: { width: MAX_UPLOAD_WIDTH } },
-    ]);
-  });
-
-  it("constrains the long edge of a very tall image instead", () => {
-    // 1000 wide is inside the width limit; 3000 tall is not.
-    expect(getResizeActions({ width: 1000, height: 3000 })).toStrictEqual([
-      { resize: { height: MAX_UPLOAD_HEIGHT } },
+      { resize: { width: 1080 } },
     ]);
   });
 
   it.each([
+    { width: 1000, height: 3000 },
+    { width: 3000, height: 1000 },
+    { width: 1920, height: 1920 },
     { width: 1080, height: 1920 },
+    { width: 1080, height: 1080 },
     { width: 800, height: 600 },
     { width: 1, height: 1 },
-  ])("leaves %p alone, because a resize would only upscale", (size) => {
+  ])("never upscales or narrows past the card (%p)", (size) => {
     expect(getResizeActions(size)).toStrictEqual([]);
   });
 
@@ -121,7 +121,7 @@ describe("compressImage", () => {
 
     expect(mockManipulate).toHaveBeenCalledWith(
       "file:///big.jpg",
-      [{ resize: { width: 1080 } }],
+      [{ resize: { height: 1920 } }],
       { format: "webp", compress: 0.8 },
     );
   });
