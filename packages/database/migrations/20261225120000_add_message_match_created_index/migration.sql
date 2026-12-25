@@ -1,0 +1,36 @@
+-- A chat page and the 5 s chat poll read one match, newest first, a few at a
+-- time (packages/api/src/services/message-service.ts):
+--
+--   WHERE "matchId" = ? [AND "createdAt" </> ?] ORDER BY "createdAt" DESC LIMIT ?
+--
+-- With only "Message_matchId_idx" the planner reads every message of the match
+-- and sorts, even when a poll has nothing new to return. Ascending on purpose:
+-- a backward scan of this index serves the DESC order.
+--
+-- "Message_matchId_idx" is a left prefix of this one and stays anyway. It
+-- deduplicates to a fraction of the size, and `match.getAll` counts and reads
+-- messages by "matchId" alone, which costs more pages on the wider index.
+--
+-- ┌─────────────────────────────────────────────────────────────────────────┐
+-- │ OPERATIONAL NOTE -- READ BEFORE DEPLOYING TO PRODUCTION                  │
+-- │                                                                         │
+-- │ This is a plain (non-CONCURRENT) CREATE INDEX, so it holds a SHARE lock  │
+-- │ on "Message" for the duration of the build: reads continue, WRITES       │
+-- │ BLOCK. That is a blink at the current size of the table, and it scales   │
+-- │ with it.                                                                 │
+-- │                                                                         │
+-- │ CONCURRENTLY is not an option inside a migration: `prisma migrate`       │
+-- │ wraps the file in a transaction and Postgres rejects CREATE INDEX        │
+-- │ CONCURRENTLY there (SQLSTATE 25001). If the write pause is unacceptable, │
+-- │ build it by hand first --                                                │
+-- │                                                                         │
+-- │   CREATE INDEX CONCURRENTLY "message_matchid_createdat_idx"              │
+-- │     ON "Message" ("matchId", "createdAt");                               │
+-- │                                                                         │
+-- │ -- and the IF NOT EXISTS below turns this migration into a no-op. If a   │
+-- │ CONCURRENTLY build is interrupted it leaves an INVALID index that        │
+-- │ IF NOT EXISTS will happily skip, so check                                │
+-- │ `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;`        │
+-- │ before relying on it.                                                    │
+-- └─────────────────────────────────────────────────────────────────────────┘
+CREATE INDEX IF NOT EXISTS "message_matchid_createdat_idx" ON "Message" ("matchId", "createdAt");
