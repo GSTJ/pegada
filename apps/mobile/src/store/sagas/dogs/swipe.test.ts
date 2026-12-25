@@ -383,6 +383,22 @@ describe("the next page of the deck", () => {
     task.cancel();
     jest.useRealTimers();
   });
+
+  it("is asked for again by the swipe after one that failed", async () => {
+    const { store, swipeTopCards, task } = await openDeck();
+    mockDeckQuery.mockRejectedValueOnce(new Error("Network request failed"));
+
+    await swipeTopCards(12);
+
+    expect(store.getState().dogs.request.error).toBeDefined();
+
+    await swipeTopCards(1);
+
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+    expect(store.getState().dogs.request.error).toBeUndefined();
+
+    task.cancel();
+  });
 });
 
 describe("the Likes tab", () => {
