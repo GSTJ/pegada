@@ -12,6 +12,16 @@ export type LikedDog = Extract<
 /** Every page of the list shares one cache entry, keyed by this empty input. */
 export const LIKES_INPUT = {} as const;
 
+/** Past this the tab badge reads "99+". */
+export const MAX_BADGE = 99;
+
+/**
+ * The badge only needs to know whether there are more than `MAX_BADGE`, so the
+ * server can stop counting one past it instead of walking thousands of likes
+ * once a minute.
+ */
+export const LIKES_COUNT_INPUT = { max: MAX_BADGE + 1 } as const;
+
 const COUNT_REFRESH_MS = 60_000;
 
 const likesQueryOptions = {
@@ -35,7 +45,7 @@ export const useSuspenseLikesReceived = () =>
  * so a slow count cannot blank the tab bar.
  */
 export const useLikesCount = () =>
-  api.likes.count.useQuery(undefined, {
+  api.likes.count.useQuery(LIKES_COUNT_INPUT, {
     staleTime: COUNT_REFRESH_MS / 4,
     refetchInterval: (query) =>
       // A failure here (no dog profile yet, offline) must not turn into a poll
@@ -79,8 +89,14 @@ export const removeDogFromLikes = <PageParam>(
   };
 };
 
-/** The badge count with one dog answered, until the refetch confirms it. */
+/**
+ * The badge count with one dog answered, until the refetch confirms it. Past
+ * `MAX_BADGE` the number only means "at least this many", so it stays put:
+ * taking one off would flash "99" at someone who has hundreds waiting.
+ */
 export const removeDogFromCount = <Count extends { count: number }>(
   data: Count | undefined,
 ): Count | undefined =>
-  data ? { ...data, count: Math.max(0, data.count - 1) } : data;
+  data && data.count <= MAX_BADGE
+    ? { ...data, count: Math.max(0, data.count - 1) }
+    : data;

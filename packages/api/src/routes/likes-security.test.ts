@@ -122,6 +122,18 @@ it("gives a free user the badge count and only the count", async () => {
   });
 });
 
+it("stops counting at the max the app asks for, and only then", async () => {
+  const { me } = await seedLikes(PlanType.FREE, 3);
+  const { likes } = callerFor(me.user.id);
+
+  await expect(likes.count({ max: 2 })).resolves.toStrictEqual({ count: 2 });
+  // Builds that send nothing keep the exact number.
+  await expect(likes.count()).resolves.toStrictEqual({ count: 3 });
+  await expect(likes.count({ max: 0 })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+  });
+});
+
 it("rejects an anonymous caller on the count", async () => {
   const caller = appRouter.createCaller(
     createInnerTRPCContext({ session: null }),
@@ -202,9 +214,12 @@ it("clears the row when a premium user passes", async () => {
 it("rejects a malformed cursor", async () => {
   const { me } = await seedLikes(PlanType.PREMIUM, 1);
 
-  await expect(
-    callerFor(me.user.id).likes.received({ cursor: "not a cursor" }),
-  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  for (const cursor of ["not a cursor", "1:abc:many", "1:abc:3:4"]) {
+    // eslint-disable-next-line no-await-in-loop
+    await expect(
+      callerFor(me.user.id).likes.received({ cursor }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  }
 });
 
 it("asks a user without a dog to make a profile", async () => {
