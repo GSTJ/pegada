@@ -1,6 +1,8 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import * as React from "react";
 import { AppState } from "react-native";
+
+import { useFocusEffect } from "expo-router";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDispatch, useSelector } from "react-redux";
@@ -110,6 +112,13 @@ const Matches = () => {
       appStateSubscription.remove();
     };
   }, [dispatch]);
+
+  // Closing a match screen lands here, which is when the next one can show.
+  useFocusEffect(
+    useCallback(() => {
+      dispatch(Actions.swipe.deckFocused());
+    }, [dispatch]),
+  );
 
   return (
     <Container

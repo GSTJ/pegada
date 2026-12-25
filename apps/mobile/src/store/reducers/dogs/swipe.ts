@@ -30,6 +30,12 @@ type IInitialState = {
      * back button waits for it to clear on success or failure.
      */
     pendingSwipeId?: string;
+    /**
+     * Cards swiped before `lastCardId` that the server has not answered yet,
+     * kept so a swipe that fails can put its card back. A refetch forgets them:
+     * the new deck brings back any dog the server never heard about.
+     */
+    unansweredCards: SwipeDog[];
     /** The free like allowance the server enforced when it last said no. */
     likeLimit?: number;
     likeLimitResetAt?: Date;
@@ -56,6 +62,7 @@ export const initialState: IInitialState = {
     hasMore: true,
     lastCardId: undefined,
     pendingSwipeId: undefined,
+    unansweredCards: [],
     likeLimit: undefined,
     likeLimitResetAt: undefined,
     remainingLikes: undefined,
@@ -68,8 +75,8 @@ let quotaSeq = 0;
 
 /**
  * Numbers a read of the allowance at the moment it is asked for. A slow answer
- * to an older read must not overwrite a newer one, which is what `takeLatest`
- * leaves open when it drops a swipe halfway through.
+ * to an older read must not overwrite a newer one, and swipes made in a row can
+ * be answered in any order.
  */
 export const nextQuotaSeq = () => {
   quotaSeq += 1;
@@ -86,6 +93,8 @@ export enum SwipeAction {
   RemoveCard = "REMOVE_CARD",
   LoadRemainingLikes = "LOAD_REMAINING_LIKES",
   RemainingLikesUpdated = "REMAINING_LIKES_UPDATED",
+  MatchFound = "MATCH_FOUND",
+  DeckFocused = "DECK_FOCUSED",
 }
 
 const asyncActions = createAsyncAction(
@@ -94,8 +103,15 @@ const asyncActions = createAsyncAction(
   SwipeAction.SwipeDogFailure,
 )<
   { id: string; swipeType: Swipe },
-  undefined,
-  { likeLimit?: number; likeLimitResetAt?: Date }
+  { id: string },
+  {
+    /** Absent when there is no card to bring back. */
+    id?: string;
+    likeLimit?: number;
+    likeLimitResetAt?: Date;
+    /** From `nextQuotaSeq`, for a limit failure. */
+    seq?: number;
+  }
 >();
 
 /** The server took the swipe on `id` back, so its card can come back. */
@@ -127,6 +143,15 @@ const remainingLikesUpdated = createAction(SwipeAction.RemainingLikesUpdated)<{
   seq?: number;
 }>();
 
+/** A swipe made a match, which gets its own screen. */
+const matchFound = createAction(SwipeAction.MatchFound)<{
+  matchDogId: string;
+  matchId: string;
+}>();
+
+/** The deck is in front again, so a match that was waiting can be shown. */
+const deckFocused = createAction(SwipeAction.DeckFocused)();
+
 export const Actions = {
   ...asyncActions,
   swipeBack,
@@ -135,14 +160,23 @@ export const Actions = {
   removeCard,
   loadRemainingLikes,
   remainingLikesUpdated,
+  matchFound,
+  deckFocused,
 };
+
+/**
+ * Where the card of an older swipe that failed goes back in: behind the last
+ * one swiped, the one on top and the one showing under it, so nothing on screen
+ * changes while a card is being dragged.
+ */
+const PUT_BACK_INDEX = 3;
 
 const swipeUserRequest = (
   state: typeof initialState,
   { payload }: ActionType<typeof Actions.request>,
 ) =>
   produce(state, (draft) => {
-    const { lastCardId } = draft.config;
+    const { lastCardId, pendingSwipeId } = draft.config;
     const { data: dogs } = draft.request;
 
     const lastCardIndex = dogs.findIndex((dog) => dog.id === lastCardId);
@@ -150,7 +184,11 @@ const swipeUserRequest = (
     // we shouldn't ever discard the current dog
     // this way we are able to 'go back' and avoid flickering issues
     if (lastCardIndex !== -1) {
-      draft.request.data.splice(lastCardIndex, 1);
+      const [lastCard] = draft.request.data.splice(lastCardIndex, 1);
+
+      if (lastCard && lastCard.id === pendingSwipeId) {
+        draft.config.unansweredCards.push(lastCard);
+      }
     }
 
     draft.config.lastCardId = payload.id;
@@ -159,10 +197,21 @@ const swipeUserRequest = (
     return draft;
   });
 
-const swipeUserSuccess = (state = initialState) =>
+const swipeUserSuccess = (
+  state: typeof initialState,
+  { payload }: ActionType<typeof asyncActions.success>,
+) =>
   produce(state, (draft) => {
-    draft.config.likeLimitResetAt = undefined;
-    draft.config.pendingSwipeId = undefined;
+    draft.config.unansweredCards = draft.config.unansweredCards.filter(
+      (card) => card.id !== payload.id,
+    );
+
+    // An older swipe says nothing about the newest one, nor about the limit: it
+    // may have gone through right before the like that was refused.
+    if (draft.config.pendingSwipeId === payload.id) {
+      draft.config.likeLimitResetAt = undefined;
+      draft.config.pendingSwipeId = undefined;
+    }
 
     return draft;
   });
@@ -172,15 +221,32 @@ const swipeUserError = (
   { payload }: ActionType<typeof asyncActions.failure>,
 ) =>
   produce(state, (draft) => {
-    draft.config.likeLimit = payload.likeLimit;
-    draft.config.likeLimitResetAt = payload.likeLimitResetAt;
+    const { config, request } = draft;
 
-    // A limit failure is the server saying there is nothing left.
-    if (payload.likeLimitResetAt) draft.config.remainingLikes = 0;
+    // A limit failure is the server saying there is nothing left. Any other
+    // failure says nothing about the limit.
+    if (payload.likeLimitResetAt) {
+      config.likeLimit = payload.likeLimit;
+      config.likeLimitResetAt = payload.likeLimitResetAt;
+      config.remainingLikes = 0;
+      config.remainingLikesSeq = payload.seq;
+    }
 
     // We should return to the last dog if we have a failure
-    draft.config.lastCardId = undefined;
-    draft.config.pendingSwipeId = undefined;
+    if (config.lastCardId === payload.id) config.lastCardId = undefined;
+    if (config.pendingSwipeId === payload.id) config.pendingSwipeId = undefined;
+
+    // An older dog is no longer in the deck, so its card is put back, unless a
+    // new page already brought it.
+    const card = config.unansweredCards.find((dog) => dog.id === payload.id);
+    if (!card) return draft;
+
+    config.unansweredCards = config.unansweredCards.filter(
+      (dog) => dog.id !== payload.id,
+    );
+    if (!request.data.some((dog) => dog.id === payload.id)) {
+      request.data.splice(PUT_BACK_INDEX, 0, card);
+    }
 
     return draft;
   });
@@ -198,6 +264,9 @@ const removeCardHandler = (
 ) =>
   produce(state, (draft) => {
     draft.request.data = draft.request.data.filter(
+      (dog) => dog.id !== payload.id,
+    );
+    draft.config.unansweredCards = draft.config.unansweredCards.filter(
       (dog) => dog.id !== payload.id,
     );
 

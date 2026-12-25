@@ -140,13 +140,19 @@ describe("the rewind", () => {
 
     expect(pending.dogs.config.pendingSwipeId).toBe("dog-1");
 
-    const settled = rootReducer(pending, Actions.dogs.swipe.success());
+    const settled = rootReducer(
+      pending,
+      Actions.dogs.swipe.success({ id: "dog-1" }),
+    );
 
     expect(settled.dogs.config.pendingSwipeId).toBeUndefined();
   });
 
   it("clears the pending swipe when it fails", () => {
-    const failed = rootReducer(swiped("dog-1"), Actions.dogs.swipe.failure({}));
+    const failed = rootReducer(
+      swiped("dog-1"),
+      Actions.dogs.swipe.failure({ id: "dog-1" }),
+    );
 
     expect(failed.dogs.config.pendingSwipeId).toBeUndefined();
     expect(failed.dogs.config.lastCardId).toBeUndefined();
