@@ -79,3 +79,27 @@ Android takes the same `return std::nullopt` iOS ships today, which leaves a
 string `transformOrigin` unparsed on both platforms. Drop the patch once
 react-native ships the function and unistyles gates it on a version rather than
 on a header.
+
+# react-native-worklets Patch (0.8.3)
+
+Android only. The UI runtime asks for a new frame on every frame, for ever.
+`WorkletsModule` implements `LifecycleEventListener` and pauses that loop in
+`onHostPause`, but nothing ever registers it as a listener. So with the app in
+the background or the screen locked, the main thread kept waking up on every
+vsync until Android froze the process, and with the screen locked over the app
+Android does not freeze it.
+
+The patch is upstream
+[#10196](https://github.com/software-mansion/react-native-reanimated/pull/10196)
+moved from Kotlin to the Java this version still uses: register in
+`initialize`, unregister in `invalidate`, both under one lock with the pause and
+the resume. React Native's own `JavaTimerManager` stops JS timers on the same
+two events, and `addLifecycleEventListener` replays the resume to a module that
+registers late, so a reload cannot leave the loop stopped.
+
+Only `src/no-networking` is patched because that is the copy that gets compiled.
+Turning on worklets' `FETCH_PREVIEW_ENABLED` flag switches to `src/networking`,
+which would need the same change.
+
+Drop it on worklets 0.10.4 or newer, which ships the fix. Reanimated 4.3.x only
+accepts worklets 0.8.x, so that comes with the next Reanimated minor.
