@@ -372,18 +372,20 @@ export class SuggestionService {
     swipeHistory: Sql;
   }) {
     // The nearest rung first, whatever the rest of the order says. The last
-    // rung is everything past the one before it.
-    const rungOrder = rungs
-      ? Prisma.sql`CASE ${Prisma.join(
-          rungs
-            .slice(0, -1)
-            .map(
-              (rungKm, index) =>
-                Prisma.sql`WHEN "subquery"."distance" <= ${rungKm} THEN ${index}`,
-            ),
-          " ",
-        )} ELSE ${rungs.length - 1} END ASC, `
-      : Prisma.empty;
+    // rung is everything past the one before it, so a single rung has nothing to
+    // order, and `Prisma.join` throws on the empty list it would leave.
+    const rungOrder =
+      rungs && rungs.length > 1
+        ? Prisma.sql`CASE ${Prisma.join(
+            rungs
+              .slice(0, -1)
+              .map(
+                (rungKm, index) =>
+                  Prisma.sql`WHEN "subquery"."distance" <= ${rungKm} THEN ${index}`,
+              ),
+            " ",
+          )} ELSE ${rungs.length - 1} END ASC, `
+        : Prisma.empty;
 
     const notInCondition =
       excludeIds.length > 0

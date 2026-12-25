@@ -1248,6 +1248,36 @@ describe("SuggestionService radius steps", () => {
     });
   });
 
+  // From 100 km up, 300 is the only rung left, which leaves nothing to order.
+  // Both ends of the range the slider can produce that for.
+  describe("a radius with a single step left", () => {
+    test.each([100, 294])(
+      "a %i km preference widens to 300 km on a short deck",
+      async (preferredMaxDistance) => {
+        const { dog } = await viewer({ preferredMaxDistance });
+        const near = await female(km(10));
+        const widened = await female(km(298));
+        const queries = jest.spyOn(prisma, "$queryRaw");
+
+        const { items } = await SuggestionService.getDeck(dog, LIMIT, []);
+
+        expect(items.map(({ id }) => id)).toEqual([
+          near.dog.id,
+          widened.dog.id,
+        ]);
+        expect(items.map(({ deckTier }) => deckTier)).toEqual([
+          "primary",
+          "beyond_radius",
+        ]);
+        expect(lastDeckServed()).toMatchObject({ radius_step_km: 300 });
+        // Primary, the 300 km step, the unbounded step, the two fallbacks and
+        // the supply probe.
+        expect(queries).toHaveBeenCalledTimes(6);
+        queries.mockRestore();
+      },
+    );
+  });
+
   describe("dogs with no location", () => {
     test("are not inside anyone's radius, but still turn up last, with no radius left", async () => {
       const { dog } = await viewer();
