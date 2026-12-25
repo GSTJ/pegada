@@ -12,6 +12,7 @@ import { httpBatchLink } from "@trpc/client";
 import { createTRPCReact } from "@trpc/react-query";
 import superjson from "superjson";
 
+import { matchListLink } from "@/contexts/match-list-link";
 import { setTrcpContext } from "@/contexts/trcp-context";
 import i18n from "@/i18n";
 import { config } from "@/services/config";
@@ -63,6 +64,7 @@ const fetchWithTimeout = async (url: string, options: RequestInit) => {
 
 export const trpcQueryClient = api.createClient({
   links: [
+    matchListLink,
     httpBatchLink({
       url: `${config.API_URL}/trpc`,
       transformer: superjson,

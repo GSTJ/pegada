@@ -21,6 +21,11 @@ export const signedUploadInputSchema = z.object({
   contentType: z.literal("image/webp"),
 });
 
+/** The list the client already holds, or nothing when it holds none. */
+export const matchListPollInputSchema = z.object({
+  fingerprint: z.string().max(64).optional(),
+});
+
 export const messageListInputSchema = z.object({
   matchId: recordIdSchema,
   limit: z.coerce.number().int().min(1).max(100).optional().default(10),
