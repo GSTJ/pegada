@@ -4,9 +4,21 @@ import type { Unsubscribable } from "@trpc/server/observable";
 
 import { observable } from "@trpc/server/observable";
 
-type HeldList = {
-  fingerprint: string;
-  matches: RouterOutputs["match"]["getAll"];
+type Session = {
+  /** The last list the server sent, and its name for it. */
+  held?: { fingerprint: string; matches: RouterOutputs["match"]["getAll"] };
+  /** The server is older than `getAllIfChanged`, so stop asking for it. */
+  isServerOlder?: boolean;
+};
+
+let session: Session = {};
+
+/**
+ * Drops the list with the account it belongs to. A poll still on its way at
+ * logout writes to the session it started in, which nothing reads any more.
+ */
+export const forgetMatchList = () => {
+  session = {};
 };
 
 /**
@@ -26,18 +38,15 @@ type HeldList = {
  * - "Unchanged" hands back that same object. New `Date`s would look like new
  *   data to React Query and re-render every row.
  */
-export const matchListLink: TRPCLink<AppRouter> = () => {
-  // Outliving a logout is harmless: the server only calls it unchanged for the
-  // next account if that account's list is identical.
-  let held: HeldList | undefined;
-  let isSupported = true;
-
-  return ({ op, next }) => {
-    if (op.path !== "match.getAll" || !isSupported) return next(op);
+export const matchListLink: TRPCLink<AppRouter> =
+  () =>
+  ({ op, next }) => {
+    const current = session;
+    if (op.path !== "match.getAll" || current.isServerOlder) return next(op);
 
     return observable((observer) => {
       // Two fetches can overlap, so each one answers from the list it named.
-      const sent = held;
+      const sent = current.held;
       let fallback: Unsubscribable | undefined;
 
       const request = next({
@@ -48,7 +57,7 @@ export const matchListLink: TRPCLink<AppRouter> = () => {
         next: ({ context, result }) => {
           const answer =
             result.data as RouterOutputs["match"]["getAllIfChanged"];
-          if (answer.changed) held = answer;
+          if (answer.changed) current.held = answer;
 
           const data = answer.changed ? answer.matches : sent?.matches;
           observer.next({ context, result: { type: "data", data } });
@@ -62,8 +71,8 @@ export const matchListLink: TRPCLink<AppRouter> = () => {
 
           // A server from before this procedure existed: an update can reach
           // the phone first, and a release can be rolled back. Ask the old way
-          // until the next launch.
-          isSupported = false;
+          // for the rest of the session.
+          current.isServerOlder = true;
           fallback = next(op).subscribe(observer);
         },
         complete: () => observer.complete(),
@@ -75,4 +84,3 @@ export const matchListLink: TRPCLink<AppRouter> = () => {
       };
     });
   };
-};

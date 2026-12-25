@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 
+import { forgetMatchList } from "@/contexts/match-list-link";
 import { analytics } from "@/services/analytics";
 import { sendError } from "@/services/error-tracking";
 import { payments } from "@/services/payments";
@@ -40,6 +41,7 @@ export const logout = async () => {
     // leave the previous account's cached plan, dog and matches for the next
     // person to sign in on this device.
     queryClient.clear();
+    forgetMatchList();
 
     // In `finally` because `payments.logOut()` above throws when RevenueCat is
     // already anonymous, which is a normal state to log out from — and a reset
