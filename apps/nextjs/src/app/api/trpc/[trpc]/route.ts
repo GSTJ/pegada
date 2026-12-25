@@ -2,9 +2,12 @@ import type { Session } from "@pegada/api/trpc";
 
 import type { NextRequest } from "next/server";
 
+import { after } from "next/server";
+
 import { appRouter, createTRPCContext } from "@pegada/api";
 import { config } from "@pegada/api/shared/config";
 import { getSession } from "@pegada/api/trpc";
+import { prisma } from "@pegada/database";
 import { RequestHeaders } from "@pegada/shared/types/types";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 
@@ -31,15 +34,15 @@ export const OPTIONS = () => {
 const loggedOutRatelimit = createRateLimiter({ limit: 15, window: "30s" });
 
 const handleRatelimiter = async ({
+  procedures,
   req,
   session,
 }: {
+  procedures: string[];
   req: NextRequest;
   session: Session | null;
 }) => {
   const isLoggedIn = Boolean(session?.user.id);
-  // A batched call names every procedure in the path, comma separated.
-  const procedures = req.nextUrl.pathname.split("/").pop()?.split(",") ?? [];
 
   // We rate limit logged out users, and login for everyone: a token on the
   // request proves nothing about who is asking for a code, since the account
@@ -70,10 +73,25 @@ const handler = async (req: NextRequest) => {
     req.headers.get(RequestHeaders.Authorization) ?? "",
   );
 
-  const ratelimited = await handleRatelimiter({ req, session });
+  // A batched call names every procedure in the path, comma separated.
+  const procedures = req.nextUrl.pathname.split("/").pop()?.split(",") ?? [];
+
+  const ratelimited = await handleRatelimiter({ procedures, req, session });
 
   if (ratelimited) {
     return ratelimited;
+  }
+
+  // The database sleeps after 5 idle minutes and takes most of a second to
+  // wake. A signed-out app opens with `echo.get`, which runs no query, so wake
+  // it here, after the response, and it is up by the time the person asks for a
+  // sign-in code. The header check keeps crawlers and uptime checks out.
+  if (
+    !session &&
+    procedures.includes("echo.get") &&
+    req.headers.get(RequestHeaders.XAppVersion)
+  ) {
+    after(() => prisma.$queryRaw`SELECT 1`.catch(() => undefined));
   }
 
   const response = await fetchRequestHandler({
