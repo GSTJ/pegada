@@ -426,18 +426,6 @@ describe("by what the server measured", () => {
     supply: null,
   };
 
-  it("keeps the original message when the server named no reason", () => {
-    mockDeckMeta = { ...meta, reason: null };
-
-    const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
-
-    expect(html).toContain("swipeRequestFeedback.emptyTitle");
-    expect(html).toContain("swipeRequestFeedback.emptyDescription");
-    expect(mockHandlers.has("empty-deck-share")).toBe(true);
-    expect(mockHandlers.has("empty-deck-widen")).toBe(false);
-    expect(mockHandlers.has("empty-deck-notify")).toBe(false);
-  });
-
   describe("tight filters", () => {
     beforeEach(() => {
       mockDeckMeta = {

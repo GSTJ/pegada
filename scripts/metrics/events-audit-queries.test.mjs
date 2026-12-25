@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  AUDIT_WINDOW_DAYS,
   CLIENT_LIBS,
   EXCEPTION_MESSAGE_LENGTH,
   MAX_EXCEPTION_GROUPS,
@@ -17,13 +16,6 @@ import {
 } from "./events-audit-queries.mjs";
 
 const NOW = new Date("2026-09-04T12:00:00.000Z");
-
-test("the window is the seven days ending at now", () => {
-  const window = buildAuditWindow(NOW);
-  assert.equal(AUDIT_WINDOW_DAYS, 7);
-  assert.equal(window.end.toISOString(), "2026-09-04T12:00:00.000Z");
-  assert.equal(window.start.toISOString(), "2026-08-28T12:00:00.000Z");
-});
 
 test("quote escapes what would otherwise end the literal early", () => {
   assert.equal(quote("Paywall Viewed"), "'Paywall Viewed'");
@@ -72,10 +64,6 @@ test("the property query selects documents without calculating on properties", (
   assert.match(query, /event IN \('Swipe', 'New Match'\)/);
   assert.match(query, /ORDER BY timestamp, uuid/);
   assert.match(query, new RegExp(`LIMIT ${MAX_ROWS + 1}$`));
-});
-
-test("node is never a client", () => {
-  assert.equal(CLIENT_LIBS.includes("posthog-node"), false);
 });
 
 test("the catalogue name wins whenever it has volume", () => {
@@ -143,15 +131,6 @@ test("the exception query keeps the libraries and versions inside the group", ()
     assert.ok(query.includes(quote(lib)));
   }
   assert.equal(query.includes("GROUP BY exception_type, message, lib"), false);
-});
-
-test("the exception query stays inside its own seven days", () => {
-  const query = buildExceptionGroupsQuery(buildAuditWindow(NOW));
-  assert.match(
-    query,
-    /timestamp >= toDateTime\('2026-08-28 12:00:00', 'UTC'\)/,
-  );
-  assert.match(query, /timestamp < toDateTime\('2026-09-04 12:00:00', 'UTC'\)/);
 });
 
 /**

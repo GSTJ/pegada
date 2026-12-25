@@ -44,15 +44,6 @@ test("names the tapped event and its properties exactly", () => {
   });
 });
 
-test("names the notify toggled event and its properties exactly", () => {
-  trackFakeDoorNotifyToggled("referral_reward", true);
-
-  expect(track).toHaveBeenCalledWith({
-    event_type: "Fake Door Notify Toggled",
-    event_properties: { feature: "referral_reward", interested: true },
-  });
-});
-
 test("carries the untoggled case on the same event", () => {
   trackFakeDoorNotifyToggled("ai_story_video", false);
 

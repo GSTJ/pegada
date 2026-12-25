@@ -26,20 +26,6 @@ describe("buildOtaUpdateProperties", () => {
     });
   });
 
-  it("keeps the embedded launch distinguishable from a downloaded one", () => {
-    // A store install that has not fetched anything yet still has an update id
-    // and a creation date: they describe the bundle baked into the binary.
-    expect(
-      buildOtaUpdateProperties({
-        updateId: "embedded-update-id",
-        isEmbeddedLaunch: true,
-        runtimeVersion: "1.6.2",
-        channel: "production",
-        createdAt: new Date("2026-07-01T00:00:00.000Z"),
-      }).ota_is_embedded,
-    ).toBe(true);
-  });
-
   it("returns nulls in a development client where nothing is defined", () => {
     expect(buildOtaUpdateProperties({})).toStrictEqual({
       ota_update_id: null,

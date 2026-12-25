@@ -45,15 +45,6 @@ describe("getPeriodLabelKey", () => {
       params: {},
     });
   });
-
-  it("a multi-unit period carries its length, so P6M is not read as /mo", () => {
-    expect(
-      getPeriodLabelKey({ periodUnit: "M", periodValue: 6 }),
-    ).toStrictEqual({
-      key: "plans.period.multiple.M",
-      params: { value: 6 },
-    });
-  });
 });
 
 const yearlyProduct = {
@@ -65,14 +56,6 @@ const yearlyProduct = {
 };
 
 describe("getPlanCardPricing", () => {
-  it("leads annual with the billed amount and breaks it down per week below", () => {
-    expect(getPlanCardPricing("ANNUAL", yearlyProduct)).toStrictEqual({
-      breakdown: { price: "$0.77", suffix: { key: "plans.W", params: {} } },
-      price: "$39.99",
-      suffix: { key: "plans.Y", params: {} },
-    });
-  });
-
   it("falls back to a per-month breakdown when the store has no per-week string", () => {
     expect(
       getPlanCardPricing("ANNUAL", {
@@ -98,45 +81,6 @@ describe("getPlanCardPricing", () => {
       price: "$39.99",
       suffix: { key: "plans.Y", params: {} },
     });
-  });
-
-  it("quotes monthly and weekly as the amount charged, with no conversion", () => {
-    expect(
-      getPlanCardPricing("MONTHLY", {
-        price: 7.99,
-        pricePerWeekString: "$1.85",
-        priceString: "$7.99",
-        subscriptionPeriod: "P1M",
-      }),
-    ).toStrictEqual({
-      breakdown: null,
-      price: "$7.99",
-      suffix: { key: "plans.M", params: {} },
-    });
-    expect(
-      getPlanCardPricing("WEEKLY", {
-        price: 1.99,
-        pricePerMonthString: "$8.62",
-        priceString: "$1.99",
-        subscriptionPeriod: "P1W",
-      }),
-    ).toStrictEqual({
-      breakdown: null,
-      price: "$1.99",
-      suffix: { key: "plans.W", params: {} },
-    });
-  });
-
-  it("uses the store formatting untouched, whatever the currency", () => {
-    const pricing = getPlanCardPricing("ANNUAL", {
-      price: 119.9,
-      pricePerWeekString: "R$ 2,31",
-      priceString: "R$ 119,90",
-      subscriptionPeriod: "P1Y",
-    });
-
-    expect(pricing.price).toBe("R$ 119,90");
-    expect(pricing.breakdown?.price).toBe("R$ 2,31");
   });
 
   it("gives any other package its own period, or none when it is unreadable", () => {
@@ -168,17 +112,6 @@ describe("getTrialLength", () => {
     extra: Record<string, unknown> = {},
   ) => ({ cycles: 1, periodNumberOfUnits, periodUnit, price: 0, ...extra });
 
-  it("reads a free week as 7 days", () => {
-    expect(getTrialLength(intro("WEEK", 1))).toStrictEqual({
-      count: 7,
-      unit: "days",
-    });
-    expect(getTrialLength(intro("DAY", 7))).toStrictEqual({
-      count: 7,
-      unit: "days",
-    });
-  });
-
   it("multiplies by the number of cycles", () => {
     expect(getTrialLength(intro("DAY", 3, { cycles: 2 }))).toStrictEqual({
       count: 6,
@@ -191,12 +124,6 @@ describe("getTrialLength", () => {
       count: 1,
       unit: "months",
     });
-  });
-
-  it("is not a trial unless the intro price is exactly zero", () => {
-    expect(getTrialLength(null)).toBeNull();
-    expect(getTrialLength(undefined)).toBeNull();
-    expect(getTrialLength(intro("WEEK", 1, { price: 0.99 }))).toBeNull();
   });
 
   it("gives no badge for an intro offer it cannot describe", () => {

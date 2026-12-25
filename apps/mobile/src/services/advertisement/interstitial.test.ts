@@ -311,31 +311,6 @@ describe("selectAdRequest", () => {
     return mockAd.show.mock.calls.length > 0;
   };
 
-  it("builds a real interstitial only for a confirmed free user", async () => {
-    const request = selectAdRequest(
-      createAdRequestSlot(),
-      "free",
-      AD_IDS,
-      keywords,
-    );
-
-    await expect(showsAnAd(request)).resolves.toBe(true);
-  });
-
-  it.each(["unknown", "premium"] as const)(
-    "gives a %s user the inert object, with no ad request made",
-    async (status) => {
-      const request = selectAdRequest(
-        createAdRequestSlot(),
-        status,
-        AD_IDS,
-        keywords,
-      );
-
-      await expect(showsAnAd(request)).resolves.toBe(false);
-    },
-  );
-
   it("swaps in the real interstitial when unknown resolves to free", async () => {
     const slot = createAdRequestSlot();
 

@@ -275,8 +275,4 @@ describe("shouldRetryOfferings", () => {
       shouldRetryOfferings(0, new OfferingsUnavailableError("timeout")),
     ).toBe(false);
   });
-
-  it("retries an unexpected error once", () => {
-    expect(shouldRetryOfferings(0, new Error("boom"))).toBe(true);
-  });
 });

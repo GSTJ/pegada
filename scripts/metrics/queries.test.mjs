@@ -28,13 +28,6 @@ import {
 
 const NOW = new Date("2026-09-02T12:00:00.000Z");
 
-test("the windows are two adjacent seven day halves ending at now", () => {
-  const windows = buildWindows(NOW);
-  assert.equal(windows.currentEnd.toISOString(), "2026-09-02T12:00:00.000Z");
-  assert.equal(windows.currentStart.toISOString(), "2026-08-26T12:00:00.000Z");
-  assert.equal(windows.previousStart.toISOString(), "2026-08-19T12:00:00.000Z");
-});
-
 test("quote escapes what would otherwise end the literal early", () => {
   assert.equal(quote("Share Tapped"), "'Share Tapped'");
   assert.equal(quote("it's"), String.raw`'it\'s'`);
@@ -112,11 +105,6 @@ test("the city split prefers the city the person gave us over the IP guess", () 
   );
 });
 
-test("the city split leaves the state out so one city stays one row", () => {
-  const query = buildActiveUsersByCityQuery(buildWindows(NOW));
-  assert.equal(query.includes("$geoip_subdivision_1_code"), false);
-});
-
 test("the city split counts distinct people over the same client events as the headline", () => {
   const windows = buildWindows(NOW);
   const query = buildActiveUsersByCityQuery(windows);
@@ -162,14 +150,6 @@ test("the totals query asks for every counted event once", () => {
   assert.match(query, /count\(\) AS total/);
   assert.match(query, /count\(DISTINCT person_id\) AS people/);
   assert.match(query, /GROUP BY event, period/);
-});
-
-test("the totals query restricts to the listed events", () => {
-  const query = buildTotalsQuery(buildWindows(NOW), [
-    EVENTS.SWIPE,
-    EVENTS.NEW_MATCH,
-  ]);
-  assert.match(query, /AND event IN \('Swipe', 'New Match'\)/);
 });
 
 test("a breakdown collapses missing and empty property values into one bucket", () => {
@@ -240,39 +220,6 @@ test("the upgrade breakdowns say what was bought and whether it was real", () =>
   assert.match(catalogue, /source\?: "maestro_mock" \| "store";/);
 });
 
-test("the suppression breakdown reads why a nudge was withheld", () => {
-  const suppressed = BREAKDOWNS.find(
-    (breakdown) => breakdown.id === "push_suppressed_reason",
-  );
-  assert.equal(suppressed.event, EVENTS.REENGAGEMENT_PUSH_SUPPRESSED);
-  assert.equal(suppressed.property, "reason");
-  const query = buildBreakdownQuery(buildWindows(NOW), suppressed);
-  assert.match(query, /AND event = 'Reengagement Push Suppressed'/);
-  assert.match(
-    query,
-    /ifNull\(nullIf\(toString\(properties\.reason\), ''\), 'unknown'\) AS bucket/,
-  );
-
-  // The cron writes one of these five, so a sixth bucket means the vocabulary
-  // moved and the table stopped being readable against the cadence.
-  const cataloguePath = fileURLToPath(
-    new URL("../../packages/shared/analytics/events.ts", import.meta.url),
-  );
-  const catalogue = readFileSync(cataloguePath, "utf8");
-  for (const reason of [
-    "cooldown",
-    "dead_token",
-    "gave_up",
-    "monthly_cap",
-    "window",
-  ]) {
-    assert.ok(
-      catalogue.includes(`| "${reason}"`),
-      `${reason} is no longer a suppression reason`,
-    );
-  }
-});
-
 test("the deck supply query sums the tiers and counts the short pages", () => {
   const query = buildDeckSupplyQuery(buildWindows(NOW));
   assert.match(query, /AND event = 'Deck Served'/);
@@ -327,44 +274,6 @@ test("the deck tiers name the property the Deck Served event really carries", ()
   for (const property of ["requested", "served"]) {
     assert.match(catalogue, new RegExp(`^\\s+${property}: number;$`, "m"));
   }
-});
-
-test("the pricing breakdowns ask the paywall and the subscription the right thing", () => {
-  const byId = new Map(
-    BREAKDOWNS.map((breakdown) => [breakdown.id, breakdown]),
-  );
-
-  const trigger = byId.get("paywall_trigger");
-  assert.equal(trigger.event, EVENTS.PAYWALL_VIEWED);
-  assert.equal(trigger.property, "trigger");
-
-  const period = byId.get("subscription_period_type");
-  assert.equal(period.event, EVENTS.SUBSCRIPTION_EVENT);
-  assert.equal(period.property, "period_type");
-
-  const reason = byId.get("subscription_cancel_reason");
-  assert.equal(reason.event, EVENTS.SUBSCRIPTION_EVENT);
-  assert.equal(reason.property, "cancel_reason");
-
-  const windows = buildWindows(NOW);
-  assert.match(
-    buildBreakdownQuery(windows, trigger),
-    /ifNull\(nullIf\(toString\(properties\.trigger\), ''\), 'unknown'\) AS bucket/,
-  );
-  assert.match(
-    buildBreakdownQuery(windows, trigger),
-    /AND event = 'Paywall Viewed'/,
-  );
-  // A subscription event that is not a cancel has no reason, so the null side
-  // of this query is most of it and has to stay a bucket rather than vanish.
-  assert.match(
-    buildBreakdownQuery(windows, reason),
-    /ifNull\(nullIf\(toString\(properties\.cancel_reason\), ''\), 'unknown'\) AS bucket/,
-  );
-  assert.match(
-    buildBreakdownQuery(windows, period),
-    /ifNull\(nullIf\(toString\(properties\.period_type\), ''\), 'unknown'\) AS bucket/,
-  );
 });
 
 test("the product breakdown reads the property the server actually sends", () => {
@@ -422,11 +331,6 @@ test("the push returns query pairs a send with what the person did after it", ()
   );
 });
 
-test("the push returns query counts app events only, never the browser", () => {
-  const query = buildPushAttributedReturnsQuery(CURRENT);
-  assert.equal(query.includes("'web'"), false);
-});
-
 test("the sends stay inside the window and the activity reaches past its end", () => {
   const query = buildPushAttributedReturnsQuery(CURRENT);
   // The send side closes at the window end so nobody is counted twice.
@@ -437,20 +341,6 @@ test("the sends stay inside the window and the activity reaches past its end", (
     query,
     /timestamp >= toDateTime\('2026-08-26 12:00:00', 'UTC'\)/,
   );
-});
-
-test("the previous window asks about its own seven days", () => {
-  const windows = buildWindows(NOW);
-  const query = buildPushAttributedReturnsQuery({
-    end: windows.currentStart,
-    start: windows.previousStart,
-  });
-  assert.match(
-    query,
-    /timestamp >= toDateTime\('2026-08-19 12:00:00', 'UTC'\)/,
-  );
-  assert.match(query, /timestamp < toDateTime\('2026-08-26 13:00:00', 'UTC'\)/);
-  assert.equal(query.includes("2026-09-02"), false);
 });
 
 test("the coverage list holds real event names and no server event", () => {

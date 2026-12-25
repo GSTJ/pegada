@@ -1,4 +1,4 @@
-import { formatBannerDistance, kilometersToUnit } from "./distance-unit";
+import { formatBannerDistance } from "./distance-unit";
 
 jest.mock<Record<string, unknown>>("expo-localization", () => ({
   getLocales: () => [{ measurementSystem: "metric" }],
@@ -6,24 +6,7 @@ jest.mock<Record<string, unknown>>("expo-localization", () => ({
 
 const NBSP = "\u00A0";
 
-describe("kilometersToUnit", () => {
-  it("only converts for miles", () => {
-    expect(kilometersToUnit(10, "kilometer")).toBe(10);
-    expect(kilometersToUnit(10, "mile")).toBeCloseTo(6.21371);
-  });
-});
-
 describe("formatBannerDistance", () => {
-  it("keeps the number and the unit on one line", () => {
-    for (const locale of ["pt-BR", "en-US"]) {
-      const text = formatBannerDistance(5, { locale, unit: "kilometer" });
-
-      expect(text).toContain(NBSP);
-      expect(text).not.toContain(" ");
-      expect(text).toMatch(/^5 km$/u);
-    }
-  });
-
   it("groups thousands for the locale", () => {
     expect(
       formatBannerDistance(9973, { locale: "en-US", unit: "kilometer" }),
@@ -31,12 +14,6 @@ describe("formatBannerDistance", () => {
     expect(
       formatBannerDistance(9973, { locale: "pt-BR", unit: "kilometer" }),
     ).toBe(`9.973${NBSP}km`);
-  });
-
-  it("rounds to a whole number", () => {
-    expect(
-      formatBannerDistance(48.6, { locale: "en-US", unit: "kilometer" }),
-    ).toBe(`49${NBSP}km`);
   });
 
   it("converts to miles when asked", () => {

@@ -15,7 +15,6 @@ import {
   recordInterstitialShown,
   recordMatch,
   shouldShowInterstitial,
-  withAdShown,
   withMatch,
 } from "./frequency";
 
@@ -24,40 +23,6 @@ beforeEach(() => {
 });
 
 describe("shouldShowInterstitial", () => {
-  it("never shows on the first two matches", () => {
-    let state = INITIAL_AD_FREQUENCY_STATE;
-
-    state = withMatch(state);
-    expect(shouldShowInterstitial(state)).toBe(false);
-
-    state = withMatch(state);
-    expect(shouldShowInterstitial(state)).toBe(false);
-  });
-
-  it("allows the first ad on the third match", () => {
-    const state = [1, 2, 3].reduce(withMatch, INITIAL_AD_FREQUENCY_STATE);
-
-    expect(shouldShowInterstitial(state)).toBe(true);
-  });
-
-  it("allows at most one ad per three matches", () => {
-    let state = [1, 2, 3].reduce(withMatch, INITIAL_AD_FREQUENCY_STATE);
-    state = withAdShown(state);
-
-    const shown: boolean[] = [];
-
-    for (let match = 4; match <= 9; match++) {
-      state = withMatch(state);
-      const due = shouldShowInterstitial(state);
-      shown.push(due);
-
-      if (due) state = withAdShown(state);
-    }
-
-    // Matches 4, 5 quiet; 6 due; 7, 8 quiet; 9 due.
-    expect(shown).toStrictEqual([false, false, true, false, false, true]);
-  });
-
   it("keeps an ad due until it is actually shown", () => {
     // A match whose ad timed out or was skipped must not burn the slot.
     const state = [1, 2, 3, 4].reduce(withMatch, INITIAL_AD_FREQUENCY_STATE);

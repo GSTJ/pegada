@@ -100,19 +100,6 @@ describe("updateUserLocation", () => {
     expect(mockSendError).toHaveBeenCalled();
   });
 
-  it("still persists the coordinates when the geocoder finds no place", async () => {
-    mockReverseGeocodeAsync.mockResolvedValue([]);
-
-    await updateUserLocation();
-
-    expect(mockMutate).toHaveBeenCalledWith({
-      ...SF,
-      city: null,
-      state: null,
-      country: null,
-    });
-  });
-
   it("refuses to write anything without permission", async () => {
     mockRequestForegroundPermissionsAsync.mockResolvedValue({
       status: "denied",

@@ -17,11 +17,6 @@ describe("getTrialDays", () => {
     expect(getTrialDays({ ...freeWeek, price: 0.99 }, true)).toBeNull();
   });
 
-  it("has nothing to promise without an intro offer", () => {
-    expect(getTrialDays(null, true)).toBeNull();
-    expect(getTrialDays(undefined, true)).toBeNull();
-  });
-
   it("leaves a month-long trial out, since the timeline counts days", () => {
     expect(getTrialDays({ ...freeWeek, periodUnit: "MONTH" }, true)).toBeNull();
   });

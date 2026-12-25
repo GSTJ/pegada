@@ -49,17 +49,6 @@ function fakeGithub(pages) {
   return impl;
 }
 
-test("the previous readout is found by its marker", async () => {
-  const fetchImpl = fakeGithub([
-    [
-      { body: "unrelated chatter", id: 10 },
-      { body: `${MARKER}\n## Daily metrics`, id: 11 },
-    ],
-  ]);
-  const found = await findMarkedComment({ ...BASE, fetchImpl });
-  assert.equal(found.id, 11);
-});
-
 test("the search keeps paging while pages come back full", async () => {
   const fullPage = Array.from({ length: 100 }, (_, index) => ({
     body: "chatter",

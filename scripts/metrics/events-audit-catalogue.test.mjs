@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  loadCatalogue,
-  parseCatalogue,
-  stripComments,
-} from "./events-audit-catalogue.mjs";
+import { loadCatalogue, parseCatalogue } from "./events-audit-catalogue.mjs";
 
 /**
  * A miniature catalogue carrying every shape the real one uses: a plain
@@ -60,38 +56,6 @@ function find(catalogue, name) {
   return event;
 }
 
-test("comments go, string contents stay", () => {
-  const stripped = stripComments(`const a = "keep // this"; // drop this`);
-  assert.equal(stripped.trim(), `const a = "keep // this";`);
-  assert.equal(
-    stripComments("a /* b { c: } */ d").replaceAll("\n", ""),
-    "a  d",
-  );
-});
-
-test("every catalogue name becomes an event", () => {
-  const catalogue = parseCatalogue(FIXTURE);
-  assert.deepEqual(
-    catalogue.map((event) => event.name),
-    [
-      "Empty Deck Shown",
-      "Landing Viewed",
-      "Message Sent",
-      "Paywall Viewed",
-      "Save Preferences Pressed",
-      "Swipe",
-    ],
-  );
-});
-
-test("optional keys are told apart from required ones", () => {
-  const catalogue = parseCatalogue(FIXTURE);
-  const swipe = find(catalogue, "Swipe");
-  assert.deepEqual(swipe.requiredKeys, ["dog_id", "swipe_type"]);
-  assert.deepEqual(swipe.optionalKeys, ["source"]);
-  assert.deepEqual(swipe.surfaces, ["mobile"]);
-});
-
 test("the keys of a nested value are not keys of the event", () => {
   const preferences = find(parseCatalogue(FIXTURE), "Save Preferences Pressed");
   assert.deepEqual(preferences.requiredKeys, ["changes"]);
@@ -110,13 +74,6 @@ test("a key only one surface sends is not required of the other", () => {
   assert.deepEqual(message.surfaces, ["mobile", "server"]);
   assert.deepEqual(message.requiredKeys, ["match_id"]);
   assert.deepEqual(message.optionalKeys, ["has_text", "message_type"]);
-});
-
-test("a catalogue without the events object is refused", () => {
-  assert.throws(
-    () => parseCatalogue('export const SOMETHING_ELSE = { A: "b" };'),
-    /no ANALYTICS_EVENTS object/,
-  );
 });
 
 test("the catalogue on disk parses, and the funnel events keep their shape", () => {

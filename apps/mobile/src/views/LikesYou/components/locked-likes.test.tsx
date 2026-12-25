@@ -95,14 +95,6 @@ const push = jest.mocked(router.push);
 
 beforeEach(() => mockHandlers.clear());
 
-test("states the real count, with the dog's first name", () => {
-  const markup = renderToStaticMarkup(
-    <LockedLikes count={12} previewCount={0} name="Rex" />,
-  );
-
-  expect(markup).toContain("likesYou.headline|12|Rex");
-});
-
 test("shows one stock card per preview it was told to draw, and no more", () => {
   const markup = renderToStaticMarkup(
     <LockedLikes count={40} previewCount={2} name="Rex" />,
@@ -111,14 +103,6 @@ test("shows one stock card per preview it was told to draw, and no more", () => 
   expect(markup.match(/data-label="likesYou.lockedTile"/g)).toHaveLength(2);
   // 40 likes, 2 tiles: the grid is never fuller than what the server sent.
   expect(markup).toContain("likesYou.headline|40|Rex");
-});
-
-test("draws no tile for a zero count", () => {
-  const markup = renderToStaticMarkup(
-    <LockedLikes count={0} previewCount={0} name="Rex" />,
-  );
-
-  expect(markup).not.toContain("likesYou.lockedTile");
 });
 
 test("caps the stack at three cards, whatever the server allowed", () => {

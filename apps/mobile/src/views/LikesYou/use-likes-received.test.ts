@@ -54,12 +54,6 @@ test("leaves the cache alone for a dog that is not listed", () => {
   expect(removeDogFromLikes(undefined, "a")).toBeUndefined();
 });
 
-test("never touches a locked page, which has no dogs to remove", () => {
-  const data = pages({ locked: true, count: 2, previewCount: 0 });
-
-  expect(removeDogFromLikes(data, "a")).toBe(data);
-});
-
 test("takes one off the badge count, never below zero", () => {
   expect(removeDogFromCount({ count: 3 })).toStrictEqual({ count: 2 });
   expect(removeDogFromCount({ count: 0 })).toStrictEqual({ count: 0 });

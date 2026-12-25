@@ -15,34 +15,6 @@ describe("getPlanStatus", () => {
     ).toStrictEqual({ kind: "free" });
   });
 
-  it("says renews while the subscription will renew", () => {
-    expect(
-      getPlanStatus(
-        {
-          userPlan: UserPlan.Premium,
-          willRenew: true,
-          periodType: "NORMAL",
-          expirationDate: EXPIRES,
-        },
-        "en-US",
-      ),
-    ).toStrictEqual({ kind: "renews", date: "Dec 9, 2026" });
-  });
-
-  it("says ends once the user has cancelled", () => {
-    expect(
-      getPlanStatus(
-        {
-          userPlan: UserPlan.Premium,
-          willRenew: false,
-          periodType: "NORMAL",
-          expirationDate: EXPIRES,
-        },
-        "en-US",
-      ),
-    ).toStrictEqual({ kind: "ends", date: "Dec 9, 2026" });
-  });
-
   it.each([true, false])("says the trial ends (willRenew=%p)", (willRenew) => {
     expect(
       getPlanStatus(

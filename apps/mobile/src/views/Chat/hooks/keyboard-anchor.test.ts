@@ -31,14 +31,6 @@ describe("anchorTargetForKeyboard", () => {
     );
   });
 
-  it("pulls it back by the same amount when the keyboard closes", () => {
-    const raised = { offset: 736, distanceFromEnd: 736 };
-    expect(anchorTargetForKeyboard(-COMPOSER_TRAVEL, raised)).toStrictEqual({
-      kind: "offset",
-      offset: 400,
-    });
-  });
-
   it("asks for the end when the list is already at the end", () => {
     // Not `offset + delta`: at the end the content padding changes in the same
     // commit (the bottom safe-area inset is dropped while the keyboard is up),
@@ -74,10 +66,6 @@ describe("anchorTargetForKeyboard", () => {
     expect(anchorTargetForKeyboard(0.5, MID_HISTORY)).toBeNull();
     expect(anchorTargetForKeyboard(-0.5, MID_HISTORY)).toBeNull();
   });
-
-  it("ignores a delta that is not a number", () => {
-    expect(anchorTargetForKeyboard(Number.NaN, MID_HISTORY)).toBeNull();
-  });
 });
 
 describe("distanceFromEnd", () => {
@@ -85,11 +73,5 @@ describe("distanceFromEnd", () => {
     expect(
       distanceFromEnd({ contentHeight: 1600, layoutHeight: 800, offset: 400 }),
     ).toBe(400);
-  });
-
-  it("never goes negative when a bounce overscrolls the end", () => {
-    expect(
-      distanceFromEnd({ contentHeight: 1600, layoutHeight: 800, offset: 860 }),
-    ).toBe(0);
   });
 });

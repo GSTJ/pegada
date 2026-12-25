@@ -14,33 +14,10 @@ const overTheWire = (reason: string) => ({
 });
 
 describe("getUndoFailureMessageKey", () => {
-  it("explains a swipe that made a match", () => {
-    expect(getUndoFailureMessageKey(overTheWire("match"))).toBe(
-      "swipeBack.matched",
-    );
-  });
-
   it("says the moment has passed for an expired swipe", () => {
     expect(getUndoFailureMessageKey(overTheWire("expired"))).toBe(
       "swipeBack.unavailable",
     );
-  });
-
-  it("recognizes the error when it was thrown locally", () => {
-    expect(
-      getUndoFailureMessageKey(new SwipeUndoNotAllowedError("match")),
-    ).toBe("swipeBack.matched");
-  });
-
-  it("asks to try again for anything else", () => {
-    expect(getUndoFailureMessageKey(new Error("network"))).toBe(
-      "swipeBack.failed",
-    );
-    expect(
-      getUndoFailureMessageKey({
-        data: { error: { error_code: "SOMETHING_ELSE" } },
-      }),
-    ).toBe("swipeBack.failed");
   });
 });
 

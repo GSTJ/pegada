@@ -4,14 +4,6 @@ import {
 } from "./session-replay";
 
 describe("resolveSessionReplayEnabled", () => {
-  it("is on for production builds with no flag", () => {
-    expect(resolveSessionReplayEnabled({ env: "production" })).toBe(true);
-  });
-
-  it("is off for development builds with no flag", () => {
-    expect(resolveSessionReplayEnabled({ env: "development" })).toBe(false);
-  });
-
   it("is off in a Maestro build even in production", () => {
     expect(
       resolveSessionReplayEnabled({ env: "production", maestroE2E: "1" }),

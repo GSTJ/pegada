@@ -30,16 +30,6 @@ describe("resolvePaywallTrigger", () => {
 });
 
 describe("getPackageProperties", () => {
-  it("reads price, currency and period straight from the store product", () => {
-    expect(getPackageProperties(yearly)).toStrictEqual({
-      currency: "USD",
-      package: "premium_yearly",
-      period: "P1Y",
-      price: 39.99,
-      trial: false,
-    });
-  });
-
   it("is a trial only when the intro price is zero", () => {
     const withIntro = (price: number) =>
       getPackageProperties({

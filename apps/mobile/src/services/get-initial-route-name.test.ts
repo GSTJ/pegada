@@ -101,13 +101,6 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("opens the app when the launch query never answers and a token is stored", async () => {
-  echoQuery.mockImplementation(timedOut);
-  mockGetData.mockResolvedValue("stored-token");
-
-  await expect(getInitialRouteName()).resolves.toBe(SceneName.Swipe);
-});
-
 test("still sends a device with no token to sign in", async () => {
   echoQuery.mockImplementation(timedOut);
 

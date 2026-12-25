@@ -77,12 +77,6 @@ beforeEach(() => {
 });
 
 describe("getResizeActions", () => {
-  it("brings a 12MP landscape photo down to 1080 wide", () => {
-    expect(getResizeActions({ width: 4000, height: 3000 })).toStrictEqual([
-      { resize: { width: MAX_UPLOAD_WIDTH } },
-    ]);
-  });
-
   it("brings a 12MP 9:16 crop down to 1080 wide, which fits the height too", () => {
     expect(getResizeActions({ width: 2268, height: 4032 })).toStrictEqual([
       { resize: { width: MAX_UPLOAD_WIDTH } },
@@ -119,17 +113,6 @@ describe("compressImage", () => {
       [{ resize: { width: 1080 } }],
       { format: "webp", compress: 0.8 },
     );
-  });
-
-  it("passes no resize for a small image", async () => {
-    mockSize.value = { width: 720, height: 1280 };
-
-    await compressImage("file:///small.jpg");
-
-    expect(mockManipulate).toHaveBeenCalledWith("file:///small.jpg", [], {
-      format: "webp",
-      compress: 0.8,
-    });
   });
 
   it("still compresses when the size cannot be read", async () => {

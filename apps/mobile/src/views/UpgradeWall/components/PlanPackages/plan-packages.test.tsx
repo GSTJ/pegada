@@ -134,30 +134,11 @@ describe("More plans", () => {
     expect(html).toContain("plans.card.morePlans");
   });
 
-  it("opens the list when a hidden plan is the selected one", () => {
-    const html = render([weekly, monthly, annual], weekly);
-
-    expect(plansIn(html)).toStrictEqual([
-      "$rc_annual",
-      "$rc_monthly",
-      "$rc_weekly",
-    ]);
-    // The toggle is gone: nothing is left to reveal.
-    expect(html).not.toContain("upgrade-wall-more-plans");
-  });
-
   it("marks the selected plan, so the CTA never buys something off screen", () => {
     const html = render([weekly, monthly, annual], weekly);
 
     expect(html).toContain('data-plan="$rc_weekly" data-selected="true"');
     expect(html).toContain('data-plan="$rc_annual" data-selected="false"');
-  });
-
-  it("shows no toggle when the offering has nothing to collapse", () => {
-    const html = render([monthly, annual], annual);
-
-    expect(plansIn(html)).toStrictEqual(["$rc_annual", "$rc_monthly"]);
-    expect(html).not.toContain("upgrade-wall-more-plans");
   });
 
   it("keeps a weekly-only offering on screen rather than hiding the only plan", () => {

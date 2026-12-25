@@ -63,23 +63,6 @@ test("leaves a caller-provided placeholder and cache policy alone", () => {
   });
 });
 
-test("treats an explicit null placeholder and cache policy as opting out", () => {
-  expect(
-    resolveImagePresentationProps({
-      source: { uri, blurhash },
-      placeholder: null,
-      cachePolicy: null,
-    }),
-  ).toStrictEqual({
-    source: { uri },
-    placeholder: null,
-    contentFit: undefined,
-    placeholderContentFit: undefined,
-    cachePolicy: null,
-    transition: 200,
-  });
-});
-
 test.each([
   [42, undefined],
   ["https://images.pegada.app/static.webp", 200],

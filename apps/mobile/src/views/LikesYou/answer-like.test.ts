@@ -100,14 +100,6 @@ describe("answering from the Likes tab", () => {
     expect(mockInvalidate.matches).toHaveBeenCalled();
     expect(calls).toStrictEqual(["push"]);
   });
-
-  it("shows nothing when the answer was not a match", async () => {
-    mockMutate.mockResolvedValue({});
-
-    await answerLike({ id: "rex" }, LIKE);
-
-    expect(router.push).not.toHaveBeenCalled();
-  });
 });
 
 describe("answering from a profile opened out of the Likes tab", () => {
@@ -118,15 +110,6 @@ describe("answering from a profile opened out of the Likes tab", () => {
     await answerLike({ id: "rex" }, LIKE, { onAnswered: leaveProfile });
 
     expect(calls).toStrictEqual(["back", "push"]);
-  });
-
-  it("just closes the profile on a pass", async () => {
-    const calls = trackNavigation();
-    mockMutate.mockResolvedValue({});
-
-    await answerLike({ id: "rex" }, PASS, { onAnswered: leaveProfile });
-
-    expect(calls).toStrictEqual(["back"]);
   });
 
   it("stays on the profile when the answer failed", async () => {

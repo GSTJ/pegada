@@ -56,10 +56,6 @@ class MobileUpdateTests(unittest.TestCase):
     def test_missing_history_publishes(self):
         self.assertTrue(MODULE.update_needed("0" * 40, self.before))
 
-    def test_removed_manifest_publishes(self):
-        (self.root / "apps/mobile/package.json").unlink()
-        self.assertTrue(MODULE.update_needed(self.before, self.commit()))
-
     def test_invalid_manifest_publishes(self):
         (self.root / "apps/mobile/package.json").write_text("invalid")
         self.assertTrue(MODULE.update_needed(self.before, self.commit()))

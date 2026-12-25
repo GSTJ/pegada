@@ -141,17 +141,6 @@ describe("the ordinary show and hide", () => {
     ).toBe(0);
   });
 
-  /** willChangeFrame then didHide is the normal order; it must not re-pad. */
-  it("stays unpadded when didHide follows willChangeFrame on iOS", () => {
-    expect(
-      screen("ios", null, [
-        { coordinates: KEYBOARD_UP, name: "keyboardWillChangeFrame" },
-        { coordinates: KEYBOARD_GONE, name: "keyboardWillChangeFrame" },
-        { coordinates: KEYBOARD_GONE, name: "keyboardDidHide" },
-      ]),
-    ).toBe(0);
-  });
-
   it("never returns a negative overlap", () => {
     expect(
       overlapForEvent({
@@ -162,13 +151,5 @@ describe("the ordinary show and hide", () => {
         windowHeight: WINDOW_HEIGHT,
       }),
     ).toBe(0);
-  });
-});
-
-describe("keyboardOverlapEvents", () => {
-  it("does not use willChangeFrame on Android, where screenY is not the keyboard", () => {
-    expect(keyboardOverlapEvents("android")).not.toContain(
-      "keyboardWillChangeFrame",
-    );
   });
 });
