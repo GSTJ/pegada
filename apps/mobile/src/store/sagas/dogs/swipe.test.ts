@@ -5,7 +5,7 @@ import { all } from "redux-saga/effects";
 
 import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
 import rootReducer, { Actions } from "@/store/reducers";
-import listSaga from "@/store/sagas/dogs/list";
+import listSaga, { SECOND_DECK_REQUEST_MS } from "@/store/sagas/dogs/list";
 import { getCurrentCardId } from "@/store/selectors";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
@@ -299,12 +299,14 @@ describe("the next page of the deck", () => {
       id: `dog-${from + index}`,
     })),
   });
+  // A turn of the queue that fake timers leave alone.
   const settle = () =>
     new Promise((resolve) => {
-      setTimeout(resolve, 0);
+      process.nextTick(resolve);
     });
 
-  it("is asked for once however many swipes happen while it is on its way", async () => {
+  /** The app's store and sagas, with every deck request left for the test to answer. */
+  const openDeck = async () => {
     const answers: ((value: unknown) => void)[] = [];
     mockDeckQuery.mockImplementation(() => {
       const answer = new Promise((resolve) => {
@@ -338,6 +340,12 @@ describe("the next page of the deck", () => {
     answers[0]!(page(0, 15));
     await settle();
 
+    return { answers, store, swipeTopCards, task };
+  };
+
+  it("is asked for once however many swipes happen while it is on its way", async () => {
+    const { answers, store, swipeTopCards, task } = await openDeck();
+
     // The twelfth swipe leaves fewer than five cards, then two more.
     await swipeTopCards(14);
 
@@ -354,6 +362,26 @@ describe("the next page of the deck", () => {
     expect(mockDeckQuery).toHaveBeenCalledTimes(3);
 
     task.cancel();
+  });
+
+  it("is asked for again when it never arrives, with no swipe left to do it", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick"] });
+    const { answers, store, swipeTopCards, task } = await openDeck();
+
+    await swipeTopCards(15);
+    expect(getCurrentCardId(store.getState())).toBeUndefined();
+
+    await jest.advanceTimersByTimeAsync(SECOND_DECK_REQUEST_MS);
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+
+    answers[2]!(page(15, 15));
+    await jest.advanceTimersByTimeAsync(SECOND_DECK_REQUEST_MS);
+
+    expect(getCurrentCardId(store.getState())).toBe("dog-15");
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+
+    task.cancel();
+    jest.useRealTimers();
   });
 });
 
