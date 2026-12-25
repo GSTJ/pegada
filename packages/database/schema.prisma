@@ -456,6 +456,8 @@ model Message {
   @@index([receiverId], map: "message_receiverid_idx")
   @@index([senderId], map: "message_senderid_idx")
   @@index([matchId], map: "message_matchid_idx")
+  // A chat page and the chat poll read one match newest first.
+  @@index([matchId, createdAt], map: "message_matchid_createdat_idx")
 }
 
 /// One row per re-engagement push the cron enqueued.

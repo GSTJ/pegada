@@ -60,6 +60,78 @@ const seedConversation = async () => {
   return { sender, receiver, match, message };
 };
 
+describe("MessageService.getMessages", () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));
+
+  /** Five messages a minute apart, the third one deleted. */
+  const seedThread = async () => {
+    const { sender, receiver, match } = await seedConversation();
+    await prisma.message.deleteMany();
+    await prisma.message.createMany({
+      data: [1, 2, 3, 4, 5].map((minute) => ({
+        id: `m${minute}`,
+        content: `message ${minute}`,
+        createdAt: at(minute),
+        deletedAt: minute === 3 ? at(10) : null,
+        senderId: minute % 2 ? sender.id : receiver.id,
+        receiverId: minute % 2 ? receiver.id : sender.id,
+        matchId: match.id,
+      })),
+    });
+
+    return { sender, receiver, match };
+  };
+
+  const idsOf = (messages: { id: string }[]) => messages.map(({ id }) => id);
+
+  it("returns every column Message has, newest first", async () => {
+    const { sender, match } = await seedThread();
+
+    const messages = await MessageService.getMessages({
+      matchId: match.id,
+      dogId: sender.id,
+    });
+
+    // Against Prisma's own read, so a column added to the model and forgotten
+    // in the raw select fails here.
+    expect(messages).toStrictEqual(
+      await prisma.message.findMany({
+        where: { matchId: match.id, deletedAt: null },
+        orderBy: { createdAt: "desc" },
+      }),
+    );
+    expect(idsOf(messages)).toStrictEqual(["m5", "m4", "m2", "m1"]);
+  });
+
+  it("keeps lt, gt and limit exclusive and exact", async () => {
+    const { receiver, match } = await seedThread();
+    const read = (range: { lt?: Date; gt?: Date; limit?: number }) =>
+      MessageService.getMessages({
+        matchId: match.id,
+        dogId: receiver.id,
+        ...range,
+      }).then(idsOf);
+
+    await expect(read({ lt: at(4) })).resolves.toStrictEqual(["m2", "m1"]);
+    await expect(read({ gt: at(2) })).resolves.toStrictEqual(["m5", "m4"]);
+    await expect(read({ gt: at(1), lt: at(5) })).resolves.toStrictEqual([
+      "m4",
+      "m2",
+    ]);
+    await expect(read({ limit: 2 })).resolves.toStrictEqual(["m5", "m4"]);
+    await expect(read({ gt: at(5) })).resolves.toStrictEqual([]);
+  });
+
+  it("shows nothing to a dog that is not in the match", async () => {
+    const { match } = await seedThread();
+    const { dog: stranger } = await generateFakeUserWithDog();
+
+    await expect(
+      MessageService.getMessages({ matchId: match.id, dogId: stranger.id }),
+    ).resolves.toStrictEqual([]);
+  });
+});
+
 describe("MessageService.deleteMessage", () => {
   it("soft-deletes a message its sender owns", async () => {
     const { sender, message } = await seedConversation();
