@@ -95,6 +95,19 @@ const UNLIMITED_DISTANCE_KM = 295;
  */
 export const MAX_CANDIDATES_PER_QUERY = 500;
 
+/**
+ * Bounds the counting in one new-dogs query: people counted times new dogs.
+ *
+ * The count normally stops early, as soon as {@link MAX_CANDIDATES_PER_QUERY}
+ * people qualify. When few do, everybody due would be counted, and that work
+ * grows with the square of the base. This keeps the most recent people and
+ * leaves the rest uncounted until the ones ahead are nudged or swipe again.
+ *
+ * Neither side can be larger than the number of dogs, so below about 7,000
+ * dogs (the square root of this) nobody is ever left out.
+ */
+const MAX_DOG_COMPARISONS = 50_000_000;
+
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -341,6 +354,7 @@ type NewDogsRow = {
  */
 export const selectNewDogsNearbyCandidates = async (
   now: Date,
+  maxComparisons = MAX_DOG_COMPARISONS,
 ): Promise<Candidate[]> => {
   // Sliding, so a user who has never swiped is always shown a full window of
   // new dogs rather than an emptier and emptier one as a period runs out.
@@ -385,7 +399,9 @@ export const selectNewDogsNearbyCandidates = async (
   const rows = await Promise.all(
     buckets.map(({ label, eligibility }) =>
       prisma.$queryRaw<NewDogsRow[]>`
-        WITH "candidate" AS (
+        /* Materialized, or the planner inlines it and looks up each user's
+           anchor and own dog again everywhere they are mentioned. */
+        WITH "candidate" AS MATERIALIZED (
           SELECT
             "User"."id" AS "userId",
             "User"."pushToken" AS "pushToken",
@@ -416,28 +432,47 @@ export const selectNewDogsNearbyCandidates = async (
           FROM "User"
           WHERE ${REACHABLE_USER}
           AND (${eligibility})
-        )
-        SELECT
-          "candidate"."userId",
-          "candidate"."pushToken",
-          "candidate"."longitude",
-          "candidate"."language",
-          "candidate"."country",
-          "candidate"."requested",
-          "candidate"."anchor",
-          "counted"."newDogs"
-        FROM "candidate"
-        JOIN "Dog" AS "OwnDog" ON "OwnDog"."id" = "candidate"."ownDogId"
-        CROSS JOIN LATERAL (
-          SELECT COUNT(*)::int AS "newDogs"
+        ),
+        "due" AS MATERIALIZED (
+          SELECT
+            "candidate".*,
+            "OwnDog"."gender" AS "gender",
+            "OwnDog"."preferredMaxDistance" AS "preferredMaxDistance",
+            /* Cast here, once per user. Prisma sends a timestamptz, and
+               comparing "createdAt" to one converts every dog's time zone. */
+            COALESCE("candidate"."anchor", ${newDogsFloor}::timestamp) AS "newSince"
+          FROM "candidate"
+          JOIN "Dog" AS "OwnDog" ON "OwnDog"."id" = "candidate"."ownDogId"
+          /* Already told since the anchor last moved, so there is nothing new to
+             say. The dedupe key is built from the same anchor, which makes this a
+             faithful pre-filter rather than a second policy: it keeps users who
+             have had their nudge out of the candidate set instead of letting them
+             occupy the limit forever, and it is what stops a cleared alert
+             request from re-qualifying the user under the inactivity rule the
+             next day. */
+          WHERE NOT EXISTS (
+            SELECT 1 FROM "NotificationLog"
+            WHERE "NotificationLog"."userId" = "candidate"."userId"
+            AND "NotificationLog"."kind" = ${REENGAGEMENT_KINDS.NEW_DOGS_NEARBY}
+            AND "NotificationLog"."sentAt" > COALESCE("candidate"."anchor", ${periodStart})
+          )
+        ),
+        /* Every dog that is new to somebody due, found once. Checking owners and
+           photos per user instead read the whole dog table for each of them. */
+        "newDog" AS MATERIALIZED (
+          SELECT
+            "Dog"."id",
+            "Dog"."userId",
+            "Dog"."gender",
+            "Dog"."createdAt",
+            "Owner"."latitude",
+            "Owner"."longitude"
           FROM "Dog"
           JOIN "User" AS "Owner" ON "Owner"."id" = "Dog"."userId"
-          WHERE "Dog"."userId" <> "candidate"."userId"
+          WHERE "Dog"."createdAt" > (SELECT MIN("newSince") FROM "due")
           AND "Dog"."deletedAt" IS NULL
           AND "Dog"."banned" = false
           AND "Owner"."deletedAt" IS NULL
-          AND "Dog"."createdAt" > COALESCE("candidate"."anchor", ${newDogsFloor})
-          AND "Dog"."gender" <> "OwnDog"."gender"
           /* Shadowban gate, same shape as the deck. */
           AND EXISTS (
             SELECT 1 FROM "Image"
@@ -449,47 +484,61 @@ export const selectNewDogsNearbyCandidates = async (
             WHERE "Image"."dogId" = "Dog"."id"
             AND "Image"."status" = 'REJECTED'::"ImageStatus"
           )
+        )
+        SELECT
+          "due"."userId",
+          "due"."pushToken",
+          "due"."longitude",
+          "due"."language",
+          "due"."country",
+          "due"."requested",
+          "due"."anchor",
+          "counted"."newDogs"
+        /* Freshest lapsers first, for the same reason matches are ordered
+           newest first. Sorted before the count, so the count runs one user at
+           a time and stops once the limit is full. */
+        FROM (
+          SELECT * FROM "due" ORDER BY "anchor" DESC NULLS LAST
+          LIMIT (
+            SELECT GREATEST(
+              ${MAX_CANDIDATES_PER_QUERY},
+              ${maxComparisons} / GREATEST(COUNT(*), 1)
+            )
+            FROM "newDog"
+          )
+        ) AS "due"
+        CROSS JOIN LATERAL (
+          SELECT COUNT(*)::int AS "newDogs"
+          FROM "newDog"
+          WHERE "newDog"."createdAt" > "due"."newSince"
+          AND "newDog"."userId" <> "due"."userId"
+          AND "newDog"."gender" <> "due"."gender"
           /* Already swiped is already seen. */
           AND NOT EXISTS (
             SELECT 1 FROM "Interest"
-            WHERE "Interest"."requesterId" = "OwnDog"."id"
-            AND "Interest"."responderId" = "Dog"."id"
+            WHERE "Interest"."requesterId" = "due"."ownDogId"
+            AND "Interest"."responderId" = "newDog"."id"
           )
           AND (
             /* Null and zero both mean "no preference" in SuggestionService,
                where the filter is only applied when the value is truthy.
                Reading zero as "within zero kilometres" here would silently
                empty the count for anyone who has it. */
-            "OwnDog"."preferredMaxDistance" IS NULL
-            OR "OwnDog"."preferredMaxDistance" <= 0
-            OR "OwnDog"."preferredMaxDistance" >= ${UNLIMITED_DISTANCE_KM}
-            OR "candidate"."latitude" IS NULL
-            OR "candidate"."longitude" IS NULL
-            OR "Owner"."latitude" IS NULL
-            OR "Owner"."longitude" IS NULL
+            "due"."preferredMaxDistance" IS NULL
+            OR "due"."preferredMaxDistance" <= 0
+            OR "due"."preferredMaxDistance" >= ${UNLIMITED_DISTANCE_KM}
+            OR "due"."latitude" IS NULL
+            OR "due"."longitude" IS NULL
+            OR "newDog"."latitude" IS NULL
+            OR "newDog"."longitude" IS NULL
             OR ST_DistanceSphere(
-              ST_MakePoint("Owner"."longitude", "Owner"."latitude"),
-              ST_MakePoint("candidate"."longitude", "candidate"."latitude")
-            ) / 1000 <= "OwnDog"."preferredMaxDistance"
+              ST_MakePoint("newDog"."longitude", "newDog"."latitude"),
+              ST_MakePoint("due"."longitude", "due"."latitude")
+            ) / 1000 <= "due"."preferredMaxDistance"
           )
         ) AS "counted"
         WHERE "counted"."newDogs" >= ${MIN_NEW_DOGS}
-        /* Already told since the anchor last moved, so there is nothing new to
-           say. The dedupe key is built from the same anchor, which makes this a
-           faithful pre-filter rather than a second policy: it keeps users who
-           have had their nudge out of the candidate set instead of letting them
-           occupy the limit forever, and it is what stops a cleared alert
-           request from re-qualifying the user under the inactivity rule the
-           next day. */
-        AND NOT EXISTS (
-          SELECT 1 FROM "NotificationLog"
-          WHERE "NotificationLog"."userId" = "candidate"."userId"
-          AND "NotificationLog"."kind" = ${REENGAGEMENT_KINDS.NEW_DOGS_NEARBY}
-          AND "NotificationLog"."sentAt" > COALESCE("candidate"."anchor", ${periodStart})
-        )
-        /* Freshest lapsers first, for the same reason matches are ordered
-           newest first. */
-        ORDER BY "candidate"."anchor" DESC NULLS LAST
+        ORDER BY "due"."anchor" DESC NULLS LAST
         LIMIT ${MAX_CANDIDATES_PER_QUERY}
       `.then((result) => ({ label, result })),
     ),
