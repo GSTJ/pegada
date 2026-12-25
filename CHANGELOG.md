@@ -2,11 +2,72 @@
 
 Generated from conventional commits by `.github/scripts/changelog.py`. Run `pnpm changelog` to refresh it.
 
-## Unreleased
+## v1.7.4 (2026-12-24)
 
 ### Breaking changes
 
-- Migrate validation to Zod 4.6.6 and React Hook Form resolvers 5.2.2. Callers consuming raw validation errors must read `issues` instead of `errors`, use `invalid_value` for enum/literal failures and `invalid_format` for string-format failures. Replace `errorMap` with `error` on each constraint. Forms with transforms must declare separate `z.input` and `z.output` types. Use the shared localized error map instead of the Zod 3 runtime in `zod-i18n-map`; its existing English and Portuguese JSON catalogs remain unchanged. Preferences require number arrays and valid color/size values, matching the controls. The API request and response shapes stay the same.
+- **validation:** migrate localized profile forms to Zod 4 ([#330](https://github.com/GSTJ/pegada/pull/330)) ([`4ffb815`](https://github.com/GSTJ/pegada/commit/4ffb8156bf25318780ab4bedd197d0c68b39329f))
+  Validation consumers must use Zod 4 issue shapes and constraint-level error callbacks. Forms with transforms must declare separate input and output types. Use the shared localized error map with the existing locale catalogs. Preferences require valid color and size values and number arrays. See CHANGELOG.md for migration steps.
+- **codemod:** patch minimatch glob amplification ([`fba8f8a`](https://github.com/GSTJ/pegada/commit/fba8f8a01d401221b43878e83f9fd9d6a9f26d91))
+  the private codemod now requires Node 20 or >=22 because minimatch 11 drops Node 18 support. Use npm ci inside .unistyles-codemod and npm run test:history to replay the historical migration ledger.
+
+### Features
+
+- **mobile:** native tab bar with Liquid Glass, equal icons and labels ([#357](https://github.com/GSTJ/pegada/pull/357)) ([`4554292`](https://github.com/GSTJ/pegada/commit/4554292e5f9486852a7ed8e1335ede94d69b0bcd))
+- honest cold start, likes left counter and a real rewind ([#356](https://github.com/GSTJ/pegada/pull/356)) ([`a238007`](https://github.com/GSTJ/pegada/commit/a238007a18719121bcced865e200705e2313df4a))
+- **mobile:** a paywall that explains itself, honest trials and a purchase flow that can't strand you ([#355](https://github.com/GSTJ/pegada/pull/355)) ([`9ed81fa`](https://github.com/GSTJ/pegada/commit/9ed81fa0a8ebe56b9c7f3c405899973c185b0a42))
+- **mobile:** fewer, better-timed ads, local distance units and lighter photos ([#349](https://github.com/GSTJ/pegada/pull/349)) ([`c91efbd`](https://github.com/GSTJ/pegada/commit/c91efbdc8cd5275734fb41d51a959becd05a3b17))
+- likes you, see which dogs liked yours ([#351](https://github.com/GSTJ/pegada/pull/351)) ([`fc89027`](https://github.com/GSTJ/pegada/commit/fc8902756c2088c5f2601c10006a9d8c4ce6c7d9))
+- **api:** pushes in the recipient's language and a heads-up before the trial charges ([#350](https://github.com/GSTJ/pegada/pull/350)) ([`e1cbcf6`](https://github.com/GSTJ/pegada/commit/e1cbcf6ae46e3275683bf6abc79ebd1aaab6d089))
+- **mobile:** privacy-safe session replay, onboarding identify, usage events ([#353](https://github.com/GSTJ/pegada/pull/353)) ([`306ad7c`](https://github.com/GSTJ/pegada/commit/306ad7c0a6897f5159340b77c9e270e7e0e2ad46))
+- **web:** seção da Curvinha na landing ([#327](https://github.com/GSTJ/pegada/pull/327)) ([`ac6b81d`](https://github.com/GSTJ/pegada/commit/ac6b81d6b5f28aaad3cce2d628434062352a7763))
+- **web:** link to Curvinha in the landing footer ([#323](https://github.com/GSTJ/pegada/pull/323)) ([`0109af0`](https://github.com/GSTJ/pegada/commit/0109af0c65216be9b6640bc733abc5677a712b28))
+- **web:** Organization e WebSite no JSON-LD da home ([#325](https://github.com/GSTJ/pegada/pull/325)) ([`7ba426c`](https://github.com/GSTJ/pegada/commit/7ba426cb8618e3d6cae0bb48db3b328273a8e390))
+- **web:** IndexNow com chave e script de envio ([#322](https://github.com/GSTJ/pegada/pull/322)) ([`b787d31`](https://github.com/GSTJ/pegada/commit/b787d319449ba229e8a161725bbbe4dcf1953ef2))
+- **web:** llms.txt e llms-full.txt ([#324](https://github.com/GSTJ/pegada/pull/324)) ([`5fe3541`](https://github.com/GSTJ/pegada/commit/5fe354185809ac17f45abba49755a45a6afd9d03))
+- **web:** robots com robôs de IA e noindex nas páginas legais ([#321](https://github.com/GSTJ/pegada/pull/321)) ([`98cff67`](https://github.com/GSTJ/pegada/commit/98cff67bca4e7c813c486f2ea2dbc6cd2828655a))
+- **web:** site novo da Pegada ([#318](https://github.com/GSTJ/pegada/pull/318)) ([`0e14605`](https://github.com/GSTJ/pegada/commit/0e14605fba247c9ddd99e79fe1ff3f93d7928b2f))
+
+### Fixes
+
+- **deps:** update DOM and CSS parsers without breaking critical styles ([#362](https://github.com/GSTJ/pegada/pull/362)) ([`c27f4bb`](https://github.com/GSTJ/pegada/commit/c27f4bbf6905c835eb00f563919a22f2dc736080))
+- **release:** stop squash commits entering breaking notes ([#361](https://github.com/GSTJ/pegada/pull/361)) ([`eeca72d`](https://github.com/GSTJ/pegada/commit/eeca72d33e6ee5f90b462ddadf8ba3ee831e226d))
+- **deps:** harden selector and version range parsing ([#360](https://github.com/GSTJ/pegada/pull/360)) ([`757291a`](https://github.com/GSTJ/pegada/commit/757291a03abde7340000854223329c437dc8f8cf))
+- **mobile:** stop Android crashing on launch with the Automatic theme ([#358](https://github.com/GSTJ/pegada/pull/358)) ([`c804225`](https://github.com/GSTJ/pegada/commit/c804225cfe1327fe974f86ca2208daea2964202a))
+- **mobile:** paywall that never dead-ends, honest plan cards and funnel analytics ([#352](https://github.com/GSTJ/pegada/pull/352)) ([`cec6ee2`](https://github.com/GSTJ/pegada/commit/cec6ee2120374bc749d4b343aece1fb99e9eb17f))
+- **api:** confirm premium right after purchase and stop the webhook from demoting payers ([#354](https://github.com/GSTJ/pegada/pull/354)) ([`8b56bf5`](https://github.com/GSTJ/pegada/commit/8b56bf5b0f4b66a775ac4f2f51f869dbc20c032e))
+- **metrics:** restore scheduled readouts and property-key audit ([#348](https://github.com/GSTJ/pegada/pull/348)) ([`24ba2eb`](https://github.com/GSTJ/pegada/commit/24ba2eb7d37514dd2e23dceb3fde0ed2c0a9dd13))
+- **security:** patch cross-spawn and glob 7 advisories ([#347](https://github.com/GSTJ/pegada/pull/347)) ([`7b1e4a2`](https://github.com/GSTJ/pegada/commit/7b1e4a290992f65665822494bc66d1d84e7810b3))
+- **security:** patch Next.js and i18next initialization ([#344](https://github.com/GSTJ/pegada/pull/344)) ([`41de698`](https://github.com/GSTJ/pegada/commit/41de698077df03cc902e682c09aae94beb3ee720))
+- **security:** patch dependency exhaustion and matcher cache poisoning ([#346](https://github.com/GSTJ/pegada/pull/346)) ([`203e9a5`](https://github.com/GSTJ/pegada/commit/203e9a51e9f166119430e5b7f45ab58a7def1b23))
+- **security:** pin patched glob and cross-spawn ([#345](https://github.com/GSTJ/pegada/pull/345)) ([`974dcee`](https://github.com/GSTJ/pegada/commit/974dcee5bcc7858ec45ce7404328608b2f8f6b69))
+- **security:** patch forge and XML parser advisories ([#338](https://github.com/GSTJ/pegada/pull/338)) ([`e9a6057`](https://github.com/GSTJ/pegada/commit/e9a6057e3216c3d3ee87fbf7057277bc9532fbdb))
+- **test:** restore clean local integration runs ([#337](https://github.com/GSTJ/pegada/pull/337)) ([`209ea5b`](https://github.com/GSTJ/pegada/commit/209ea5b1862577a2b3d7e2d41dcab1ba7aa5abdf))
+- **web:** restore original story preview artwork ([`6e13844`](https://github.com/GSTJ/pegada/commit/6e138447967a906642fb183607d871c10cc34057))
+- **web:** correct dog share and story preview layouts ([`381b89d`](https://github.com/GSTJ/pegada/commit/381b89d54c294bd8e02e56a747414c640579d7fe))
+- **swipe:** recover when the owner has no dog profile ([#331](https://github.com/GSTJ/pegada/pull/331)) ([`703c03f`](https://github.com/GSTJ/pegada/commit/703c03f7403ade206809c6d0b65c753a4b431c54))
+- **deps:** patch transitive parsers and glob cancellation ([#332](https://github.com/GSTJ/pegada/pull/332)) ([`7339e8b`](https://github.com/GSTJ/pegada/commit/7339e8bfd828d8d9a346761a4f709e644d67abb3))
+- **deps:** patch undici, fast-uri and DOMPurify security alerts ([#329](https://github.com/GSTJ/pegada/pull/329)) ([`1831f40`](https://github.com/GSTJ/pegada/commit/1831f40c67ecf395fd05518f4b2830b473914ebe))
+- **deps:** bump next to 15.5.28 for GHSA-2464-fhr4-w9xw and GHSA-p3m5-59mp-jv5r ([#328](https://github.com/GSTJ/pegada/pull/328)) ([`25aa1b9`](https://github.com/GSTJ/pegada/commit/25aa1b950cd209eed3b89e5632ffa5619abda67b))
+- **api:** let a stale session sign in again and put the code in the email text ([#320](https://github.com/GSTJ/pegada/pull/320)) ([`571efff`](https://github.com/GSTJ/pegada/commit/571efffcdfac788431d0d2cc3cc6e5315409c4d2))
+- **web:** site flui com o scroll, mais rápido e com dica de swipe ([#319](https://github.com/GSTJ/pegada/pull/319)) ([`bece5e2`](https://github.com/GSTJ/pegada/commit/bece5e281f9728a490660cde941474dad50e23c2))
+- **deps:** bump next to 15.5.27 and handlebars to 4.7.10 ([#316](https://github.com/GSTJ/pegada/pull/316)) ([`1b233e9`](https://github.com/GSTJ/pegada/commit/1b233e9ac1dd57b05fb26cefeb73a1153540882d))
+- **deps:** bump postcss-selector-parser to 7.1.6 ([#312](https://github.com/GSTJ/pegada/pull/312)) ([`f4aad03`](https://github.com/GSTJ/pegada/commit/f4aad030bef2e6e20380d1cb53b61ebd47e8cc13))
+- **deps:** patch sharp, shell-quote, source-map-js, joi, compression and tinypool ([#311](https://github.com/GSTJ/pegada/pull/311)) ([`0b98e09`](https://github.com/GSTJ/pegada/commit/0b98e0906e5d5bb65e7243513969ee551e264dbc))
+- **deps:** bump dompurify, fast-uri and brace-expansion past their advisories ([#308](https://github.com/GSTJ/pegada/pull/308)) ([`417c790`](https://github.com/GSTJ/pegada/commit/417c790252abc49b6f075c1228d556608665144f))
+- **deps:** bump undici to 7.29.1 ([#305](https://github.com/GSTJ/pegada/pull/305)) ([`3155071`](https://github.com/GSTJ/pegada/commit/3155071e252fad329d010d49ca55b019c5ce4813))
+
+### Tests
+
+- **metrics:** cover timestamp parsing and printing ([#310](https://github.com/GSTJ/pegada/pull/310)) ([`02fdee5`](https://github.com/GSTJ/pegada/commit/02fdee5bbd06c06da97aa7d2e9392ebfc7eada4e))
+
+### Chores
+
+- update Magic lint dependencies ([#359](https://github.com/GSTJ/pegada/pull/359)) ([`efc6f71`](https://github.com/GSTJ/pegada/commit/efc6f719b22e050c2a1aeaf4d897e67ee783176b))
+- **claude:** PostHog plugin loads in this repo instead of globally ([#341](https://github.com/GSTJ/pegada/pull/341)) ([`c87cf85`](https://github.com/GSTJ/pegada/commit/c87cf8563fd220750e487ea2d162b0910d5f2948))
+- **deps:** bump brace-expansion in /.unistyles-codemod ([#306](https://github.com/GSTJ/pegada/pull/306)) ([`cfed6ad`](https://github.com/GSTJ/pegada/commit/cfed6addeb0cc9e63fb2bfffc8275a6ba0be1c09))
+
+[Full diff](https://github.com/GSTJ/pegada/compare/v1.7.3...v1.7.4)
 
 ## v1.7.3 (2026-09-21)
 
