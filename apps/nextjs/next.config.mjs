@@ -91,6 +91,41 @@ const nextConfig = {
   typescript: { ignoreBuildErrors: true },
 
   /**
+   * Lets Vercel's CDN keep these pages, so a visitor in Brazil gets the HTML
+   * from Sao Paulo instead of waiting for a render in Virginia. Next marks
+   * them `private`, and Vercel ranks this header above that. Browsers never
+   * see it, and each deployment starts with an empty cache.
+   *
+   * The list is explicit because a page only belongs here if its HTML is the
+   * same for everyone:
+   *
+   * - `/pt-br/dog/[id]` must stay out. A deleted or banned dog would stay
+   *   visible for as long as the CDN kept the page.
+   * - Unprefixed URLs answer by `Accept-Language` and cookie, and neither is
+   *   in the cache key, so one visitor's language would reach the next.
+   * - `/pt-br/story` has a form.
+   *
+   * `rsc` requests get a different body for the same URL, so they are left
+   * out too.
+   */
+  headers: () =>
+    [
+      "/pt-br",
+      "/pt-br/privacy-policy",
+      "/pt-br/terms-of-use",
+      "/pt-br/delete-account",
+    ].map((source) => ({
+      source,
+      missing: [{ type: "header", key: "rsc" }],
+      headers: [
+        {
+          key: "Vercel-CDN-Cache-Control",
+          value: "max-age=86400, stale-while-revalidate=2592000",
+        },
+      ],
+    })),
+
+  /**
    * `/store` is a route handler, and the middleware's matcher excludes it from
    * next-intl, so it never gets a locale prefix. A visitor who copies
    * `/pt-br/store` out of somewhere would otherwise get a 404 on the one link
