@@ -290,7 +290,10 @@ describe("the Likes tab", () => {
       Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Like }),
     );
 
-    expect(mockInvalidateReceived).toHaveBeenCalledTimes(1);
+    // The list is marked stale, not downloaded after every swipe.
+    expect(mockInvalidateReceived).toHaveBeenNthCalledWith(1, undefined, {
+      refetchType: "none",
+    });
     expect(mockInvalidateCount).toHaveBeenCalledTimes(1);
   });
 

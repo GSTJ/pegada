@@ -1,3 +1,5 @@
+import type { InvalidateQueryFilters } from "@tanstack/react-query";
+
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -10,6 +12,7 @@ import {
 import { getQueryKey } from "@trpc/react-query";
 
 import { api } from "@/contexts/trpc-provider";
+import { markLikesStale } from "@/views/LikesYou/likes-staleness";
 import { useRefetchStaleLikesOnFocus } from "@/views/LikesYou/use-refetch-stale-likes-on-focus";
 
 jest.mock<Record<string, unknown>>("@/contexts/trpc-provider", () => ({
@@ -69,6 +72,24 @@ const advance = (ms: number) =>
     await jest.advanceTimersByTimeAsync(ms);
   });
 
+const blur = () =>
+  act(async () => {
+    for (const listener of mockListeners.blur as Set<() => void>) listener();
+  });
+
+/** A deck swipe being answered, as the saga reports it. */
+const swipeAnswered = (client: QueryClient) =>
+  act(async () => {
+    const received = {
+      invalidate: (_input: unknown, filters?: InvalidateQueryFilters) =>
+        client.invalidateQueries({
+          ...filters,
+          queryKey: getQueryKey(api.likes.received),
+        }),
+    };
+    markLikesStale(received as unknown as Parameters<typeof markLikesStale>[0]);
+  });
+
 const focus = () =>
   act(async () => {
     for (const listener of mockListeners.blur as Set<() => void>) listener();
@@ -77,9 +98,13 @@ const focus = () =>
 
 /** A mounted screen with loaded data and a server that can be told to fail. */
 const openScreen = async () => {
-  const server = { failing: false, calls: 0 };
+  const server = { failing: false, hanging: false, calls: 0 };
   const queryFn = async () => {
     server.calls += 1;
+    if (server.hanging) {
+      // Never settles.
+      await new Promise(() => {});
+    }
     if (server.failing) throw new Error("boom");
     return server.calls;
   };
@@ -157,5 +182,42 @@ test("a failed refetch is not retried until the next focus", async () => {
   expect(screen.server.calls).toBe(2);
 
   unsubscribe();
+  await screen.close();
+});
+
+test("a swipe elsewhere waits for the screen to get focus", async () => {
+  const screen = await openScreen();
+  await blur();
+
+  await swipeAnswered(screen.client);
+  expect(screen.server.calls).toBe(0);
+
+  await focus();
+  expect(screen.server.calls).toBe(1);
+
+  await screen.close();
+});
+
+test("a swipe answered after the screen got focus refetches at once", async () => {
+  const screen = await openScreen();
+
+  await swipeAnswered(screen.client);
+  await advance(60_000);
+  expect(screen.server.calls).toBe(1);
+
+  await screen.close();
+});
+
+test("a request already on the wire is sent again", async () => {
+  const screen = await openScreen();
+  await blur();
+  screen.server.hanging = true;
+  await act(async () => {
+    void screen.client.refetchQueries({ queryKey });
+  });
+
+  await swipeAnswered(screen.client);
+  expect(screen.server.calls).toBe(2);
+
   await screen.close();
 });

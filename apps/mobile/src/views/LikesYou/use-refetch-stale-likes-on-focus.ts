@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 
 import { api } from "@/contexts/trpc-provider";
+import { setLikesOnScreen } from "@/views/LikesYou/likes-staleness";
 
 /**
  * Refetch the list when the screen comes into focus and it has gone stale.
@@ -21,11 +22,14 @@ export const useRefetchStaleLikesOnFocus = () => {
 
   useFocusEffect(
     useCallback(() => {
+      setLikesOnScreen(true);
       void queryClient.refetchQueries({
         queryKey: getQueryKey(api.likes.received),
         type: "active",
         stale: true,
       });
+
+      return () => setLikesOnScreen(false);
     }, [queryClient]),
   );
 };

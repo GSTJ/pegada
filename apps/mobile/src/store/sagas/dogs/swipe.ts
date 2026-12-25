@@ -32,6 +32,7 @@ import { Actions } from "@/store/reducers";
 import { nextQuotaSeq, SwipeAction } from "@/store/reducers/dogs/swipe";
 import { SceneName } from "@/types/scene-name";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
+import { markLikesStale } from "@/views/LikesYou/likes-staleness";
 
 /**
  * From this many likes left the paywall is one tap away, so its plans are
@@ -125,7 +126,7 @@ export const swipeUserRequest = function* ({
 
     // The swipe answered a like if that dog had liked us, so the Likes tab's
     // count and badge are a dog behind.
-    void getTrcpContext().likes.received.invalidate();
+    markLikesStale(getTrcpContext().likes.received);
     void getTrcpContext().likes.count.invalidate();
 
     yield* applyLikeQuota(response, { seq });
