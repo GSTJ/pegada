@@ -546,41 +546,6 @@ jobs:
           path: apps/mobile/app-cache
           key: ${{ runner.os }}-app-required-${{ env.FINGERPRINT }}
 
-      - name: Pick simulator (pinned)
-        run: |
-          set -euo pipefail
-          DEVICE_ID=$(xcrun simctl list devices available --json \
-            | SIM_DEVICE="$SIM_DEVICE" SIM_RUNTIME_PREFIX="$SIM_RUNTIME_PREFIX" python3 -c "
-          import json,os,sys,re
-          want_name=os.environ['SIM_DEVICE']
-          want_runtime=os.environ['SIM_RUNTIME_PREFIX']
-          data=json.load(sys.stdin)['devices']
-          candidates=[]
-          for runtime,devices in data.items():
-              if 'iOS' not in runtime: continue
-              m=re.search(r'iOS-(\\d+)', runtime)
-              if not m: continue
-              normalized=f'iOS {m.group(1)}'
-              if not normalized.startswith(want_runtime): continue
-              for dev in devices:
-                  if dev.get('name')==want_name:
-                      candidates.append((runtime, dev['udid']))
-          candidates.sort(reverse=True)
-          print(candidates[0][1] if candidates else '')
-          ")
-          if [ -z "$DEVICE_ID" ]; then
-            echo "::error::No simulator matching device='$SIM_DEVICE' runtime prefix='$SIM_RUNTIME_PREFIX'"
-            exit 1
-          fi
-          echo "SIMULATOR_UDID=$DEVICE_ID" >> "$GITHUB_ENV"
-
-      # A cold boot takes about two minutes, so on a bundle swap it runs
-      # behind the pod install and the JS export. A full xcodebuild needs the
-      # memory more, so on a cache miss the boot waits for the install step.
-      - name: Start simulator boot
-        if: steps.app-cache.outputs.cache-hit == 'true'
-        run: xcrun simctl boot "$SIMULATOR_UDID" || true
-
       - name: Stub Google Services files
         working-directory: apps/mobile
         run: |
@@ -814,13 +779,53 @@ jobs:
           rm -rf app-cache/*.app
           cp -R "$APP_PATH" app-cache/
 
-      # No-op when the simulator is already up from "Start simulator boot".
+      # Booted here and not in the background of the steps above: on a 3-core
+      # runner a booting simulator took `pod install` from 1 to 4 minutes.
+      - name: Boot iOS simulator (pinned)
+        run: |
+          set -euo pipefail
+          DEVICE_ID=$(xcrun simctl list devices available --json \
+            | SIM_DEVICE="$SIM_DEVICE" SIM_RUNTIME_PREFIX="$SIM_RUNTIME_PREFIX" python3 -c "
+          import json,os,sys,re
+          want_name=os.environ['SIM_DEVICE']
+          want_runtime=os.environ['SIM_RUNTIME_PREFIX']
+          data=json.load(sys.stdin)['devices']
+          candidates=[]
+          for runtime,devices in data.items():
+              friendly=runtime.split('SimRuntime.')[-1].replace('-', ' ').replace('iOS ', 'iOS ')
+              if 'iOS' not in runtime: continue
+              m=re.search(r'iOS-(\\d+)', runtime)
+              if not m: continue
+              major=m.group(1)
+              normalized=f'iOS {major}'
+              if not normalized.startswith(want_runtime): continue
+              for dev in devices:
+                  if dev.get('name')==want_name:
+                      candidates.append((runtime, dev['udid']))
+          if not candidates:
+              print('', end='')
+          else:
+              candidates.sort(reverse=True)
+              print(candidates[0][1])
+          ")
+          if [ -z "$DEVICE_ID" ]; then
+            echo "::error::No simulator matching device='$SIM_DEVICE' runtime prefix='$SIM_RUNTIME_PREFIX'"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Booting pinned simulator: $DEVICE_ID ($SIM_DEVICE, $SIM_RUNTIME_PREFIX)"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          echo "SIMULATOR_UDID=$DEVICE_ID" >> $GITHUB_ENV
+
       - name: Install app on simulator
         run: |
           set -euo pipefail
-          xcrun simctl boot "$SIMULATOR_UDID" 2>/dev/null || true
-          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
           APP_PATH=$(find apps/mobile/ios/build -name "*.app" -type d -path "*Release-iphonesimulator*" | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::No .app found in the build products"
+            exit 1
+          fi
           xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"
 
       # The required suite is small enough to enumerate. We loop through
