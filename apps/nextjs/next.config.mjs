@@ -92,7 +92,7 @@ const nextConfig = {
 
   /**
    * Lets Vercel's CDN keep these pages, so a visitor in Brazil gets the HTML
-   * from Sao Paulo instead of waiting for a render in Virginia. Next marks
+   * from Sao Paulo instead of waiting for a render in the US. Next marks
    * them `private`, and Vercel ranks this header above that. Browsers never
    * see it, and each deployment starts with an empty cache.
    *
