@@ -154,6 +154,7 @@ describe("MatchService.getMatchesForDog", () => {
     const deleted = await generateFakeUserWithDog({ deletedAt: new Date() });
     const rejected = await generateFakeUserWithDog();
     const pending = await generateFakeUserWithDog();
+    const photoless = await generateFakeUserWithDog();
     const unmatched = await generateFakeUserWithDog();
     await prisma.image.create({
       data: {
@@ -167,9 +168,10 @@ describe("MatchService.getMatchesForDog", () => {
       where: { dogId: pending.dog.id },
       data: { status: ImageStatus.PENDING },
     });
+    await prisma.image.deleteMany({ where: { dogId: photoless.dog.id } });
 
     const match = await matchDogs(me, visible);
-    for (const other of [banned, deleted, rejected, pending]) {
+    for (const other of [banned, deleted, rejected, pending, photoless]) {
       // eslint-disable-next-line no-await-in-loop
       await matchDogs(other, me, { messages: [{ sent: 1 }] });
     }

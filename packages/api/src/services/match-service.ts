@@ -1,9 +1,10 @@
 import type { Language } from "@pegada/shared/i18n/types/types";
-import type { Message, Prisma } from "@prisma/client";
+import type { Message } from "@prisma/client";
 
 import prisma from "@pegada/database";
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
 import { IMAGE_STATUS } from "@pegada/shared/schemas/dog-schema";
+import { Prisma } from "@prisma/client";
 
 import { dogSelect } from "../dtos/dog-dto";
 import { sendError } from "../errors/errors";
@@ -19,10 +20,20 @@ type MatchParticipants = {
   responder: { id: string; createdAt: Date };
 };
 
-/** A match and its newest message that was not deleted. `id` is the message's, null when there is none. */
-type MatchRow = { matchId: string; otherDogId: string } & (
-  | Omit<Message, "matchId">
+/** A match and its newest message that was not deleted, whose `id` is null when there is none. */
+type MatchRow = { dogMatchId: string; otherDogId: string } & (
+  | Message
   | { id: null }
+);
+
+/**
+ * Every column of Message, read off the schema so a new one reaches the raw
+ * query in `getMatchesForDog` by itself, the way it would with an `include`.
+ */
+const MESSAGE_COLUMNS = Prisma.raw(
+  Object.values(Prisma.MessageScalarFieldEnum)
+    .map((column) => `"Message"."${column}"`)
+    .join(", "),
 );
 
 class MatchService {
@@ -202,7 +213,7 @@ class MatchService {
    *
    * The count and the last message are two probes per match rather than one pass
    * over all of the dog's messages. The single pass has to sort them, which is
-   * far slower once somebody has thousands.
+   * several times slower once somebody has thousands.
    */
   static async getMatchesForDog(dogId: string) {
     const rows = await prisma.$queryRaw<MatchRow[]>`
@@ -222,27 +233,27 @@ class MatchService {
          it is checked once here instead of once per match. */
       "VisibleDog" AS (
         SELECT "Dog"."id"
-        FROM "Dog"
-        WHERE "Dog"."id" IN (
-          SELECT "DogMatch"."otherDogId" FROM "DogMatch"
+        FROM (
+          SELECT "DogMatch"."otherDogId" AS "id" FROM "DogMatch"
           UNION
           SELECT ${dogId}::text
-        )
-        AND "Dog"."deletedAt" IS NULL
+        ) AS "MatchedDog"
+        JOIN "Dog" ON "Dog"."id" = "MatchedDog"."id"
+        /* Shadowban: at least one approved photo and no rejected one. A dog with
+           no photos gets NULL, which hides it too. */
+        CROSS JOIN LATERAL (
+          SELECT
+            bool_or("Image"."status" = ${IMAGE_STATUS.APPROVED}::"ImageStatus")
+            AND NOT bool_or("Image"."status" = ${IMAGE_STATUS.REJECTED}::"ImageStatus")
+            AS "visible"
+          FROM "Image"
+          WHERE "Image"."dogId" = "MatchedDog"."id"
+        ) AS "Photos"
+        WHERE "Dog"."deletedAt" IS NULL
         AND "Dog"."banned" = false
-        /* Shadowban: at least one approved photo and no rejected one. */
-        AND EXISTS (
-          SELECT 1 FROM "Image"
-          WHERE "Image"."dogId" = "Dog"."id"
-          AND "Image"."status" = ${IMAGE_STATUS.APPROVED}::"ImageStatus"
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM "Image"
-          WHERE "Image"."dogId" = "Dog"."id"
-          AND "Image"."status" = ${IMAGE_STATUS.REJECTED}::"ImageStatus"
-        )
+        AND "Photos"."visible"
       )
-      SELECT "DogMatch"."id" AS "matchId", "DogMatch"."otherDogId", "LastMessage".*
+      SELECT "DogMatch"."id" AS "dogMatchId", "DogMatch"."otherDogId", "LastMessage".*
       FROM "DogMatch"
       JOIN "VisibleDog" ON "VisibleDog"."id" = "DogMatch"."otherDogId"
       /* Deleted messages count towards the order, they are just never shown. */
@@ -252,13 +263,7 @@ class MatchService {
         WHERE "Message"."matchId" = "DogMatch"."id"
       ) AS "Messages"
       LEFT JOIN LATERAL (
-        SELECT
-          "Message"."id",
-          "Message"."content",
-          "Message"."createdAt",
-          "Message"."deletedAt",
-          "Message"."senderId",
-          "Message"."receiverId"
+        SELECT ${MESSAGE_COLUMNS}
         FROM "Message"
         WHERE "Message"."matchId" = "DogMatch"."id"
         AND "Message"."deletedAt" IS NULL
@@ -279,13 +284,13 @@ class MatchService {
     const dogsById = new Map(dogs.map((dog) => [dog.id, dog]));
     const currentDog = dogsById.get(dogId);
 
-    return rows.flatMap(({ otherDogId, ...message }) => {
+    return rows.flatMap(({ dogMatchId, otherDogId, ...message }) => {
       const otherDog = dogsById.get(otherDogId);
       // Only when the row was removed between the two queries.
       if (!currentDog || !otherDog) return [];
 
       return {
-        id: message.matchId,
+        id: dogMatchId,
         dog: transformDistanceBetweenUserAndDog(otherDog, currentDog.user),
         lastMessage: message.id === null ? undefined : message,
         interest: undefined,
