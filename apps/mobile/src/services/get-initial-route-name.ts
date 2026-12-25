@@ -9,7 +9,6 @@ import { analytics } from "@/services/analytics";
 import { rememberMinimumSupportedVersion } from "@/services/force-update";
 import { rememberFreeDailyLikeLimit } from "@/services/free-daily-like-limit";
 import { getLoggedUserID } from "@/services/get-logged-user-id";
-import { confirmLastSession, forgetLastSession } from "@/services/last-session";
 import { getData, StorageKeys } from "@/services/storage";
 import {
   shouldRetryTransient,
@@ -36,8 +35,7 @@ export const identifyUser = async (
  * Cache only, never a request: this runs on the swipe screen's mount, which is
  * the frame the deck is trying to render in. An empty object when the query has
  * not resolved yet is correct: zeros would overwrite a returning user's real
- * values. A launch that opened on the last session's cards identifies again
- * once the server has answered (see services/launch-route).
+ * values. services/launch-route identifies again once the dog is known.
  */
 const getDogPersonProperties = (): AnalyticsPersonProperties => {
   try {
@@ -186,55 +184,39 @@ const getOfflineRouteName = async () => {
   }
 };
 
-const askServerForRouteName = async (deadline: number) => {
-  const askedAt = Date.now();
-  const {
-    authenticated,
-    forceUpdate,
-    freeDailyLikeLimit,
-    minimumSupportedVersion,
-  } = await withTransientRetry(queryLaunchState, deadline);
-
-  rememberMinimumSupportedVersion(minimumSupportedVersion);
-  rememberFreeDailyLikeLimit(freeDailyLikeLimit);
-
-  if (forceUpdate) {
-    return SceneName.ForceUpdate;
-  }
-
-  // The server looked at the token and said no. That is an answer, not a
-  // failure, so sign in is correct here even with a token on disk.
-  if (!authenticated) {
-    return SceneName.SignIn;
-  }
-
-  // On a launch that is already on the swipe screen, that screen has asked for
-  // the dog too. An answer that landed since this started is this answer.
-  const response = await getTrcpContext().myDog.get.fetch(undefined, {
-    staleTime: Date.now() - askedAt,
-  });
-
-  if (!response) {
-    return SceneName.CreateProfile;
-  }
-
-  if (!response.user?.latitude || !response.user?.longitude) {
-    return SceneName.AskForLocation;
-  }
-
-  return SceneName.Swipe;
-};
-
 const resolveInitialRouteName = async (deadline: number) => {
   try {
-    const routeName = await askServerForRouteName(deadline);
+    const {
+      authenticated,
+      forceUpdate,
+      freeDailyLikeLimit,
+      minimumSupportedVersion,
+    } = await withTransientRetry(queryLaunchState, deadline);
 
-    // Only the server's own answer gets this far, so it is the one that decides
-    // whether the next launch may open before asking.
-    if (routeName === SceneName.Swipe) void confirmLastSession();
-    else void forgetLastSession();
+    rememberMinimumSupportedVersion(minimumSupportedVersion);
+    rememberFreeDailyLikeLimit(freeDailyLikeLimit);
 
-    return routeName;
+    if (forceUpdate) {
+      return SceneName.ForceUpdate;
+    }
+
+    // The server looked at the token and said no. That is an answer, not a
+    // failure, so sign in is correct here even with a token on disk.
+    if (!authenticated) {
+      return SceneName.SignIn;
+    }
+
+    const response = await getTrcpContext().myDog.get.fetch();
+
+    if (!response) {
+      return SceneName.CreateProfile;
+    }
+
+    if (!response.user?.latitude || !response.user?.longitude) {
+      return SceneName.AskForLocation;
+    }
+
+    return SceneName.Swipe;
   } catch (error) {
     sendError(error);
     return getOfflineRouteName();

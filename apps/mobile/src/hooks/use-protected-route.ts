@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useSegments } from "expo-router";
 
-import { getInitialRouteName } from "@/services/get-initial-route-name";
-import { resolveLaunchRoute } from "@/services/launch-route";
+import { resolveRoute } from "@/services/launch-route";
 
 // https://docs.expo.dev/router/reference/authentication/
 export const useProtectedRoute = (): {
@@ -19,25 +18,22 @@ export const useProtectedRoute = (): {
   const inAuthGroup = segments[0] === "(auth)";
 
   useEffect(() => {
-    // The launch can land before the server has answered, so the person may have
-    // moved (a logout, a sign in) by the time it does. That move asks again, and
-    // an older answer must not overrule the newer one.
-    let isDeciding = true;
+    // The person can log out or in before the launch has its answer. That asks
+    // again, and the older answer must not overrule the newer one.
+    let isCurrent = true;
 
     const land = (routeName: InitialRoute) => {
-      if (isDeciding) setInitialRouteName(routeName);
-      return isDeciding;
+      if (isCurrent) setInitialRouteName(routeName);
+      return isCurrent;
     };
 
-    // It is safe to call these without a try/catch because they always end in a
-    // valid route name.
-    if (isLaunch.current) void resolveLaunchRoute(land);
-    else void getInitialRouteName().then(land);
-
+    // It is safe to call this without a try/catch because the
+    // `resolveRoute` function will always end in a valid route name.
+    void resolveRoute(land, { isLaunch: isLaunch.current });
     isLaunch.current = false;
 
     return () => {
-      isDeciding = false;
+      isCurrent = false;
     };
 
     // Makes sure the user cannot bypass the authentication flow

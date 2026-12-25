@@ -24,6 +24,7 @@ const mockAsk = (path: string) => () =>
 const mockDeckQuery = jest.fn();
 const mockGetMyDog = jest.fn();
 const mockIdentify = jest.fn();
+let mockVersion = "1.7.4";
 
 jest.mock<Record<string, unknown>>("react-native", () => ({
   AppState: { addEventListener: jest.fn() },
@@ -31,7 +32,11 @@ jest.mock<Record<string, unknown>>("react-native", () => ({
 }));
 jest.mock<Record<string, unknown>>("expo-constants", () => ({
   __esModule: true,
-  default: { expoConfig: { version: "1.7.4" } },
+  default: {
+    get expoConfig() {
+      return { version: mockVersion };
+    },
+  },
 }));
 jest.mock<Record<string, unknown>>("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn() },
@@ -59,6 +64,7 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   getTrcpContext: () => ({
     client: {
       echo: { get: { query: mockAsk("echo") } },
+      myDog: { get: { query: mockAsk("myDog") } },
       swipe: {
         deck: { query: mockDeckQuery },
         swipe: { mutate: mockAsk("swipe") },
@@ -70,7 +76,13 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
       received: { invalidate: jest.fn() },
     },
     match: { getAll: { invalidate: jest.fn() } },
-    myDog: { get: { fetch: mockAsk("myDog"), getData: mockGetMyDog } },
+    myDog: {
+      get: {
+        fetch: mockAsk("myDog"),
+        getData: mockGetMyDog,
+        setData: jest.fn(),
+      },
+    },
   }),
 }));
 jest.mock<Record<string, unknown>>("@/i18n", () => ({
@@ -108,9 +120,9 @@ jest.mock<Record<string, unknown>>(
 
 const signedIn = { authenticated: true, forceUpdate: false };
 const placedDog = { id: "me", images: [], user: { latitude: 1, longitude: 1 } };
-const missingProfile = {
-  data: { error: { error_code: "DOG_PROFILE_REQUIRED" } },
-};
+/** An answer the server gives on purpose, the way it reaches the client. */
+const refusal = (error_code: string) =>
+  Object.assign(new Error(error_code), { data: { error: { error_code } } });
 
 const flush = async (turns = 5): Promise<void> => {
   jest.advanceTimersByTime(0);
@@ -124,13 +136,19 @@ const reply = async (path: string, value: unknown) => {
   const [oldest, ...rest] = mockPending.get(path) ?? [];
   if (!oldest) throw new Error(`Nothing asked for ${path}`);
   mockPending.set(path, rest);
-  if (value instanceof Error || value === missingProfile) oldest.reject(value);
+  if (value instanceof Error) oldest.reject(value);
   else oldest.resolve(value);
   await flush();
 };
 
+/** The launch check, whether it asks for the dog after echo or along with it. */
+const replyToLaunch = async (echo: unknown, dog: unknown = placedDog) => {
+  await reply("echo", echo);
+  if (mockPending.get("myDog")?.length) await reply("myDog", dog);
+};
+
 const deck = (...ids: string[]) => ({
-  items: ids.map((id) => ({ id, images: [] })),
+  items: ids.map((id) => ({ birthDate: new Date(0), id, images: [] })),
   meta: { preferredRadiusKm: 50 },
 });
 
@@ -143,7 +161,7 @@ const launch = async ({ sharedDogId }: { sharedDogId?: string } = {}) => {
     require("./linking/handlers/pending-dog-profile") as typeof import("./linking/handlers/pending-dog-profile");
   setPendingDogProfile(sharedDogId);
 
-  const { resolveLaunchRoute } =
+  const { resolveRoute } =
     require("./launch-route") as typeof import("./launch-route");
   const { trackUser } =
     require("./get-initial-route-name") as typeof import("./get-initial-route-name");
@@ -152,12 +170,14 @@ const launch = async ({ sharedDogId }: { sharedDogId?: string } = {}) => {
     require("@/store/reducers") as typeof import("@/store/reducers");
   const { getActiveCards } =
     require("@/store/selectors") as typeof import("@/store/selectors");
+  const { forgetLastSession } =
+    require("./last-session") as typeof import("./last-session");
 
   const { router } = require("expo-router") as typeof import("expo-router");
 
   const routes: InitialRoute[] = [];
 
-  void resolveLaunchRoute((routeName) => {
+  const land = (routeName: InitialRoute) => {
     if (routes.at(-1) === routeName) return true;
     routes.push(routeName);
     // What the swipe screen does as it mounts.
@@ -166,11 +186,13 @@ const launch = async ({ sharedDogId }: { sharedDogId?: string } = {}) => {
       store.dispatch(Actions.dogs.list.refetch());
     }
     return true;
-  });
+  };
+  void resolveRoute(land, { isLaunch: true });
   await flush();
 
   return {
     cards: () => getActiveCards(store.getState()).map((dog) => dog.id),
+    forget: forgetLastSession,
     replace: router.replace,
     request: () => store.getState().dogs.request,
     routes,
@@ -188,11 +210,11 @@ const launch = async ({ sharedDogId }: { sharedDogId?: string } = {}) => {
   };
 };
 
-const signIn = (userId: string) => {
-  const payload = JSON.stringify({
-    exp: Date.now() / 1000 + 3600,
-    sub: userId,
-  });
+const DAY = 24 * 60 * 60 * 1000;
+
+const signIn = (userId: string, expiresIn = 30 * DAY) => {
+  const exp = (Date.now() + expiresIn) / 1000;
+  const payload = JSON.stringify({ exp, sub: userId });
   mockSecure.set(
     "token",
     ["{}", payload, ""]
@@ -204,8 +226,7 @@ const signIn = (userId: string) => {
 /** The session before this one: confirmed, on the deck, five cards loaded. */
 const finishASession = async () => {
   const app = await launch();
-  await reply("echo", signedIn);
-  await reply("myDog", placedDog);
+  await replyToLaunch(signedIn);
   await reply("deck", deck("a", "b", "c", "d", "e"));
   return app;
 };
@@ -225,8 +246,13 @@ beforeEach(() => {
   mockDisk.clear();
   mockSecure.clear();
   signIn("ana");
+  mockVersion = "1.7.4";
   mockDeckQuery.mockImplementation(mockAsk("deck"));
   mockGetMyDog.mockReturnValue(undefined);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 test("opens on the cards left over before the server has said anything", async () => {
@@ -237,13 +263,53 @@ test("opens on the cards left over before the server has said anything", async (
 
   expect(app.routes).toStrictEqual(["/swipe"]);
   expect(app.cards()).toStrictEqual(["b", "c", "d", "e"]);
+  expect(app.request().data[0]?.birthDate).toStrictEqual(new Date(0));
 });
 
-test("asks first when there is no last session", async () => {
+const travel = (ms: number) => {
+  const now = Date.now() + ms;
+  jest.spyOn(Date, "now").mockReturnValue(now);
+};
+
+test.each<[string, () => void]>([
+  ["there is no last session", () => mockDisk.clear()],
+  ["another account is signed in", () => signIn("bia")],
+  ["nobody is signed in", () => mockSecure.clear()],
+  ["the token has run out", () => signIn("ana", -1000)],
+  [
+    "the app was updated",
+    () => {
+      mockVersion = "1.8.0";
+    },
+  ],
+  ["the file is damaged", () => mockDisk.set("lastSession", '{"json":{"dogs')],
+  ["the cards are three days old", () => travel(3 * DAY)],
+  ["the clock went backwards", () => travel(-1000)],
+])("asks first, and keeps no cards, when %s", async (_reason, change) => {
+  await finishASession();
+  change();
+
   const app = await launch();
 
   expect(app.routes).toStrictEqual([]);
-  expect(mockDeckQuery).not.toHaveBeenCalled();
+  expect(mockDeckQuery).toHaveBeenCalledTimes(1);
+  expect(mockDisk.size).toBe(0);
+});
+
+test("swiping does not make old cards young again", async () => {
+  const last = await finishASession();
+  travel(3 * DAY - 1000);
+  await last.swipe("a");
+  travel(1000);
+
+  expect((await launch()).routes).toStrictEqual([]);
+});
+
+test("nothing is written after a logout, whatever was on its way", async () => {
+  const last = await finishASession();
+  await Promise.all([last.swipe("a"), last.forget(), last.swipe("b")]);
+
+  expect(mockDisk.size).toBe(0);
 });
 
 test("asks first for a shared dog link, which landing would use up", async () => {
@@ -276,8 +342,7 @@ test.each<[string, Record<string, unknown>[], string]>([
     await finishASession();
 
     const app = await launch();
-    await reply("echo", echo);
-    if (myDog) await reply("myDog", myDog);
+    await replyToLaunch(echo, myDog);
 
     expect(app.routes).toStrictEqual(["/swipe", destination]);
     expect(app.cards()).toStrictEqual([]);
@@ -289,7 +354,7 @@ test("a deleted dog clears the cards and leads to a new profile", async () => {
   await finishASession();
 
   const app = await launch();
-  await reply("deck", missingProfile);
+  await reply("deck", refusal("DOG_PROFILE_REQUIRED"));
 
   expect(app.replace).toHaveBeenCalledWith("/create-profile");
   expect(app.cards()).toStrictEqual([]);
@@ -300,12 +365,7 @@ test("a blocked account gets the error screen, not old cards", async () => {
   await finishASession();
 
   const app = await launch();
-  await reply(
-    "deck",
-    Object.assign(new Error("blocked"), {
-      data: { error: { error_code: "ACCOUNT_BLOCKED" } },
-    }),
-  );
+  await reply("deck", refusal("ACCOUNT_BLOCKED"));
 
   expect(app.cards()).toStrictEqual([]);
   expect(app.request().error).toBeDefined();
@@ -333,6 +393,17 @@ test("the new deck keeps the two cards on screen and replaces the rest", async (
   expect(app.cards()).toStrictEqual(["b", "c", "x", "e", "y"]);
 });
 
+test("a dog removed since is dropped, not put back on top", async () => {
+  await finishASession();
+
+  const app = await launch();
+  await reply("deck", deck("c", "d", "e"));
+  await app.swipe("a");
+  await reply("swipe", refusal("DOG_UNAVAILABLE"));
+
+  expect(app.cards()).toStrictEqual(["b", "c", "d", "e"]);
+});
+
 test("a dog swiped before the kill stays out, even when the swipe failed", async () => {
   const last = await finishASession();
   await last.swipe("a");
@@ -352,9 +423,8 @@ test("says nothing about the dog until it is known", async () => {
   expect(mockIdentify).toHaveBeenCalledTimes(1);
   expect(mockIdentify.mock.calls[0]?.[0]).not.toHaveProperty("dogs_count");
 
-  await reply("echo", signedIn);
   mockGetMyDog.mockReturnValue(placedDog);
-  await reply("myDog", placedDog);
+  await replyToLaunch(signedIn);
   expect(mockIdentify).toHaveBeenLastCalledWith(
     expect.objectContaining({ dogs_count: 1 }),
   );

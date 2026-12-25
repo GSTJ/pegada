@@ -5,47 +5,42 @@ import { SceneName } from "@/types/scene-name";
 
 import { sendError } from "./error-tracking";
 import { getInitialRouteName, trackUser } from "./get-initial-route-name";
-import { readLastDeck } from "./last-session";
+import { forgetLastSession, readLastDeck } from "./last-session";
 import { getPendingDogProfile } from "./linking/handlers/pending-dog-profile";
 
 export type InitialRoute = Awaited<ReturnType<typeof getInitialRouteName>>;
 
-const nextTimerTurn = () =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
-
 /**
- * Where a cold start lands, which can be two answers.
+ * Where the person belongs. On a cold start that can be two answers.
  *
- * Someone the server sent to the swipe screen last time, with cards left over,
- * lands there at once with those cards. The server is asked in parallel, exactly
- * as it always was, and what it says is handed over when it arrives: usually the
- * same screen, which changes nothing, otherwise the screen the person belongs
- * on. Anyone else waits for that answer behind the splash screen.
+ * Someone with cards left from the last session lands on them at once. The
+ * server is asked in parallel, exactly as it always was, and its answer is
+ * handed over when it arrives. Anyone else waits for that answer behind the
+ * splash screen.
  *
- * `land` says whether the launch is still the one deciding.
+ * `land` returns false once a newer decision has replaced this one.
  */
-export const resolveLaunchRoute = async (
+export const resolveRoute = async (
   land: (routeName: InitialRoute) => boolean,
+  { isLaunch }: { isLaunch: boolean },
 ) => {
   let hasServerAnswer = false;
   let isOnLastDeck = false;
 
   const openOnLastDeck = async () => {
-    // A shared /dog link is used up the moment the app lands on the swipe
-    // screen. If the server then sent the person to sign in, the dog would be
-    // lost, so these launches wait for the real answer.
+    // Landing uses up a shared /dog link, which would be lost if the server then
+    // sent the person to sign in. These launches wait for the real answer.
     if (getPendingDogProfile()) return;
 
-    // Requests made in the same turn travel, and answer, as one. Waiting for the
-    // turn to end keeps the version and session check out of the deck's request,
-    // so a slow deck cannot hold back an update wall.
-    const [lastDeck] = await Promise.all([readLastDeck(), nextTimerTurn()]);
+    const lastDeck = await readLastDeck();
+    // Requests made in one turn answer as one. The version and session check
+    // leaves first, so a slow deck cannot hold back an update wall.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     if (!lastDeck || hasServerAnswer) return;
 
-    // Same as the deck request does for its own dogs: opening one of these
-    // profiles needs no request.
+    // The deck request does the same, so a profile opens without a request.
     for (const dog of lastDeck.dogs) {
       getTrcpContext().dog.get.setData({ id: dog.id }, dog);
     }
@@ -55,17 +50,18 @@ export const resolveLaunchRoute = async (
   };
 
   const serverRouteName = getInitialRouteName();
-  openOnLastDeck().catch(sendError);
+  if (isLaunch) openOnLastDeck().catch(sendError);
 
   const routeName = await serverRouteName;
   hasServerAnswer = true;
+  if (!land(routeName)) return;
 
-  const isDeciding = land(routeName);
-  if (!isOnLastDeck || !isDeciding) return;
+  if (routeName !== SceneName.Swipe) {
+    void forgetLastSession();
+    if (isOnLastDeck) store.dispatch(Actions.dogs.logout.logout());
+    return;
+  }
 
-  // The swipe screen mounted before the dog was loaded, so it could not say
-  // anything about it.
-  if (routeName === SceneName.Swipe) trackUser();
-  // These cards belong to a session that is over.
-  else store.dispatch(Actions.dogs.logout.logout());
+  // The swipe screen mounted, and identified, before the dog was loaded.
+  if (isOnLastDeck) trackUser();
 };

@@ -59,9 +59,8 @@ const fetchUsersRequest = (state = initialState) =>
 // A new deck is not a new day: the allowance outlives the cards, so a refetch
 // keeps the count on screen instead of blanking it until the next answer.
 const refetchUsersRequest = (state = initialState): typeof initialState => {
-  // The swipe screen's first request after a launch. The restored cards stay up
-  // while it runs. Only that one: any later refetch means something about the
-  // deck changed, and starts over.
+  // The swipe screen's first request after a launch: the restored cards stay up
+  // while it runs. Any later refetch means the deck changed, and starts over.
   if (state.config.lastSession === "restored") {
     return { ...state, config: { ...state.config, lastSession: "refreshing" } };
   }
@@ -96,23 +95,15 @@ const restoreUsers = (
 };
 
 /**
- * What a new page is added to. Normally everything already there. For the first
- * answer after a launch, only the cards the person can see (and the one kept
- * for a rewind): the server's deck replaces the rest of the restored one.
+ * What a new page is added to: everything there, except for the first answer
+ * after a launch. That one replaces the restored deck but for the cards the
+ * person can see, and the one just swiped, which is kept for a rewind.
  */
 const getKeptCards = ({ config, request }: typeof initialState) => {
   if (!config.lastSession) return request.data;
 
-  const onScreen = new Set(
-    request.data
-      .filter((dog) => dog.id !== config.lastCardId)
-      .slice(0, CARDS_ON_SCREEN)
-      .map((dog) => dog.id),
-  );
-
-  return request.data.filter(
-    (dog) => dog.id === config.lastCardId || onScreen.has(dog.id),
-  );
+  const hasSwiped = request.data.some((dog) => dog.id === config.lastCardId);
+  return request.data.slice(0, CARDS_ON_SCREEN + (hasSwiped ? 1 : 0));
 };
 
 const fetchUsersSuccess = (
@@ -120,8 +111,8 @@ const fetchUsersSuccess = (
   { payload }: ActionType<typeof Actions.success>,
 ) =>
   produce(state, (draft) => {
-    // The restored cards could be swiped while this answer was on its way, and
-    // the server may have listed those dogs before it heard.
+    // Restored cards can be swiped while this answer is on its way, and the
+    // server may have listed those dogs before it heard.
     const dogs = state.config.lastSession
       ? payload.dogs.filter((dog) => !state.config.swipedIds.includes(dog.id))
       : payload.dogs;

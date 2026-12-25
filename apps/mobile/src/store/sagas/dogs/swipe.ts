@@ -5,6 +5,7 @@ import { router } from "expo-router";
 
 import {
   DogProfileRequiredError,
+  DogUnavailableError,
   LikeLimitReachedError,
 } from "@pegada/shared/errors/errors";
 import { isBefore } from "date-fns/isBefore";
@@ -142,6 +143,13 @@ export const swipeUserRequest = function* ({
       router.replace(SceneName.CreateProfile);
       return;
     }
+    // Deleted or hidden since the deck was sent. The answer will not change, so
+    // the card goes for good: put back, it could never be swiped past.
+    if (getError(error, DogUnavailableError)) {
+      yield put(Actions.dogs.swipe.removeCard({ id }));
+      yield put(Actions.dogs.swipe.failure({}));
+      return;
+    }
     const likeLimitReachedError = getError(error, LikeLimitReachedError);
     if (likeLimitReachedError) {
       const { likeLimit, likeLimitResetAt } = likeLimitReachedError;
@@ -167,7 +175,7 @@ export const swipeUserRequest = function* ({
 
 const FETCH_THRESHOLD = 5;
 
-export const handleCardFetching = function* () {
+const handleCardFetching = function* () {
   const { request, config }: RootReducer["dogs"] = yield select(
     (state: RootReducer) => state.dogs,
   );
