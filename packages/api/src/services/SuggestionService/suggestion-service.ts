@@ -114,6 +114,8 @@ type Plan = {
   preferences: Sql;
   swipeHistory: Sql;
   tier: DeckTier;
+  /** The exact circle. `preferences` only carries the box around it. */
+  radius?: { km: number; viewer: PlacedViewer };
   /**
    * Set on the steps that widen the radius, with the radius they reach. The
    * last step has no radius at all and carries `ANYWHERE_STEP_KM`.
@@ -274,22 +276,18 @@ export class SuggestionService {
   }
 
   /**
-   * Within `radiusKm` of the viewer.
+   * The box, as a tier's condition. `OR false` never changes which dogs match.
    *
-   * A dog with no location is out: it is not inside any radius, and counting it
-   * in made every radius a lie and filled decks with dogs nobody could place.
-   * It can still turn up in the last, unbounded step.
+   * After five runs of a prepared statement Postgres may settle on one plan
+   * made without the values. Blind, it guesses a box holds one user and looks
+   * up every dog in a city one at a time. A flag it cannot see is false makes
+   * that plan cost half the table, so it keeps planning for the real box, where
+   * the flag folds away. The bounds could be written into the SQL instead, but
+   * then every person is a new statement and pays a second round trip for it.
+   * The warm connection test fails without this.
    */
   static #buildRadiusCondition(radiusKm: number, viewer: PlacedViewer) {
-    return Prisma.sql`(
-      "User"."longitude" IS NOT NULL AND
-      "User"."latitude" IS NOT NULL AND
-      ${SuggestionService.#buildBoundingBox(radiusKm, viewer)} AND
-      ST_DistanceSphere(
-        ST_MakePoint("User"."longitude", "User"."latitude"),
-        ST_MakePoint(${viewer.longitude}::float8, ${viewer.latitude}::float8)
-      ) / 1000 <= ${radiusKm}::float8
-    )`;
+    return Prisma.sql`(${SuggestionService.#buildBoundingBox(radiusKm, viewer)} OR ${false}::boolean)`;
   }
 
   /** Glues a tier's conditions onto the shared WHERE clause. */
@@ -355,12 +353,24 @@ export class SuggestionService {
    * Everything outside `preferences` and `swipeHistory` is a hard exclusion and
    * is identical in every tier: the viewer's own dog, deleted and banned dogs,
    * the photo gate, and the ids the client already holds.
+   *
+   * The dogs are put in order using only what sits on `Dog` and `User`, and the
+   * photo gate, which costs index lookups for every dog it looks at, runs down
+   * that order until the page is full. Checking every candidate before sorting
+   * made a page of ten cost as much as the whole city. `OFFSET 0` keeps the
+   * planner from merging the steps back together; without it the page would be
+   * slower, never different.
+   *
+   * A dog with no location is outside every radius: counting it in made every
+   * radius a lie and filled decks with dogs nobody could place. It can still
+   * turn up in the last, unbounded step.
    */
   static #queryTier({
     dog,
     excludeIds,
     limit,
     preferences,
+    radius,
     rungs,
     swipeHistory,
   }: {
@@ -368,6 +378,7 @@ export class SuggestionService {
     excludeIds: string[];
     limit: number;
     preferences: Sql;
+    radius?: Plan["radius"];
     rungs?: readonly number[];
     swipeHistory: Sql;
   }) {
@@ -392,119 +403,133 @@ export class SuggestionService {
         ? Prisma.sql`AND "Dog"."id" NOT IN (${Prisma.join(excludeIds)})`
         : Prisma.empty;
 
+    // The exact test sits outside the scan the box narrows. Next to the box it
+    // made the planner expect a handful of dogs and look every one up alone.
+    const radiusCondition = radius
+      ? Prisma.sql`WHERE ST_DistanceSphere(
+            ST_MakePoint("subquery"."longitude", "subquery"."latitude"),
+            ST_MakePoint(${radius.viewer.longitude}::float8, ${radius.viewer.latitude}::float8)
+          ) / 1000 <= ${radius.km}::float8`
+      : Prisma.empty;
+
     return prisma.$queryRaw<DogSafeSchema[]>`
-    /* Select all wanted columns from the subquery */
-    SELECT 
-      "id", 
-      "bio", 
-      "birthDate", 
-      "color", 
-      "gender", 
-      "name", 
-      "pedigreeProof", 
-      "size", 
-      "weight", 
-      "hasPedigree", 
-      "breed",
-      "images",
-      "distance",
-      "user"
-    FROM (
-      /* Select the necessary columns from the Dog table */
-      SELECT 
-        "Dog"."id", 
-        "Dog"."bio", 
-        "Dog"."birthDate", 
-        "Dog"."color", 
-        "Dog"."gender", 
-        "Dog"."name", 
-        "Dog"."pedigreeProof", 
-        "Dog"."size", 
-        "Dog"."weight", 
-        "Dog"."hasPedigree", 
-        /* Kept out of the outer select: it only exists to break distance ties */
-        "User"."lastActiveAt" AS "lastActiveAt",
-        /* Create a JSON array of the images */
-        COALESCE(
-          (
-            SELECT json_agg(
-              json_build_object(
-                'id', "Image"."id", 
-                'url', "Image"."url", 
-                'position', "Image"."position", 
-                'blurhash', "Image"."blurhash"
-              )
-              ORDER BY "Image"."position" ASC
+    /* Everything the app shows, read only for the dogs on the page */
+    SELECT
+      "Dog"."id",
+      "Dog"."bio",
+      "Dog"."birthDate",
+      "Dog"."color",
+      "Dog"."gender",
+      "Dog"."name",
+      "Dog"."pedigreeProof",
+      "Dog"."size",
+      "Dog"."weight",
+      "Dog"."hasPedigree",
+      /* Build the breed id and slug */
+      CASE
+        WHEN "Breed"."id" IS NULL THEN NULL ELSE
+        json_build_object('id', "Breed"."id", 'slug', "Breed"."slug")
+        END AS "breed",
+      /* Create a JSON array of the images */
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', "Image"."id",
+              'url', "Image"."url",
+              'position', "Image"."position",
+              'blurhash', "Image"."blurhash"
             )
-            FROM "Image" 
-            WHERE "Dog"."id" = "Image"."dogId"
-            AND "Image"."status" = ${IMAGE_STATUS.APPROVED}::"ImageStatus"
-          ), 
-          '[]'
-        ) AS "images",
-        /* Create a JSON object for the dogs user */
-        json_build_object('plan', "User"."plan") AS "user",
-        /* Build the breed id and slug */
-        CASE
-          WHEN "Breed"."id" IS NULL THEN NULL ELSE
-          json_build_object('id', "Breed"."id", 'slug', "Breed"."slug")
-          END AS "breed",
-        /* Calculate the distance between the user and the dog */
-        CASE
-          WHEN "User"."latitude" IS NULL OR "User"."longitude" IS NULL OR "MainUser"."latitude" IS NULL OR "MainUser"."longitude" IS NULL THEN NULL
-          ELSE ST_DistanceSphere(ST_MakePoint("User"."longitude", "User"."latitude"), ST_MakePoint("MainUser"."longitude", "MainUser"."latitude")) / 1000
-          END AS distance,
-        /* Premium buys priority over the people who liked YOU — the
-           "responderId" filter is what scopes it to this deck. Without it the
-           subquery selected every requester in the table, so one premium dog
-           who had liked anyone at all sorted to the top of everyone's stack. */
-        CASE
-          WHEN "User"."plan" = ${PlanType.PREMIUM}::"PlanType" AND "Dog"."id" IN (
-            SELECT "requesterId" FROM "Interest"
-            WHERE "responderId" = ${dog.id}
-            AND "swipeType" IN (${SwipeType.INTERESTED}::"SwipeType", ${SwipeType.MAYBE}::"SwipeType")
-            AND "deletedAt" IS NULL
-          ) THEN 1
-          ELSE 0
-          END as priority
-      /* Join the Dog table with the User table */
-      FROM "Dog"
-      LEFT JOIN "Breed" ON "Dog"."breedId" = "Breed"."id"
-      JOIN "User" ON "Dog"."userId" = "User"."id"
-      /* Join the User table with the MainUser table */
-      JOIN "User" AS "MainUser" ON "MainUser"."id" = ${dog.userId}
-      WHERE TRUE
-      /* Exclude dogs already loaded on the client or already served on this page. */
-      ${notInCondition}
-      /* Never return the viewer's own dog. */
-      AND "Dog"."id" <> ${dog.id}
-      /* Exclude dogs that have been deleted */
-      AND "Dog"."deletedAt" IS NULL
-      AND "Dog"."banned" = false
-      AND "User"."deletedAt" IS NULL
-      /* Exclude dogs with any rejected images and no approved images. Shadowban */
-      AND (
-        EXISTS (
-          SELECT 1 FROM "Image"
-          WHERE "Image"."dogId" = "Dog"."id"
+            ORDER BY "Image"."position" ASC
+          )
+          FROM "Image"
+          WHERE "Dog"."id" = "Image"."dogId"
           AND "Image"."status" = ${IMAGE_STATUS.APPROVED}::"ImageStatus"
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM "Image"
-          WHERE "Image"."dogId" = "Dog"."id"
-          AND "Image"."status" = ${IMAGE_STATUS.REJECTED}::"ImageStatus"
-        )
+        ),
+        '[]'
+      ) AS "images",
+      "page"."distance",
+      /* Create a JSON object for the dogs user */
+      json_build_object('plan', "page"."plan") AS "user"
+    FROM (
+      /* Walk the dogs in order and stop at the limit */
+      SELECT "ranked"."id", "ranked"."distance", "ranked"."plan", "ranked"."place"
+      FROM (
+        /* Radius rung when widening, then priority, then how close, then who
+           was here most recently. The id only settles exact ties, which used
+           to come out in whatever order the plan produced. */
+        SELECT
+          "subquery"."id",
+          "subquery"."distance",
+          "subquery"."plan",
+          ROW_NUMBER() OVER (
+            ORDER BY ${rungOrder}priority DESC, ${SuggestionService.#clusterizedDistancesSql} ASC, "lastActiveAt" DESC NULLS LAST, "subquery"."id" ASC
+          ) AS "place"
+        FROM (
+          SELECT
+            "Dog"."id",
+            "User"."lastActiveAt" AS "lastActiveAt",
+            "User"."latitude",
+            "User"."longitude",
+            "User"."plan",
+            /* Calculate the distance between the user and the dog */
+            CASE
+              WHEN "User"."latitude" IS NULL OR "User"."longitude" IS NULL OR "MainUser"."latitude" IS NULL OR "MainUser"."longitude" IS NULL THEN NULL
+              ELSE ST_DistanceSphere(ST_MakePoint("User"."longitude", "User"."latitude"), ST_MakePoint("MainUser"."longitude", "MainUser"."latitude")) / 1000
+              END AS distance,
+            /* Premium buys priority over the people who liked YOU: the
+               "responderId" filter is what scopes it to this deck. Without it the
+               subquery selected every requester in the table, so one premium dog
+               who had liked anyone at all sorted to the top of everyone's stack. */
+            CASE
+              WHEN "User"."plan" = ${PlanType.PREMIUM}::"PlanType" AND "Dog"."id" IN (
+                SELECT "requesterId" FROM "Interest"
+                WHERE "responderId" = ${dog.id}
+                AND "swipeType" IN (${SwipeType.INTERESTED}::"SwipeType", ${SwipeType.MAYBE}::"SwipeType")
+                AND "deletedAt" IS NULL
+              ) THEN 1
+              ELSE 0
+              END as priority
+          /* Join the Dog table with the User table */
+          FROM "Dog"
+          JOIN "User" ON "Dog"."userId" = "User"."id"
+          /* Join the User table with the MainUser table */
+          JOIN "User" AS "MainUser" ON "MainUser"."id" = ${dog.userId}
+          WHERE TRUE
+          /* Exclude dogs already loaded on the client or already served on this page. */
+          ${notInCondition}
+          /* Never return the viewer's own dog. */
+          AND "Dog"."id" <> ${dog.id}
+          /* Exclude dogs that have been deleted */
+          AND "Dog"."deletedAt" IS NULL
+          AND "Dog"."banned" = false
+          AND "User"."deletedAt" IS NULL
+          /* What this tier does about dogs already swiped on */
+          ${swipeHistory}
+          /* Add additional conditions based on the preferences of the dog and user */
+          ${preferences}
+          OFFSET 0
+        ) AS subquery
+        ${radiusCondition}
+        ORDER BY "place" ASC
+        OFFSET 0
+      ) AS "ranked"
+      /* Exclude dogs with any rejected images and no approved images. Shadowban.
+         No image at all is NULL here, which excludes the dog too. */
+      WHERE (
+        SELECT
+          BOOL_OR("Image"."status" = ${IMAGE_STATUS.APPROVED}::"ImageStatus")
+          AND NOT BOOL_OR("Image"."status" = ${IMAGE_STATUS.REJECTED}::"ImageStatus")
+        FROM "Image"
+        WHERE "Image"."dogId" = "ranked"."id"
       )
-      /* What this tier does about dogs already swiped on */
-      ${swipeHistory}
-      /* Add additional conditions based on the preferences of the dog and user */
-      ${preferences}
-    ) AS subquery
-    
-    /* Radius rung when widening, then priority, then how close, then who was here most recently */
-    ORDER BY ${rungOrder}priority DESC, ${SuggestionService.#clusterizedDistancesSql} ASC, "lastActiveAt" DESC NULLS LAST
-    /* Limit the number of results to the specified limit */
-    LIMIT ${limit}
+      ORDER BY "ranked"."place" ASC
+      /* Limit the number of results to the specified limit */
+      LIMIT ${limit}
+    ) AS "page"
+    JOIN "Dog" ON "Dog"."id" = "page"."id"
+    LEFT JOIN "Breed" ON "Breed"."id" = "Dog"."breedId"
+    ORDER BY "page"."place" ASC
   `;
   }
 
@@ -722,6 +747,7 @@ export class SuggestionService {
         excludeIds,
         limit: remaining,
         preferences: plan.preferences,
+        radius: plan.radius,
         rungs: plan.rungs,
         swipeHistory: plan.swipeHistory,
       });
@@ -808,6 +834,10 @@ export class SuggestionService {
               placedViewer,
             ),
           ];
+    const radius =
+      placedViewer && preferredRadiusKm !== null
+        ? { km: preferredRadiusKm, viewer: placedViewer }
+        : undefined;
 
     const unswiped = SuggestionService.#buildUnswipedCondition(dog);
     const recycled = SuggestionService.#buildRecycledPassCondition(
@@ -838,6 +868,7 @@ export class SuggestionService {
                   placedViewer,
                 ),
               ]),
+              radius: { km: widestRung, viewer: placedViewer },
               rungs,
               step: { km: widestRung },
               swipeHistory: unswiped,
@@ -861,6 +892,7 @@ export class SuggestionService {
           ...attributeConditions,
           ...radiusConditions,
         ]),
+        radius,
         swipeHistory: unswiped,
         tier: "primary",
       },
@@ -870,6 +902,7 @@ export class SuggestionService {
           ...attributeConditions,
           ...radiusConditions,
         ]),
+        radius,
         swipeHistory: unswiped,
         tier: "same_gender",
       },
@@ -879,6 +912,7 @@ export class SuggestionService {
           ...attributeConditions,
           ...radiusConditions,
         ]),
+        radius,
         swipeHistory: recycled,
         tier: "recycled_pass",
       },

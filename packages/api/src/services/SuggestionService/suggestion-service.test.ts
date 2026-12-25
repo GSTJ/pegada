@@ -4,7 +4,15 @@ import { breedData } from "@pegada/database/fixtures/breed-data";
 import { generateFakeUserWithDog } from "@pegada/database/fixtures/generate-fake-user-with-dog";
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
 import { IMAGE_STATUS } from "@pegada/shared/schemas/dog-schema";
-import { Color, Dog, Gender, PlanType, Size, SwipeType } from "@prisma/client";
+import {
+  Color,
+  Dog,
+  Gender,
+  PlanType,
+  Prisma,
+  Size,
+  SwipeType,
+} from "@prisma/client";
 import { z } from "zod";
 
 import { dogSafeSchema } from "../../dtos/dog-dto";
@@ -69,6 +77,41 @@ const lastDeckServed = () => {
   >;
 
   return properties;
+};
+
+/** The first query of a deck, as it was sent. */
+const primaryQuery = async (dog: Dog, limit: number) => {
+  const queries = jest.spyOn(prisma, "$queryRaw");
+  await SuggestionService.getDeck(dog, limit, []);
+  const [strings, ...values] = queries.mock.calls[0] as unknown as [
+    TemplateStringsArray,
+    ...unknown[],
+  ];
+  queries.mockRestore();
+
+  return Prisma.sql(strings, ...values);
+};
+
+type PlanNode = {
+  "Actual Loops": number;
+  "Actual Rows": number;
+  Plans?: PlanNode[];
+  "Relation Name"?: string;
+};
+
+/** Runs a query under EXPLAIN and adds up the photos its plan had to read. */
+const countImageRowsRead = async (query: Prisma.Sql) => {
+  const [row] = await prisma.$queryRawUnsafe<
+    { "QUERY PLAN": { Plan: PlanNode }[] }[]
+  >(`EXPLAIN (ANALYZE, FORMAT JSON) ${query.text}`, ...query.values);
+
+  const count = (node: PlanNode): number =>
+    (node["Relation Name"] === "Image"
+      ? node["Actual Rows"] * node["Actual Loops"]
+      : 0) +
+    (node.Plans ?? []).reduce((total, child) => total + count(child), 0);
+
+  return count(row!["QUERY PLAN"][0]!.Plan);
 };
 
 beforeAll(async () => {
@@ -933,6 +976,69 @@ describe("SuggestionService", () => {
       });
     });
 
+    describe("Page order", () => {
+      test("dogs that tie on everything come out by id", async () => {
+        const { dog } = await generateFakeUserWithDog(
+          { gender: Gender.MALE },
+          { latitude: 0, longitude: 0 },
+        );
+        // Created last to first, so neither age nor position in the table
+        // happens to match.
+        for (const id of ["tie-c", "tie-b", "tie-a"]) {
+          // oxlint-disable-next-line no-await-in-loop -- The order they are written in is the point.
+          await generateFakeUserWithDog(
+            { gender: Gender.FEMALE, id },
+            { latitude: 0, longitude: 0, lastActiveAt: null },
+          );
+        }
+
+        const potentialMatches = await SuggestionService.getPotentialMatches(
+          dog,
+          LIMIT,
+          [],
+        );
+
+        expect(potentialMatches.map(({ id }) => id)).toEqual([
+          "tie-a",
+          "tie-b",
+          "tie-c",
+        ]);
+      });
+
+      test("looks at the photos of the nearest dogs until the page is full, not of every dog", async () => {
+        const at = (latitude: number) => ({ latitude, longitude: 0 });
+        const { dog } = await generateFakeUserWithDog(
+          { gender: Gender.MALE },
+          at(0),
+        );
+        const hidden = await Promise.all(
+          [0, 0].map((latitude) =>
+            generateFakeUserWithDog({ gender: Gender.FEMALE }, at(latitude)),
+          ),
+        );
+        await prisma.image.updateMany({
+          where: { dogId: { in: hidden.map((entry) => entry.dog.id) } },
+          data: { status: IMAGE_STATUS.REJECTED },
+        });
+        // One dog per distance bucket or farther, so the order is never a tie.
+        const [first, second] = await Promise.all(
+          [0.1, 0.2, 1, 2, 4, 8, 16, 32].map((latitude) =>
+            generateFakeUserWithDog({ gender: Gender.FEMALE }, at(latitude)),
+          ),
+        );
+
+        const { items } = await SuggestionService.getDeck(dog, 2, []);
+
+        expect(items.map(({ id }) => id)).toEqual([
+          first!.dog.id,
+          second!.dog.id,
+        ]);
+        // The two rejected dogs on the way, the two served, and the two served
+        // again for their photos. The other six are never looked at.
+        expect(await countImageRowsRead(await primaryQuery(dog, 2))).toBe(6);
+      });
+    });
+
     describe("Deck Served", () => {
       test("reports the tier split and the supply around the swiper", async () => {
         const [{ dog }] = await Promise.all([
@@ -1390,6 +1496,57 @@ describe("SuggestionService radius steps", () => {
         new Set(ring.slice(0, 4).map(({ dog: ringDog }) => ringDog.id)),
       );
     });
+  });
+
+  test("measures the radius from where the request says the person is", async () => {
+    // Their location is saved while the deck is loading, so the row has moved
+    // on from the one the request was built with.
+    const { dog } = await viewer({}, km(3000));
+    const near = await female(km(10));
+
+    const { items } = await SuggestionService.getDeck(dog, LIMIT, [], {
+      city: null,
+      ...HOME,
+    });
+
+    expect(items).toEqual([
+      expect.objectContaining({ deckTier: "primary", id: near.dog.id }),
+    ]);
+  });
+
+  // Postgres may stop looking at the values of a query it has run a few times.
+  // For a radius that costs a lookup per dog in the city.
+  test("keeps planning for the real radius on a warm connection", async () => {
+    const { dog } = await viewer({ preferredMaxDistance: 50 });
+    // A quarter of 4,000 people around the viewer, the rest far away.
+    await prisma.$executeRaw`
+      INSERT INTO "User" ("id", "email", "latitude", "longitude", "updatedAt")
+      SELECT 'warm-' || n, 'warm-' || n || '@example.test',
+        CASE WHEN n % 4 = 0 THEN ${HOME.latitude} ELSE -40 END + (n % 100) * 0.002,
+        CASE WHEN n % 4 = 0 THEN ${HOME.longitude} ELSE 100 END + (n % 90) * 0.002,
+        NOW()
+      FROM generate_series(1, 4000) AS n`;
+    await prisma.$executeRaw`
+      INSERT INTO "Dog" ("id", "name", "gender", "userId", "updatedAt")
+      SELECT "id", 'Warm', 'FEMALE', "id", NOW() FROM "User" WHERE "id" LIKE 'warm-%'`;
+    await prisma.$executeRaw`
+      INSERT INTO "Image" ("id", "url", "dogId", "position", "status", "updatedAt")
+      SELECT "id", 'https://example.test', "id", 0, 'APPROVED', NOW() FROM "Dog" WHERE "id" LIKE 'warm-%'`;
+    await prisma.$executeRaw`ANALYZE "User", "Dog", "Image"`;
+    const query = await primaryQuery(dog, LIMIT);
+
+    const plans = await prisma.$transaction(async (connection) => {
+      for (let run = 0; run < 8; run++) {
+        // oxlint-disable-next-line no-await-in-loop -- One connection, one run after the other, is what makes it warm.
+        await connection.$queryRaw(query);
+      }
+
+      return connection.$queryRaw`
+        SELECT "generic_plans"::int AS "blind" FROM "pg_prepared_statements"
+        WHERE "statement" = ${query.text}`;
+    });
+
+    expect(plans).toEqual([{ blind: 0 }]);
   });
 
   describe("deck meta", () => {
