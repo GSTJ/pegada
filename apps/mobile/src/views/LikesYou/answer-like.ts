@@ -18,6 +18,7 @@ import { Actions } from "@/store/reducers";
 import { SceneName } from "@/types/scene-name";
 
 import {
+  LIKES_COUNT_INPUT,
   LIKES_INPUT,
   removeDogFromCount,
   removeDogFromLikes,
@@ -56,7 +57,7 @@ export const answerLike = async (
     context.likes.received.setInfiniteData(LIKES_INPUT, (data) =>
       removeDogFromLikes(data, dog.id),
     );
-    context.likes.count.setData(undefined, removeDogFromCount);
+    context.likes.count.setData(LIKES_COUNT_INPUT, removeDogFromCount);
     void context.likes.received.invalidate();
     void context.likes.count.invalidate();
 

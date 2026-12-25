@@ -3,6 +3,7 @@ import type { InfiniteData } from "@tanstack/react-query";
 
 import {
   getLikesCount,
+  MAX_BADGE,
   removeDogFromCount,
   removeDogFromLikes,
 } from "./use-likes-received";
@@ -58,6 +59,13 @@ test("never touches a locked page, which has no dogs to remove", () => {
   const data = pages({ locked: true, count: 2, previewCount: 0 });
 
   expect(removeDogFromLikes(data, "a")).toBe(data);
+});
+
+test("leaves a badge past 99 alone, since the server stopped counting there", () => {
+  const over = { count: MAX_BADGE + 1 };
+
+  expect(removeDogFromCount(over)).toBe(over);
+  expect(removeDogFromCount({ count: MAX_BADGE })).toStrictEqual({ count: 98 });
 });
 
 test("takes one off the badge count, never below zero", () => {

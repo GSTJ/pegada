@@ -44,16 +44,28 @@ type Viewer = {
   longitude: number | null;
 };
 
-/** `<lastPositiveAt in epoch ms>:<interest id>`. Keyset, so a page boundary survives rows leaving the list. */
-export const LIKES_CURSOR_PATTERN = /^\d{1,16}:[A-Za-z0-9_-]{1,64}$/;
+/**
+ * `<lastPositiveAt in epoch ms>:<interest id>:<count>`. Keyset, so a page
+ * boundary survives rows leaving the list. The count is the size of the list
+ * when its first page was read, so the next pages repeat it instead of counting
+ * again. It is optional: cursors handed out before it existed do not have it.
+ */
+export const LIKES_CURSOR_PATTERN =
+  /^\d{1,16}:[A-Za-z0-9_-]{1,64}(?::\d{1,9})?$/;
 
-const encodeCursor = (row: { id: string; lastPositiveAt: Date | null }) =>
-  `${row.lastPositiveAt?.getTime() ?? 0}:${row.id}`;
+const encodeCursor = (
+  row: { id: string; lastPositiveAt: Date | null },
+  count: number,
+) => `${row.lastPositiveAt?.getTime() ?? 0}:${row.id}:${count}`;
 
 const decodeCursor = (cursor: string) => {
   if (!LIKES_CURSOR_PATTERN.test(cursor)) return null;
-  const [time, id] = cursor.split(":") as [string, string];
-  return { lastPositiveAt: new Date(Number(time)), id };
+  const [time, id, count] = cursor.split(":") as [string, string, string?];
+  return {
+    lastPositiveAt: new Date(Number(time)),
+    id,
+    count: count === undefined ? undefined : Number(count),
+  };
 };
 
 export class LikesService {
@@ -100,13 +112,22 @@ export class LikesService {
 
   /**
    * Just the size of the list, for the tab badge. Same visibility rules as
-   * `received` (it is the same query), and it says nothing a free account is
-   * not already told by `received`, so it needs no plan check.
+   * `received`, and it says nothing a free account is not already told by
+   * `received`, so it needs no plan check.
+   *
+   * With `max` it stops counting there, so an answer of `max` means "at least
+   * that many". Without it the number is exact, which builds that do not send
+   * `max` read out loud in the tab's accessibility label.
    */
-  static async countForUser({ userId }: { userId: string }) {
+  static async countForUser({ userId, max }: { userId: string; max?: number }) {
     const { dogId } = await LikesService.#resolve(userId);
+    const scope = { dogId, userId };
 
-    return { count: await LikesService.#count({ dogId, userId }) };
+    return {
+      count: await (max === undefined
+        ? LikesService.#count(scope)
+        : LikesService.#countUpTo(scope, max)),
+    };
   }
 
   static received({
@@ -148,19 +169,46 @@ export class LikesService {
    * and never send an Interest, so there is nothing to filter for them. If that
    * changes, this is the one place to exclude them.
    */
-  static #receivedFrom({ dogId, userId }: { dogId: string; userId: string }) {
+  static #receivedFrom(scope: { dogId: string; userId: string }) {
     return Prisma.sql`
       FROM "Interest"
       JOIN "Dog" ON "Dog"."id" = "Interest"."requesterId"
       JOIN "User" ON "User"."id" = "Dog"."userId"
-      WHERE "Interest"."responderId" = ${dogId}
+      WHERE ${LikesService.#isWaiting(scope, Prisma.sql`"Dog"."id"`)}
+      AND ${LikesService.#isVisible(scope)}
+    `;
+  }
+
+  /**
+   * The half of the rules that reads `Interest` alone: a like, not answered.
+   *
+   * `liker` is the column holding the liker's id. Both choices mean the same
+   * dog, but Postgres plans them differently: matched on `Interest` instead of
+   * `Dog`, the page query can read every like before it returns the first 24.
+   */
+  static #isWaiting({ dogId }: { dogId: string }, liker: Prisma.Sql) {
+    return Prisma.sql`
+      "Interest"."responderId" = ${dogId}
       AND "Interest"."swipeType" IN (
         ${SwipeType.INTERESTED}::"SwipeType",
         ${SwipeType.MAYBE}::"SwipeType"
       )
       AND "Interest"."deletedAt" IS NULL
       AND "Interest"."lastPositiveAt" IS NOT NULL
-      AND "Dog"."deletedAt" IS NULL
+      /* Any answer of ours, a like or a pass, takes them off the list. A like
+         also means a match already exists, so it belongs on Messages instead. */
+      AND NOT EXISTS (
+        SELECT 1 FROM "Interest" AS "Mine"
+        WHERE "Mine"."requesterId" = ${dogId}
+        AND "Mine"."responderId" = ${liker}
+      )
+    `;
+  }
+
+  /** The other half: the deck would still show this dog to this person. */
+  static #isVisible({ userId }: { userId: string }) {
+    return Prisma.sql`
+      "Dog"."deletedAt" IS NULL
       AND "Dog"."banned" = false
       AND "User"."deletedAt" IS NULL
       /* Shadowban: at least one approved photo and no rejected one. */
@@ -173,13 +221,6 @@ export class LikesService {
         SELECT 1 FROM "Image"
         WHERE "Image"."dogId" = "Dog"."id"
         AND "Image"."status" = ${IMAGE_STATUS.REJECTED}::"ImageStatus"
-      )
-      /* Any answer of ours, a like or a pass, takes them off the list. A like
-         also means a match already exists, so it belongs on Messages instead. */
-      AND NOT EXISTS (
-        SELECT 1 FROM "Interest" AS "Mine"
-        WHERE "Mine"."requesterId" = ${dogId}
-        AND "Mine"."responderId" = "Dog"."id"
       )
       /* Reports carry no relation (see the Report model), so they join by id.
          Reporting from the app also passes the dog; this covers a report filed
@@ -198,6 +239,36 @@ export class LikesService {
   static async #count(scope: { dogId: string; userId: string }) {
     const [row] = await prisma.$queryRaw<[{ count: number }]>`
       SELECT COUNT(*)::int AS "count" ${LikesService.#receivedFrom(scope)}
+    `;
+
+    return row?.count ?? 0;
+  }
+
+  /**
+   * `#count`, but it stops at `max`. The inner query drops the likes already
+   * answered before any dog is looked up. A bare LIMIT is not enough: someone
+   * who answered nearly all of their likes never reaches it, and pays for
+   * every one. OFFSET 0 keeps Postgres from folding the inner query into the
+   * joins, and unlike a MATERIALIZED CTE it still lets LIMIT stop it early.
+   */
+  static async #countUpTo(
+    scope: { dogId: string; userId: string },
+    max: number,
+  ) {
+    const [row] = await prisma.$queryRaw<[{ count: number }]>`
+      SELECT COUNT(*)::int AS "count" FROM (
+        SELECT 1
+        FROM (
+          SELECT "Interest"."requesterId"
+          FROM "Interest"
+          WHERE ${LikesService.#isWaiting(scope, Prisma.sql`"Interest"."requesterId"`)}
+          OFFSET 0
+        ) AS "Waiting"
+        JOIN "Dog" ON "Dog"."id" = "Waiting"."requesterId"
+        JOIN "User" ON "User"."id" = "Dog"."userId"
+        WHERE ${LikesService.#isVisible(scope)}
+        LIMIT ${max}
+      ) AS "Counted"
     `;
 
     return row?.count ?? 0;
@@ -232,18 +303,18 @@ export class LikesService {
   }): Promise<LikesReceivedUnlocked> {
     const scope = { dogId, userId };
     const decoded = cursor ? decodeCursor(cursor) : null;
+    // A row comparison, not the same thing spelled with OR: the index can start
+    // reading at the cursor, where OR walks every like newer than it.
     const afterCursor = decoded
-      ? Prisma.sql`AND (
-          "Interest"."lastPositiveAt" < ${decoded.lastPositiveAt}
-          OR ("Interest"."lastPositiveAt" = ${decoded.lastPositiveAt} AND "Interest"."id" < ${decoded.id})
-        )`
+      ? Prisma.sql`AND ("Interest"."lastPositiveAt", "Interest"."id") < (${decoded.lastPositiveAt}, ${decoded.id})`
       : Prisma.empty;
 
-    // The count always covers the whole list, so the tab badge does not drift
-    // as the user scrolls. Three queries however long the page: the count, the
-    // ids of one page (one extra to know whether there is a next), and the dogs.
+    // The count always covers the whole list, and it is by far the dearest of
+    // the three queries here, so only the first page runs it. The cursor carries
+    // it to the next ones. The others are the ids of one page (one extra to know
+    // whether there is a next) and the dogs.
     const [count, rows] = await Promise.all([
-      LikesService.#count(scope),
+      decoded?.count ?? LikesService.#count(scope),
       prisma.$queryRaw<
         { id: string; requesterId: string; lastPositiveAt: Date }[]
       >`
@@ -273,7 +344,8 @@ export class LikesService {
         const dog = dogsById.get(row.requesterId);
         return dog ? [transformDistanceBetweenUserAndDog(dog, viewer)] : [];
       }),
-      nextCursor: rows.length > limit && last ? encodeCursor(last) : null,
+      nextCursor:
+        rows.length > limit && last ? encodeCursor(last, count) : null,
     };
   }
 }

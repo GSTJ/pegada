@@ -228,8 +228,9 @@ describe("premium accounts", () => {
     expect(second.items.map((dog) => dog.id)).toEqual(
       others.slice(2, 4).map(({ dog }) => dog.id),
     );
-    // Count follows the list: five likes, one answered.
-    expect(second.count).toBe(4);
+    // The next pages repeat the count of the first one instead of counting
+    // again: the app reads it off the first page only.
+    expect(second.count).toBe(5);
 
     const third = await LikesService.received({
       ...viewer,
@@ -240,6 +241,26 @@ describe("premium accounts", () => {
     if (third.locked) return;
     expect(third.items.map((dog) => dog.id)).toEqual([others[4]!.dog.id]);
     expect(third.nextCursor).toBeNull();
+  });
+
+  it("count again for a cursor from before cursors carried the count", async () => {
+    const { me, others } = await setup(4);
+    const viewer = asViewer(me, PlanType.PREMIUM);
+    const first = await LikesService.received({ ...viewer, limit: 2 });
+    if (first.locked || !first.nextCursor) throw new Error("no second page");
+    await swipe(me, others[0]!);
+
+    const [time, id] = first.nextCursor.split(":");
+    const second = await LikesService.received({
+      ...viewer,
+      limit: 2,
+      cursor: `${time}:${id}`,
+    });
+
+    expect(second).toMatchObject({ locked: false, count: 3 });
+    expect(second.locked || second.items.map((dog) => dog.id)).toEqual(
+      others.slice(2, 4).map(({ dog }) => dog.id),
+    );
   });
 
   it("page through likes that share a lastPositiveAt without repeating or skipping one", async () => {
@@ -474,6 +495,59 @@ describe("countForUser", () => {
       ).resolves.toStrictEqual({ count: 2 });
     },
   );
+
+  it.each([
+    [1, 1],
+    [2, 2],
+    [3, 3],
+    [4, 3],
+  ])("with a max of %i reads three likes as %i", async (max, count) => {
+    const { me } = await setup(3);
+
+    await expect(
+      LikesService.countForUser({ userId: me.user.id, max }),
+    ).resolves.toStrictEqual({ count });
+  });
+
+  it("leaves out the same dogs with a max as without one", async () => {
+    // Two that count, and one for every reason not to.
+    const { me } = await setup(2);
+    const [passed, tookBack, reportedDog, reportedOwner, shadowbanned] =
+      (await Promise.all(
+        Array.from({ length: 5 }, () => generateFakeUserWithDog()),
+      )) as [Fake, Fake, Fake, Fake, Fake];
+    const hidden = [
+      await generateFakeUserWithDog({ banned: true }),
+      await generateFakeUserWithDog({ deletedAt: new Date() }),
+      await generateFakeUserWithDog({}, { deletedAt: new Date() }),
+    ];
+    const visible = [passed, reportedDog, reportedOwner, shadowbanned];
+    await Promise.all([...visible, ...hidden].map((liker) => swipe(liker, me)));
+    await swipe(tookBack, me, { deletedAt: new Date() });
+    await swipe(me, passed, { type: SwipeType.NOT_INTERESTED });
+    await prisma.image.updateMany({
+      where: { dogId: shadowbanned.dog.id },
+      data: { status: "REJECTED" },
+    });
+    await prisma.report.createMany({
+      data: [
+        { targetType: "DOG" as const, targetId: reportedDog.dog.id },
+        { targetType: "USER" as const, targetId: reportedOwner.user.id },
+      ].map((target) => ({
+        ...target,
+        reporterId: me.user.id,
+        reason: "OTHER" as const,
+      })),
+    });
+    const { id: userId } = me.user;
+
+    await expect(LikesService.countForUser({ userId })).resolves.toStrictEqual({
+      count: 2,
+    });
+    await expect(
+      LikesService.countForUser({ userId, max: 100 }),
+    ).resolves.toStrictEqual({ count: 2 });
+  });
 
   it("asks for a dog profile first", async () => {
     const user = await prisma.user.create({

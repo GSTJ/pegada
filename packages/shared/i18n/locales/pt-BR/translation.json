@@ -287,6 +287,7 @@
     "pass": "Não curtir {{name}}",
     "premiumDescription": "Curta de volta e dá match na hora.",
     "tabLabel": "Curtidas",
+    "tabLabelOverMax": "Curtidas, mais de {{max}} novas",
     "tabLabelWithCount_one": "Curtidas, {{count}} nova",
     "tabLabelWithCount_other": "Curtidas, {{count}} novas",
     "unlock": "Ver quem curtiu {{name}}"
