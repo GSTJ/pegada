@@ -51,7 +51,12 @@ jest.mock<Record<string, unknown>>("@/services/analytics", () => ({
   analytics: { track: (event: unknown) => mockTrack(event) as unknown },
 }));
 
-import { updateUserLocation } from "./update-user-location";
+import {
+  GEOCODE_TIMEOUT_MS,
+  POSITION_TIMEOUT_MS,
+  updateUserLocation,
+  UpdateLocationError,
+} from "./update-user-location";
 
 const SF = { latitude: 37.7749, longitude: -122.4194 };
 
@@ -73,6 +78,10 @@ beforeEach(() => {
 });
 
 describe("updateUserLocation", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("persists the place name when the geocoder answers", async () => {
     await updateUserLocation();
 
@@ -111,6 +120,51 @@ describe("updateUserLocation", () => {
       state: null,
       country: null,
     });
+  });
+
+  it("still persists the coordinates when the geocoder never answers", async () => {
+    jest.useFakeTimers();
+    mockReverseGeocodeAsync.mockReturnValue(new Promise(() => {}));
+
+    const update = updateUserLocation();
+    await jest.advanceTimersByTimeAsync(GEOCODE_TIMEOUT_MS);
+    await update;
+
+    expect(mockMutate).toHaveBeenCalledWith({
+      ...SF,
+      city: null,
+      state: null,
+      country: null,
+    });
+  });
+
+  it("gives up on a position that never arrives", async () => {
+    jest.useFakeTimers();
+    mockGetLastKnownPositionAsync.mockResolvedValue(null);
+    mockGetCurrentPositionAsync.mockReturnValue(new Promise(() => {}));
+
+    const failure = updateUserLocation().catch((error: Error) => error.message);
+    await jest.advanceTimersByTimeAsync(POSITION_TIMEOUT_MS);
+
+    await expect(failure).resolves.toBe(UpdateLocationError.PositionTimeout);
+
+    expect(mockMutate).not.toHaveBeenCalled();
+  });
+
+  it("waits for a slow position", async () => {
+    jest.useFakeTimers();
+    mockGetLastKnownPositionAsync.mockResolvedValue(null);
+    mockGetCurrentPositionAsync.mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => resolve({ coords: SF }), POSITION_TIMEOUT_MS - 1);
+      }),
+    );
+
+    const update = updateUserLocation();
+    await jest.advanceTimersByTimeAsync(POSITION_TIMEOUT_MS);
+    await update;
+
+    expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining(SF));
   });
 
   it("refuses to write anything without permission", async () => {
