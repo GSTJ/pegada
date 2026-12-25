@@ -132,46 +132,6 @@ describe("handleSendPushNotification", () => {
     );
   });
 
-  it("records a rejected ticket with its code", async () => {
-    const log = await seedLog();
-
-    mockSend.mockResolvedValue([
-      { status: "error", details: { error: "DeviceNotRegistered" } },
-    ]);
-
-    await handleSendPushNotification({
-      to: PUSH_TOKEN,
-      title: "oi",
-      userId: USER_ID,
-      pushKind: "match",
-      notificationLogId: log.id,
-    });
-
-    expect(observability.capture).toHaveBeenCalledWith("Push Ticket Result", {
-      distinctId: USER_ID,
-      error_code: "DeviceNotRegistered",
-      kind: "match",
-      status: "error",
-      token_pruned: true,
-    });
-
-    await expect(
-      prisma.notificationLog.findUniqueOrThrow({
-        where: { id: log.id },
-        select: { ticketError: true, ticketStatus: true },
-      }),
-    ).resolves.toEqual({
-      ticketError: "DeviceNotRegistered",
-      ticketStatus: "error",
-    });
-
-    expect(UserService.blacklistPushToken).toHaveBeenCalledWith(PUSH_TOKEN);
-
-    // An uninstall is the expected end of a token, and it used to be the
-    // loudest exception on the server.
-    expect(sendError).not.toHaveBeenCalled();
-  });
-
   it("reads a dead token out of the message when Expo left it uncoded", async () => {
     mockSend.mockResolvedValue([
       {

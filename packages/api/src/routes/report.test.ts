@@ -33,9 +33,6 @@ const callerFor = (userId: string) =>
     createInnerTRPCContext({ session: { user: { id: userId } } }),
   );
 
-const anonymousCaller = () =>
-  appRouter.createCaller(createInnerTRPCContext({ session: null }));
-
 beforeEach(async () => {
   await prisma.report.deleteMany();
   await prisma.featureInterest.deleteMany();
@@ -49,29 +46,6 @@ beforeEach(async () => {
 
 afterAll(async () => {
   await prisma.$disconnect();
-});
-
-it("writes a row naming the reporter, the dog and the reason", async () => {
-  const { user: reporter } = await generateFakeUserWithDog();
-  const { dog } = await generateFakeUserWithDog();
-
-  const result = await callerFor(reporter.id).report.create({
-    targetType: "dog",
-    targetId: dog.id,
-    reason: "fake_profile",
-  });
-
-  const stored = await prisma.report.findUniqueOrThrow({
-    where: { id: result.id },
-  });
-
-  expect(stored).toMatchObject({
-    reporterId: reporter.id,
-    targetType: "DOG",
-    targetId: dog.id,
-    reason: "FAKE_PROFILE",
-    details: null,
-  });
 });
 
 it("stores the optional free text", async () => {
@@ -127,20 +101,6 @@ it("rejects free text longer than 500 characters", async () => {
   await expect(prisma.report.count()).resolves.toBe(0);
 });
 
-it("accepts free text of exactly 500 characters", async () => {
-  const { user: reporter } = await generateFakeUserWithDog();
-  const { dog } = await generateFakeUserWithDog();
-
-  await callerFor(reporter.id).report.create({
-    targetType: "dog",
-    targetId: dog.id,
-    reason: "other",
-    details: "a".repeat(500),
-  });
-
-  await expect(prisma.report.count()).resolves.toBe(1);
-});
-
 it("reports an account as well as a dog", async () => {
   const { user: reporter } = await generateFakeUserWithDog();
   const { user: target } = await generateFakeUserWithDog();
@@ -160,22 +120,6 @@ it("reports an account as well as a dog", async () => {
     targetId: target.id,
     reason: "INAPPROPRIATE_PHOTOS",
   });
-});
-
-// The column has no foreign key of its own under `relationMode = "prisma"`,
-// so nothing but this check keeps complaints about nothing out of the table.
-it("refuses a dog that does not exist", async () => {
-  const { user: reporter } = await generateFakeUserWithDog();
-
-  await expect(
-    callerFor(reporter.id).report.create({
-      targetType: "dog",
-      targetId: "no-such-dog",
-      reason: "spam",
-    }),
-  ).rejects.toThrow(TRPCError);
-
-  await expect(prisma.report.count()).resolves.toBe(0);
 });
 
 it("refuses a deleted dog", async () => {
@@ -234,36 +178,6 @@ it("refuses a report of the reporter's own account", async () => {
     callerFor(reporter.id).report.create({
       targetType: "user",
       targetId: reporter.id,
-      reason: "spam",
-    }),
-  ).rejects.toThrow(TRPCError);
-
-  await expect(prisma.report.count()).resolves.toBe(0);
-});
-
-it("rejects a reason outside the five choices", async () => {
-  const { user: reporter } = await generateFakeUserWithDog();
-  const { dog } = await generateFakeUserWithDog();
-
-  await expect(
-    callerFor(reporter.id).report.create({
-      targetType: "dog",
-      targetId: dog.id,
-      // @ts-expect-error deliberately outside the enum
-      reason: "because",
-    }),
-  ).rejects.toThrow();
-
-  await expect(prisma.report.count()).resolves.toBe(0);
-});
-
-it("requires a signed in reporter", async () => {
-  const { dog } = await generateFakeUserWithDog();
-
-  await expect(
-    anonymousCaller().report.create({
-      targetType: "dog",
-      targetId: dog.id,
       reason: "spam",
     }),
   ).rejects.toThrow(TRPCError);

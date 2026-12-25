@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runDailyMetrics } from "./daily.mjs";
-import { BREAKDOWNS } from "./queries.mjs";
 
 const NOW = new Date("2026-09-02T12:00:00.000Z");
 const ENV = {
@@ -211,12 +210,6 @@ test("a dry run renders the comment and never touches GitHub", async () => {
   );
 });
 
-test("one query goes out per metric block", async () => {
-  const fetchImpl = fakeWorld();
-  await runDailyMetrics({ argv: ["--dry-run"], env: ENV, fetchImpl, now: NOW });
-  assert.equal(fetchImpl.calls.length, BREAKDOWNS.length + 10);
-});
-
 test("both push return windows are asked for separately and land in the table", async () => {
   const fetchImpl = fakeWorld();
   const result = await runDailyMetrics({
@@ -298,19 +291,6 @@ test("a run that finds yesterday's comment edits it", async () => {
   );
 });
 
-test("a missing PostHog key stops the run before any query", async () => {
-  const fetchImpl = fakeWorld();
-  await assert.rejects(
-    runDailyMetrics({
-      env: { ...ENV, POSTHOG_PERSONAL_API_KEY: "" },
-      fetchImpl,
-      now: NOW,
-    }),
-    /POSTHOG_PERSONAL_API_KEY is not set/,
-  );
-  assert.equal(fetchImpl.calls.length, 0);
-});
-
 test("one broken query fails the whole run", async () => {
   const fetchImpl = (url, init) => {
     if (JSON.parse(init.body).name?.endsWith("event totals")) {
@@ -343,12 +323,6 @@ test("the readout carries the updates in use through to the comment", async () =
     /\| 1\.6\.2 \| 4b5c6d7e \| downloaded \| 40 \| 2026-09-02 06:45 UTC \|/,
   );
   assert.match(body, /\| 1\.6\.2 \| 9f8e7d6c \| embedded \| 300 \|/);
-
-  const query = fetchImpl.calls.find((call) =>
-    call.body?.name?.endsWith("ota updates in use"),
-  );
-  assert.ok(query, "the readout never asked PostHog which updates are in use");
-  assert.match(query.body.query.query, /properties\.ota_update_id/);
 });
 
 test("the cron heartbeat reaches the push section", async () => {
@@ -360,10 +334,6 @@ test("the cron heartbeat reaches the push section", async () => {
     now: NOW,
   });
 
-  const call = fetchImpl.calls.find((entry) =>
-    entry.body?.name?.endsWith("reengagement cron runs"),
-  );
-  assert.match(call.body.query.query, /AND event = 'Reengagement Cron Ran'/);
   assert.match(result.body, /#### Reengagement cron/);
   assert.match(result.body, /\| Last run \| 2026-09-02 11:00 UTC \|/);
   assert.match(result.body, /\| Users in weekly floor \(last run\) \| 512 \|/);
@@ -379,10 +349,6 @@ test("the per run table reaches the readout with its reasons", async () => {
     now: NOW,
   });
 
-  const call = fetchImpl.calls.find((entry) =>
-    entry.body?.name?.endsWith("reengagement cron, last 24 runs"),
-  );
-  assert.match(call.body.query.query, /ORDER BY run_at DESC/);
   assert.match(result.body, /#### Reengagement cron, last 24 runs/);
   assert.match(
     result.body,

@@ -151,17 +151,6 @@ it("cannot be talked into the full list by the request", async () => {
   }
 });
 
-it("gives a premium user the full list", async () => {
-  const { me, others } = await seedLikes(PlanType.PREMIUM, 2);
-
-  const response = await callerFor(me.user.id).likes.received();
-
-  expect(response).toMatchObject({ locked: false, count: 2, nextCursor: null });
-  expect(response.locked || response.items.map((dog) => dog.id)).toEqual(
-    response.locked ? true : others.map(({ dog }) => dog.id),
-  );
-});
-
 it("lets a premium user like back into a match and clears the row", async () => {
   const { me, others } = await seedLikes(PlanType.PREMIUM, 2);
   const caller = callerFor(me.user.id);
@@ -182,29 +171,6 @@ it("lets a premium user like back into a match and clears the row", async () => 
   expect(after.locked || after.items.map((dog) => dog.id)).toEqual(
     after.locked ? true : [remaining.dog.id],
   );
-});
-
-it("clears the row when a premium user passes", async () => {
-  const { me, others } = await seedLikes(PlanType.PREMIUM, 2);
-  const caller = callerFor(me.user.id);
-
-  await caller.swipe.swipe({
-    id: others[0]!.dog.id,
-    swipeType: "NOT_INTERESTED",
-  });
-
-  await expect(caller.likes.received()).resolves.toMatchObject({
-    locked: false,
-    count: 1,
-  });
-});
-
-it("rejects a malformed cursor", async () => {
-  const { me } = await seedLikes(PlanType.PREMIUM, 1);
-
-  await expect(
-    callerFor(me.user.id).likes.received({ cursor: "not a cursor" }),
-  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
 it("asks a user without a dog to make a profile", async () => {

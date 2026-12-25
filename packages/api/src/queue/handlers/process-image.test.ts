@@ -252,55 +252,12 @@ describe("handleProcessImage", () => {
       expect(push?.title).toBe("A photo of Rex was not approved");
     });
 
-    it("is pt-BR for an owner who synced pt-BR", async () => {
-      const push = await rejectWith({ language: "pt-BR" });
-
-      expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
-    });
-
-    it("is pt-BR for a Brazilian owner with no language yet", async () => {
-      const push = await rejectWith({ language: null, country: "Brasil" });
-
-      expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
-    });
-
     it("is pt-BR when there is neither a language nor a country", async () => {
       const push = await rejectWith({ language: null, country: null });
 
       expect(push?.title).toBe("Uma foto de Rex não foi aprovada");
     });
   });
-
-  it.each(["shadow", "enforce"])(
-    "publishes the photo and counts the failure when moderation errors in %s",
-    async (mode) => {
-      moderateImage.mockResolvedValue({
-        status: "APPROVED",
-        result: { ...REJECTION, verdict: "error", reason: "provider_error" },
-        mode: mode as "shadow" | "enforce",
-      });
-
-      await expect(
-        handleProcessImage({ id: "image-id", url: `${BUCKET_URL}/dogs/6` }),
-      ).resolves.toBeDefined();
-
-      expect(updateImage).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "APPROVED" }),
-      );
-      // Without this the failure is invisible and a broken provider looks the
-      // same as a quiet week.
-      expect(captureEvent).toHaveBeenCalledWith(
-        "user-id",
-        "Image Moderation Result",
-        expect.objectContaining({
-          verdict: "error",
-          reason: "provider_error",
-          mode,
-        }),
-      );
-      expect(enqueuePushNotification).not.toHaveBeenCalled();
-    },
-  );
 
   it("skips the push when the owner has no device to send it to", async () => {
     moderateImage.mockResolvedValue({

@@ -1,15 +1,11 @@
 import type { DistanceUnit } from "@/services/distance";
 
-import {
-  getDeviceDistanceUnit,
-  getDistanceUnit,
-  kilometersToUnit,
-} from "@/services/distance";
+import { getDeviceDistanceUnit, kilometersToUnit } from "@/services/distance";
 
 // The unit rule (miles for the US and the UK, kilometers for everyone else)
 // lives in `@/services/distance`, shared with the card's chip and the
 // Preferences slider. This file only adds the banner's own formatting.
-export { getDeviceDistanceUnit, getDistanceUnit, kilometersToUnit };
+export { getDeviceDistanceUnit, kilometersToUnit };
 export type { DistanceUnit, MeasurementSystem } from "@/services/distance";
 
 /** A regular space would let "5 km" break after the number. */

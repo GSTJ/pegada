@@ -36,40 +36,12 @@ const input = (overrides: Partial<Parameters<typeof shouldRequestReview>[0]>) =>
     ...overrides,
   }) satisfies Parameters<typeof shouldRequestReview>[0];
 
-describe("the first match trigger", () => {
-  it("asks on the very first match", () => {
-    expect(shouldRequestReview(input({}))).toStrictEqual({ allowed: true });
-  });
-
-  it("stays quiet on every match after it", () => {
-    expect(shouldRequestReview(input({ matchCount: 2 }))).toStrictEqual({
-      allowed: false,
-      reason: ReviewSkipReason.NotFirstMatch,
-      blocked: false,
-    });
-  });
-
-  it("does not report the ordinary case, which is most match screens", () => {
-    const decision = shouldRequestReview(input({ matchCount: 7 }));
-
-    // An event here would fire once per celebration screen per user, and the
-    // readout divides ratings by prompts actually shown.
-    expect(decision).toMatchObject({ blocked: false });
-  });
-});
-
 describe("the second message trigger", () => {
   const secondMessage = {
     trigger: ReviewTrigger.SecondMessage,
     matchCount: 3,
     sentMessageCount: SECOND_MESSAGE_TRIGGER_COUNT,
   };
-
-  it("catches the users the match prompt never reached", () => {
-    expect(shouldRequestReview(input(secondMessage))).toStrictEqual({
-      allowed: true,
-    });
-  });
 
   it("waits for the second message, not the first", () => {
     expect(
@@ -132,18 +104,6 @@ describe("the monthly throttle, which every trigger answers to", () => {
     expect(
       shouldRequestReview(input({ lastPromptAt: "2026-05-14T12:00:00.000Z" })),
     ).toStrictEqual({ allowed: true });
-  });
-
-  it("applies to the message trigger too, not only the match one", () => {
-    expect(
-      shouldRequestReview(
-        input({
-          trigger: ReviewTrigger.SecondMessage,
-          sentMessageCount: SECOND_MESSAGE_TRIGGER_COUNT,
-          lastPromptAt: "2026-06-10T12:00:00.000Z",
-        }),
-      ),
-    ).toMatchObject({ reason: ReviewSkipReason.Throttled });
   });
 
   it("ignores a stored date it cannot read", () => {

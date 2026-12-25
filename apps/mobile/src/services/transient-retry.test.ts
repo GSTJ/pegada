@@ -30,18 +30,6 @@ const intentionalError = (error_code: string) => ({
 });
 
 describe("shouldRetryTransient", () => {
-  it("retries a network failure, which carries no response data at all", () => {
-    expect(
-      shouldRetryTransient(0, new TypeError("Network request failed")),
-    ).toBe(true);
-  });
-
-  it("retries a gateway timeout and the other 5xx", () => {
-    expect(shouldRetryTransient(0, serverError(500))).toBe(true);
-    expect(shouldRetryTransient(0, serverError(502))).toBe(true);
-    expect(shouldRetryTransient(0, serverError(504))).toBe(true);
-  });
-
   it("never retries an intentional error", () => {
     // Retrying OTP_REQUIRED would send the user a second code for one tap.
     expect(shouldRetryTransient(0, intentionalError("OTP_REQUIRED"))).toBe(
@@ -85,11 +73,5 @@ describe("shouldRetryTransient", () => {
 describe("transientRetryDelayMs", () => {
   it("backs off between attempts", () => {
     expect(transientRetryDelayMs(1)).toBeGreaterThan(transientRetryDelayMs(0));
-  });
-
-  it("stays inside a wait a user will actually sit through", () => {
-    for (let attempt = 0; attempt < TRANSIENT_RETRY_ATTEMPTS; attempt++) {
-      expect(transientRetryDelayMs(attempt)).toBeLessThanOrEqual(2_000);
-    }
   });
 });

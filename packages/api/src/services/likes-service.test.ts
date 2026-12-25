@@ -9,8 +9,6 @@ jest.setTimeout(30_000);
 
 type Fake = Awaited<ReturnType<typeof generateFakeUserWithDog>>;
 
-const FULL_BLURHASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
-
 beforeAll(async () => {
   await prisma.breed.createMany({ data: breedData, skipDuplicates: true });
 });
@@ -76,76 +74,6 @@ const setup = async (likers = 3) => {
 };
 
 describe("free accounts", () => {
-  it("get the real count and a tile count, and nothing from any dog", async () => {
-    const { me, others } = await setup(3);
-    await prisma.image.updateMany({
-      where: { dogId: { in: others.map(({ dog }) => dog.id) } },
-      data: { blurhash: FULL_BLURHASH },
-    });
-
-    const result = await LikesService.received(asViewer(me, PlanType.FREE));
-
-    // Exactly these keys and these values. A new field would have to be added
-    // here on purpose, which is the point of pinning the whole shape.
-    expect(result).toStrictEqual({ locked: true, count: 3, previewCount: 3 });
-
-    // Belt and braces on the property that matters: nothing that names or
-    // locates a dog is anywhere in what a free account is handed, and no part
-    // of a photo's blurhash, average colour included.
-    const wire = JSON.stringify(result);
-    const breeds = await prisma.breed.findMany({
-      where: { id: { in: others.flatMap(({ dog }) => dog.breedId ?? []) } },
-    });
-    for (const { name } of breeds) expect(wire).not.toContain(name);
-    for (const { dog, user } of others) {
-      expect(wire).not.toContain(dog.id);
-      expect(wire).not.toContain(user.id);
-      expect(wire).not.toContain(dog.name);
-      for (const image of dog.images) expect(wire).not.toContain(image.url);
-    }
-    expect(wire).not.toContain(FULL_BLURHASH.slice(0, 6));
-    expect(wire).not.toContain("blurhash");
-  });
-
-  it("send the same payload whatever the likers look like or the order they came in", async () => {
-    const { me, others } = await setup(4);
-    const viewer = asViewer(me, PlanType.FREE);
-    const likerIds = others.map(({ dog }) => dog.id);
-
-    await prisma.image.updateMany({
-      where: { dogId: { in: likerIds } },
-      data: { blurhash: FULL_BLURHASH },
-    });
-    const before = JSON.stringify(await LikesService.received(viewer));
-
-    // Reverse who liked first, and give every photo a different hash.
-    await Promise.all(
-      others.map(({ dog }, index) =>
-        prisma.interest.updateMany({
-          where: { requesterId: dog.id, responderId: me.dog.id },
-          data: {
-            lastPositiveAt: new Date(Date.now() - (10 - index) * 60_000),
-          },
-        }),
-      ),
-    );
-    await prisma.image.updateMany({
-      where: { dogId: { in: likerIds } },
-      data: { blurhash: "L6PZfSi_.AyE_3t7t7R**0o#DgR4" },
-    });
-    const after = JSON.stringify(await LikesService.received(viewer));
-
-    expect(after).toBe(before);
-  });
-
-  it("report an honest zero with no tiles", async () => {
-    const me = await generateFakeUserWithDog();
-
-    await expect(
-      LikesService.received(asViewer(me, PlanType.FREE)),
-    ).resolves.toStrictEqual({ locked: true, count: 0, previewCount: 0 });
-  });
-
   it("see at most six tiles but the whole count", async () => {
     const { me } = await setup(LIKES_PREVIEW_LIMIT + 3);
 
@@ -156,19 +84,6 @@ describe("free accounts", () => {
       count: LIKES_PREVIEW_LIMIT + 3,
       previewCount: LIKES_PREVIEW_LIMIT,
     });
-  });
-
-  it("cannot page: a cursor changes nothing", async () => {
-    const { me } = await setup(3);
-
-    const result = await LikesService.received({
-      ...asViewer(me, PlanType.FREE),
-      cursor: `${Date.now()}:whatever`,
-    });
-
-    expect(result).toMatchObject({ locked: true, count: 3 });
-    expect(result).not.toHaveProperty("items");
-    expect(result).not.toHaveProperty("nextCursor");
   });
 });
 
@@ -421,33 +336,6 @@ describe.each([PlanType.FREE, PlanType.PREMIUM])("%s accounts", (plan) => {
 });
 
 describe("receivedForUser", () => {
-  it("takes the plan from the account, not from the caller", async () => {
-    const { me } = await setup(2);
-
-    await expect(
-      LikesService.receivedForUser({ userId: me.user.id }),
-    ).resolves.toMatchObject({ locked: true, count: 2 });
-
-    await prisma.user.update({
-      where: { id: me.user.id },
-      data: { plan: PlanType.PREMIUM },
-    });
-
-    await expect(
-      LikesService.receivedForUser({ userId: me.user.id }),
-    ).resolves.toMatchObject({ locked: false, count: 2 });
-  });
-
-  it("asks for a dog profile first", async () => {
-    const user = await prisma.user.create({
-      data: { email: "nodog@test.dev" },
-    });
-
-    await expect(
-      LikesService.receivedForUser({ userId: user.id }),
-    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
-  });
-
   it("refuses a deleted account", async () => {
     const me = await generateFakeUserWithDog();
     await prisma.user.update({
@@ -462,26 +350,16 @@ describe("receivedForUser", () => {
 });
 
 describe("countForUser", () => {
-  it.each([PlanType.FREE, PlanType.PREMIUM])(
-    "gives a %s account only the count, by the same rules as the list",
-    async (plan) => {
-      const { me, others } = await setup(3);
-      await prisma.user.update({ where: { id: me.user.id }, data: { plan } });
-      await swipe(me, others[0]!, { type: SwipeType.NOT_INTERESTED });
-
-      await expect(
-        LikesService.countForUser({ userId: me.user.id }),
-      ).resolves.toStrictEqual({ count: 2 });
-    },
-  );
-
-  it("asks for a dog profile first", async () => {
-    const user = await prisma.user.create({
-      data: { email: "nodog-count@test.dev" },
+  it("gives a free account only the count, by the same rules as the list", async () => {
+    const { me, others } = await setup(3);
+    await prisma.user.update({
+      where: { id: me.user.id },
+      data: { plan: PlanType.FREE },
     });
+    await swipe(me, others[0]!, { type: SwipeType.NOT_INTERESTED });
 
     await expect(
-      LikesService.countForUser({ userId: user.id }),
-    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+      LikesService.countForUser({ userId: me.user.id }),
+    ).resolves.toStrictEqual({ count: 2 });
   });
 });

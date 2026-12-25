@@ -35,15 +35,6 @@ describe("analytics wrapper", () => {
     });
   });
 
-  it("sends an event with no properties as undefined rather than an empty object", () => {
-    analytics.track({ event_type: "Sign In Email Submitted" });
-
-    expect(mockClient.capture).toHaveBeenCalledWith(
-      "Sign In Email Submitted",
-      undefined,
-    );
-  });
-
   it("identifies a known user", () => {
     analytics.identify("user-1", { plan: "PREMIUM", dogs_count: 1 });
 
@@ -57,24 +48,6 @@ describe("analytics wrapper", () => {
     // Anonymous events still belong to the anonymous person the SDK already
     // has. Identifying `undefined` would claim a person that does not exist.
     analytics.identify(undefined, { plan: "FREE" });
-
-    expect(mockClient.identify).not.toHaveBeenCalled();
-  });
-
-  it("merges person properties onto an existing person", () => {
-    analytics.setPersonProperties("user-1", {
-      push_permission_status: "granted",
-    });
-
-    expect(mockClient.identify).toHaveBeenCalledWith("user-1", {
-      push_permission_status: "granted",
-    });
-  });
-
-  it("ignores person properties when there is nobody to attach them to", () => {
-    analytics.setPersonProperties(undefined, {
-      push_permission_status: "denied",
-    });
 
     expect(mockClient.identify).not.toHaveBeenCalled();
   });

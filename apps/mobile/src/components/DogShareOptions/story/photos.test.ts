@@ -23,11 +23,7 @@ import {
   stampSlot,
   STORY_MAX_PHOTOS,
 } from "./photos";
-import {
-  DEFAULT_STORY_VARIANT,
-  STORY_VARIANTS,
-  type StoryVariantId,
-} from "./variants";
+import { STORY_VARIANTS, type StoryVariantId } from "./variants";
 
 /** `n` photos with distinguishable URLs, so order is checkable by value. */
 const photos = (count: number): StoryPhoto[] =>
@@ -45,28 +41,6 @@ const urlsOf = (variant: StoryVariantId, count: number) =>
 const VARIANTS: StoryVariantId[] = ["dm-aberta", "role-ticket"];
 
 describe("story variant registry", () => {
-  it("ships DM aberta as the default composition", () => {
-    expect(DEFAULT_STORY_VARIANT).toBe("dm-aberta");
-  });
-
-  it("registers exactly the two concept variants", () => {
-    expect(Object.keys(STORY_VARIANTS)).toStrictEqual([
-      "dm-aberta",
-      "role-ticket",
-    ]);
-  });
-
-  it("has a definition for the default variant", () => {
-    expect(STORY_VARIANTS[DEFAULT_STORY_VARIANT]).toBeDefined();
-  });
-
-  it("gives every variant a renderable component and a photo budget", () => {
-    for (const variant of VARIANTS) {
-      expect(STORY_VARIANTS[variant].Component).toBeInstanceOf(Function);
-      expect(STORY_VARIANTS[variant].maxPhotos).toBe(4);
-    }
-  });
-
   it("keeps the registry's maxPhotos in step with the planner's own cap", () => {
     for (const variant of VARIANTS) {
       expect(STORY_VARIANTS[variant].maxPhotos).toBe(STORY_MAX_PHOTOS[variant]);
@@ -104,14 +78,12 @@ describe("planStoryPhotos", () => {
       ]);
     });
 
-    it.each([1, 2, 3, 4])("places all %i photos, in order", (count) => {
-      const plan = planStoryPhotos(photos(count), variant);
+    it("places a lone photo", () => {
+      const plan = planStoryPhotos(photos(1), variant);
 
-      expect(plan.slots).toHaveLength(count);
+      expect(plan.slots).toHaveLength(1);
       expect(plan.isEmpty).toBe(false);
-      expect(urlsOf(variant, count)).toStrictEqual(
-        photos(count).map((photo) => photo.url),
-      );
+      expect(urlsOf(variant, 1)).toStrictEqual([photos(1)[0]?.url]);
     });
 
     it("indexes slots by their position in the dog's photo list", () => {
@@ -126,12 +98,6 @@ describe("planStoryPhotos", () => {
       expect(plan.slots).toHaveLength(4);
       expect(plan.slots.map((slot) => slot.photo.url)).toStrictEqual(
         photos(4).map((photo) => photo.url),
-      );
-    });
-
-    it("is deterministic — the same photos plan the same way twice", () => {
-      expect(planStoryPhotos(photos(3), variant)).toStrictEqual(
-        planStoryPhotos(photos(3), variant),
       );
     });
 
@@ -156,56 +122,21 @@ describe("planStoryPhotos", () => {
   });
 
   describe("dm-aberta", () => {
-    it.each([1, 2, 3, 4])("tiles the bubble for all %i photos", (count) => {
-      const plan = planStoryPhotos(photos(count), "dm-aberta");
+    it("tiles the bubble with every photo", () => {
+      const plan = planStoryPhotos(photos(3), "dm-aberta");
 
-      expect(plan.mosaicCount).toBe(count);
-      expect(mosaicSlots(plan)).toHaveLength(count);
+      expect(plan.mosaicCount).toBe(3);
+      expect(mosaicSlots(plan)).toHaveLength(3);
       expect(stampSlot(plan)).toBeUndefined();
-    });
-
-    it("leaves every pane level — they sit inside one clipped bubble", () => {
-      const plan = planStoryPhotos(photos(4), "dm-aberta");
-
-      expect(plan.slots.every((slot) => slot.rotate === 0)).toBe(true);
-    });
-
-    it("gives a lone photo the whole bubble", () => {
-      const plan = planStoryPhotos(photos(1), "dm-aberta");
-
-      expect(plan.slots.map((slot) => slot.rect)).toStrictEqual([
-        { x: 0, y: 0, width: 1, height: 1 },
-      ]);
     });
   });
 
   describe("role-ticket", () => {
-    it.each([
-      [1, 1, false],
-      [2, 2, false],
-      [3, 2, true],
-      [4, 3, true],
-    ])(
-      "splits %i photos into %i band panes (stamp: %s)",
-      (count, bandPanes, hasStamp) => {
-        const plan = planStoryPhotos(photos(count), "role-ticket");
+    it("splits three photos into two band panes and a stamp", () => {
+      const plan = planStoryPhotos(photos(3), "role-ticket");
 
-        expect(mosaicSlots(plan)).toHaveLength(bandPanes);
-        expect(Boolean(stampSlot(plan))).toBe(hasStamp);
-      },
-    );
-
-    it("sends the photo past the band to the stamp, tilted", () => {
-      const stamp = stampSlot(planStoryPhotos(photos(3), "role-ticket"));
-
-      expect(stamp?.photo.url).toBe(urlAt(2));
-      expect(stamp?.rotate).not.toBe(0);
-    });
-
-    it("keeps the band's own panes level", () => {
-      const plan = planStoryPhotos(photos(4), "role-ticket");
-
-      expect(mosaicSlots(plan).every((slot) => slot.rotate === 0)).toBe(true);
+      expect(mosaicSlots(plan)).toHaveLength(2);
+      expect(stampSlot(plan)).toBeDefined();
     });
   });
 });

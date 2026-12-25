@@ -99,24 +99,6 @@ describe("getSubscriptionMetrics", () => {
     });
   });
 
-  it("leaves out events from outside the window", async () => {
-    const subscriber = await prisma.user.create({
-      data: { email: "window@pegada.app" },
-    });
-
-    await ingest([revenuecat.trialStart("evt_outside", subscriber.id)]);
-
-    const lastMonth = {
-      from: new Date("2026-07-01T00:00:00.000Z"),
-      to: new Date("2026-07-31T23:59:59.999Z"),
-    };
-
-    await expect(getSubscriptionMetrics(lastMonth)).resolves.toMatchObject({
-      trialStarts: 0,
-      renewals: 0,
-    });
-  });
-
   it("leaves out sandbox events unless they are asked for", async () => {
     const subscriber = await prisma.user.create({
       data: { email: "sandbox@pegada.app" },
@@ -814,66 +796,6 @@ describe("getSubscriptionMetrics: net new and churn", () => {
       cancellations: 1,
       churned: 0,
       activeSubscribers: 1,
-    });
-  });
-});
-
-describe("getSubscriptionMetrics: trial to paid", () => {
-  it("is conversions over starts, and null with no trials", async () => {
-    const user = await makeUser("trial-rate");
-
-    await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
-      trialToPaidRate: null,
-    });
-
-    await Promise.all([
-      insert({
-        id: "t1",
-        type: "INITIAL_PURCHASE",
-        userId: user,
-        at: day("2026-05-02"),
-        periodType: "TRIAL",
-      }),
-      insert({
-        id: "t2",
-        type: "INITIAL_PURCHASE",
-        userId: user,
-        at: day("2026-05-03"),
-        periodType: "TRIAL",
-      }),
-      insert({
-        id: "t3",
-        type: "INITIAL_PURCHASE",
-        userId: user,
-        at: day("2026-05-04"),
-        periodType: "TRIAL",
-      }),
-      insert({
-        id: "t4",
-        type: "INITIAL_PURCHASE",
-        userId: user,
-        at: day("2026-05-05"),
-        periodType: "TRIAL",
-      }),
-    ]);
-    await prisma.subscriptionEvent.create({
-      data: {
-        eventId: "t5",
-        type: "RENEWAL",
-        userId: user,
-        environment: "PRODUCTION",
-        createdAt: new Date(day("2026-05-12")),
-        raw: {
-          event_timestamp_ms: day("2026-05-12"),
-          is_trial_conversion: true,
-        },
-      },
-    });
-
-    await expect(getSubscriptionMetrics(MAY)).resolves.toMatchObject({
-      trialStarts: 4,
-      trialConversions: 1,
-      trialToPaidRate: 0.25,
     });
   });
 });

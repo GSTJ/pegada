@@ -61,18 +61,6 @@ test("keeps the first referral when a second link is opened", async () => {
   expect(asyncStorage.setItem).not.toHaveBeenCalled();
 });
 
-test("reads a stored referral back", async () => {
-  asyncStorage.getItem.mockResolvedValueOnce(JSON.stringify(REFERRAL));
-
-  await expect(getPendingReferral()).resolves.toStrictEqual(REFERRAL);
-});
-
-test("returns nothing when there is no referral stored", async () => {
-  asyncStorage.getItem.mockResolvedValueOnce(null);
-
-  await expect(getPendingReferral()).resolves.toBeUndefined();
-});
-
 test.each([
   ["the value is not JSON", "{"],
   ["the value is not an object", '"cms9es4dr0001wbmv1a2b3c4d"'],

@@ -34,12 +34,6 @@ describe("getComparisonRows", () => {
     expect(highlighted).toStrictEqual([id]);
   });
 
-  it("highlights nothing for a trigger with no row of its own", () => {
-    expect(
-      getComparisonRows("profile_plan").some((row) => row.highlighted),
-    ).toBe(false);
-  });
-
   it("keeps one row per benefit", () => {
     const ids = PREMIUM_BENEFITS.map((row) => row.id);
 

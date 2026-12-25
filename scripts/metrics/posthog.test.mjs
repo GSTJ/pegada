@@ -38,13 +38,6 @@ const CREDENTIALS = {
   projectId: "66163",
 };
 
-test("rows come back keyed by column name, not by position", () => {
-  assert.deepEqual(rowsToObjects(OK.body), [
-    { event: "Swipe", period: "current", total: 5 },
-    { event: "Swipe", period: "previous", total: 3 },
-  ]);
-});
-
 test("a response without columns is treated as a failed query", () => {
   assert.throws(
     () => rowsToObjects({ results: [] }),

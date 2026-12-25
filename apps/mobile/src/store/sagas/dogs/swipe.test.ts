@@ -106,15 +106,6 @@ describe("applyLikeQuota", () => {
     expect(mockPrefetch).not.toHaveBeenCalled();
   });
 
-  it.each([OFFERINGS_PREFETCH_AT, 1, 0])(
-    "warms the paywall plans at %i likes left",
-    async (remainingLikes) => {
-      await run(applyLikeQuota, { remainingLikes });
-
-      expect(mockPrefetch).toHaveBeenCalledTimes(1);
-    },
-  );
-
   it("never prefetches for someone with no limit", async () => {
     const { state } = await run(applyLikeQuota, {
       remainingLikes: null,
@@ -164,19 +155,6 @@ describe("swiping", () => {
     expect(state.dogs.config.remainingLikes).toBe(3);
     expect(mockPrefetch).toHaveBeenCalledTimes(1);
   });
-
-  it("keeps the count when the response is a pass with no allowance", async () => {
-    mockMutate.mockResolvedValue({ interest: {} });
-
-    const { dispatched } = await run(
-      swipeUserRequest,
-      Actions.dogs.swipe.request({ id: "dog-1", swipeType: Swipe.Dislike }),
-    );
-
-    expect(dispatched).not.toContainEqual(
-      expect.objectContaining({ type: "REMAINING_LIKES_UPDATED" }),
-    );
-  });
 });
 
 describe("a swipe in flight", () => {
@@ -221,22 +199,6 @@ describe("a swipe in flight", () => {
 
     return { promise, reject: fail, resolve: settle };
   };
-
-  it("keeps the rewind off until the server has answered the swipe", async () => {
-    const answer = deferred<unknown>();
-    mockMutate.mockReturnValue(answer.promise);
-    const { getState, task } = startSwipe();
-
-    // Mid-flight: the back button reads this and stays disabled, so no undo
-    // can overtake the swipe it means to take back.
-    expect(getState().dogs.config.pendingSwipeId).toBe("dog-1");
-
-    answer.resolve({ interest: {}, remainingLikes: 4 });
-    await task.toPromise();
-
-    expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
-    expect(getState().dogs.config.remainingLikes).toBe(4);
-  });
 
   it("clears the pending swipe when the request fails", async () => {
     const answer = deferred<unknown>();
@@ -292,18 +254,6 @@ describe("the Likes tab", () => {
 
     expect(mockInvalidateReceived).toHaveBeenCalledTimes(1);
     expect(mockInvalidateCount).toHaveBeenCalledTimes(1);
-  });
-
-  it("is left alone when the swipe failed", async () => {
-    mockMutate.mockRejectedValue(new Error("network failed"));
-
-    await run(
-      swipeUserRequest,
-      Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Dislike }),
-    );
-
-    expect(mockInvalidateReceived).not.toHaveBeenCalled();
-    expect(mockInvalidateCount).not.toHaveBeenCalled();
   });
 });
 

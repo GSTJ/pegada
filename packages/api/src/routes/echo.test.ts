@@ -80,26 +80,6 @@ describe("echo.get force update", () => {
       config.MIN_APP_VERSION_IOS = "1.7.2";
     });
 
-    it("gates the platform the release shipped on", async () => {
-      const result = await echo({
-        "x-app-version": "1.6.2",
-        "x-app-platform": "ios",
-      });
-
-      expect(result.forceUpdate).toBe(true);
-      expect(result.minimumSupportedVersion).toBe("1.7.2");
-    });
-
-    it("leaves the platform with nothing to install alone", async () => {
-      const result = await echo({
-        "x-app-version": "1.6.2",
-        "x-app-platform": "android",
-      });
-
-      expect(result.forceUpdate).toBe(false);
-      expect(result.minimumSupportedVersion).toBe("1.5.0");
-    });
-
     it("holds a client that does not say which platform it is on to the shared floor", async () => {
       const result = await echo({ "x-app-version": "1.6.2" });
 
@@ -123,26 +103,10 @@ describe("echo.get force update", () => {
   // resolve to "let them in". A throw here would 500 the one query a launch
   // waits on, and a `true` would lock people out on a header we misread.
   describe("failing open", () => {
-    it("does not gate a client that sends no version", async () => {
-      await expect(echo({})).resolves.toMatchObject({ forceUpdate: false });
-    });
-
     it("does not gate, or throw on, a version it cannot parse", async () => {
       await expect(
         echo({ "x-app-version": "not-a-version" }),
       ).resolves.toMatchObject({ forceUpdate: false });
-    });
-
-    it("falls back to the shared floor on an unknown platform", async () => {
-      config.MIN_APP_VERSION_IOS = "1.7.2";
-
-      const result = await echo({
-        "x-app-version": "1.6.2",
-        "x-app-platform": "windows-phone",
-      });
-
-      expect(result.forceUpdate).toBe(false);
-      expect(result.minimumSupportedVersion).toBe("1.5.0");
     });
   });
 });

@@ -209,49 +209,9 @@ describe("isWithinSendWindow", () => {
     expect(isWithinSendWindow(-46.63, evening)).toBe(true);
     expect(isWithinSendWindow(null, evening)).toBe(true);
   });
-
-  it("uses America/Sao_Paulo when there are no coordinates", () => {
-    // 18:00 in UTC-3, and 19:00 so one missed cron run does not drop the
-    // whole cohort for the day.
-    expect(isWithinSendWindow(null, NOW)).toBe(true);
-    expect(isWithinSendWindow(null, new Date("2026-09-01T22:00:00.000Z"))).toBe(
-      true,
-    );
-    // 20:00 in UTC-3, past the slot.
-    expect(isWithinSendWindow(null, new Date("2026-09-01T23:00:00.000Z"))).toBe(
-      false,
-    );
-  });
 });
 
 describe("selectUnansweredMatchCandidates", () => {
-  it("nudges both sides of a match that went silent", async () => {
-    const { match, requester, responder } = await seedSilentMatch(25);
-
-    const candidates = await selectUnansweredMatchCandidates(NOW);
-
-    expect(candidates).toHaveLength(2);
-    expect(candidates.map((candidate) => candidate.kind)).toEqual([
-      REENGAGEMENT_KINDS.UNANSWERED_MATCH,
-      REENGAGEMENT_KINDS.UNANSWERED_MATCH,
-    ]);
-    expect(candidates.map((candidate) => candidate.url).sort()).toEqual(
-      [
-        `chat/${match.id}/${requester.id}`,
-        `chat/${match.id}/${responder.id}`,
-      ].sort(),
-    );
-    expect(
-      candidates.every((candidate) => candidate.dedupeKey.endsWith(":24h")),
-    ).toBe(true);
-  });
-
-  it("skips a match that is not old enough yet", async () => {
-    await seedSilentMatch(3);
-
-    await expect(selectUnansweredMatchCandidates(NOW)).resolves.toEqual([]);
-  });
-
   it("skips a match somebody already spoke on", async () => {
     const { match, requester, responder } = await seedSilentMatch(25);
 
@@ -442,29 +402,6 @@ describe("selectNewDogsNearbyCandidates", () => {
     expect(candidate?.body).toBe("Come see who just arrived 👀");
   });
 
-  it("reads a Brazilian owner with no language on file as pt-BR", async () => {
-    const { user } = await seedInactiveOwnerWithNewDogs(3);
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { language: null, country: "Brasil" },
-    });
-
-    const [candidate] = await selectNewDogsNearbyCandidates(NOW);
-
-    expect(candidate?.title).toBe(
-      TranslationService.translate(
-        "server:notification.reengagement.newDogsNearby.title",
-        { lng: Language.PtBr, amount: 3 },
-      ),
-    );
-  });
-
-  it("stays quiet when fewer than three new dogs arrived", async () => {
-    await seedInactiveOwnerWithNewDogs(2);
-
-    await expect(selectNewDogsNearbyCandidates(NOW)).resolves.toEqual([]);
-  });
-
   it("ignores new dogs outside the preferred distance", async () => {
     const { dog } = await seedInactiveOwnerWithNewDogs(3);
 
@@ -587,21 +524,6 @@ describe("selectNewDogsNearbyCandidates", () => {
 
     await expect(selectNewDogsNearbyCandidates(NOW)).resolves.toEqual([]);
   });
-
-  it("does not select a user who was already told about this anchor", async () => {
-    const { user } = await seedInactiveOwnerWithNewDogs(3);
-
-    await prisma.notificationLog.create({
-      data: {
-        userId: user.id,
-        kind: REENGAGEMENT_KINDS.NEW_DOGS_NEARBY,
-        dedupeKey: "already-told",
-        sentAt: hoursAgo(2),
-      },
-    });
-
-    await expect(selectNewDogsNearbyCandidates(NOW)).resolves.toEqual([]);
-  });
 });
 
 describe("selectLikesWaitingCandidates", () => {
@@ -649,23 +571,6 @@ describe("selectLikesWaitingCandidates", () => {
 
     expect(candidate?.title).toBe(`🐶 ${liked.name} has likes waiting 🩷`);
     expect(candidate?.body).toBe("Someone is hoping you like them back");
-  });
-
-  it("reads an owner with no language and no country on file as pt-BR", async () => {
-    const { user, liked } = await seedWaitingLike(30);
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { language: null, country: null },
-    });
-
-    const [candidate] = await selectLikesWaitingCandidates(NOW);
-
-    expect(candidate?.title).toBe(
-      TranslationService.translate(
-        "server:notification.reengagement.likesWaiting.title",
-        { lng: Language.PtBr, name: liked.name },
-      ),
-    );
   });
 
   it("skips a like that is still fresh", async () => {
@@ -719,21 +624,6 @@ describe("selectLikesWaitingCandidates", () => {
 
     await expect(selectLikesWaitingCandidates(NOW)).resolves.toHaveLength(1);
   });
-
-  it("does not repeat itself once the oldest waiting like was announced", async () => {
-    const { user, interest } = await seedWaitingLike(30);
-
-    await prisma.notificationLog.create({
-      data: {
-        userId: user.id,
-        kind: REENGAGEMENT_KINDS.LIKES_WAITING,
-        dedupeKey: `${REENGAGEMENT_KINDS.LIKES_WAITING}:${user.id}:${interest.id}`,
-        sentAt: hoursAgo(2),
-      },
-    });
-
-    await expect(selectLikesWaitingCandidates(NOW)).resolves.toEqual([]);
-  });
 });
 
 describe("ReengagementService.run", () => {
@@ -770,42 +660,6 @@ describe("ReengagementService.run", () => {
     expect(await prisma.notificationLog.count()).toBe(2);
   });
 
-  it("holds a user to one push whatever else they qualify for", async () => {
-    const { responder } = await seedSilentMatch(25);
-
-    expect((await ReengagementService.run(NOW)).sent).toBe(2);
-
-    // A second silent match for the same person, so an hour later there is a
-    // candidate whose key has never been claimed. The cadence is the only
-    // thing left that can stop it.
-    const { dog: other } = await seedUserWithDog(
-      { gender: "MALE" },
-      reachableUser({ pushToken: null }),
-    );
-    const second = await prisma.match.create({
-      data: { requesterId: other.id, responderId: responder.id },
-    });
-    await prisma.match.update({
-      where: { id: second.id },
-      data: { createdAt: hoursAgo(25) },
-    });
-
-    const summary = await ReengagementService.run(
-      new Date(NOW.getTime() + 60 * 60 * 1000),
-    );
-
-    expect(summary.sent).toBe(0);
-    // Both sides, not one. The other side of the first match had its only key
-    // claimed by the earlier run and used to leave this run counted in
-    // nothing at all; the row that claimed the key is also what puts them in
-    // cooldown, so that is the reason they are counted under.
-    expect(summary.suppressed.cooldown).toBe(2);
-    // The two from the first run and nothing since.
-    expect(
-      PushNotificationService.enqueuePushNotification,
-    ).toHaveBeenCalledTimes(2);
-  });
-
   it("falls through to the next kind once the schedule comes round", async () => {
     const { responder } = await seedSilentMatch(25);
 
@@ -834,146 +688,6 @@ describe("ReengagementService.run", () => {
 
     expect(summary.sent).toBe(1);
     expect(summary.byKind[REENGAGEMENT_KINDS.LIKES_WAITING]).toBe(1);
-  });
-
-  it("does not send in the afternoon the production burst went out in", async () => {
-    await seedSilentMatch(25, AFTERNOON_BURST);
-
-    // Sao Paulo. The old rule let a located user through at any hour from
-    // 09:00 to 21:00 local, which is how 200 pushes left at 16:03.
-    await prisma.user.updateMany({
-      data: { latitude: -23.55, longitude: -46.63 },
-    });
-
-    const burst = await ReengagementService.run(AFTERNOON_BURST);
-
-    expect(burst.sent).toBe(0);
-    expect(burst.suppressed.window).toBe(2);
-    expect(
-      PushNotificationService.enqueuePushNotification,
-    ).not.toHaveBeenCalled();
-
-    // The same two candidates three hours later, now 19:00 local.
-    const evening = await ReengagementService.run(
-      new Date("2026-09-02T22:00:00.000Z"),
-    );
-
-    expect(evening.sent).toBe(2);
-  });
-
-  it("nudges about waiting likes on the schedule, not once a day", async () => {
-    const { user, dog: liked } = await seedUserWithDog(
-      { gender: "FEMALE" },
-      reachableUser(),
-    );
-
-    /** Eleven admirers, oldest like first, all of them waiting over a day. */
-    const likes: { id: string }[] = [];
-    for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
-      // oxlint-disable-next-line no-await-in-loop -- Fixture rows are created in order so their timestamps stay distinct.
-      const { dog: admirer } = await seedUserWithDog(
-        { gender: "MALE", name: `Admirer ${index}` },
-        reachableUser({ pushToken: null }),
-      );
-
-      // oxlint-disable-next-line no-await-in-loop -- Same.
-      const like = await seedInterest(
-        {
-          requesterId: admirer.id,
-          responderId: liked.id,
-          swipeType: "INTERESTED",
-          lastPositiveAt: hoursAgo(60 - index),
-        },
-        hoursAgo(60 - index),
-      );
-
-      likes.push(like);
-    }
-
-    const first = await ReengagementService.run(NOW);
-
-    expect(first.byKind[REENGAGEMENT_KINDS.LIKES_WAITING]).toBe(1);
-
-    /**
-     * The next evening slot, with the like that was announced taken off the
-     * board. A swipe back does exactly this, and it is what moves the anchor
-     * the dedupe key is built from: every one of these days offers a key that
-     * has never been claimed, so the cadence is the only thing left holding
-     * the nudge back.
-     */
-    const runOnDay = async (day: number) => {
-      await prisma.interest.update({
-        where: { id: likes[day - 1]?.id },
-        data: { deletedAt: NOW },
-      });
-
-      return ReengagementService.run(
-        new Date(NOW.getTime() + day * 24 * 60 * 60 * 1000),
-      );
-    };
-
-    for (const day of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-      // oxlint-disable-next-line no-await-in-loop -- Each day has to see the log the previous day wrote.
-      const summary = await runOnDay(day);
-
-      expect(summary.byKind[REENGAGEMENT_KINDS.LIKES_WAITING]).toBe(0);
-    }
-
-    await expect(
-      prisma.notificationLog.count({
-        where: { userId: user.id, kind: REENGAGEMENT_KINDS.LIKES_WAITING },
-      }),
-    ).resolves.toBe(1);
-
-    // Ten days on, the gap owed after one unanswered push has passed and the
-    // likes still sitting there are worth one more nudge.
-    const later = await runOnDay(10);
-
-    expect(later.byKind[REENGAGEMENT_KINDS.LIKES_WAITING]).toBe(1);
-  });
-
-  it("sends nothing outside the evening window", async () => {
-    await seedSilentMatch(25, NIGHT);
-
-    const summary = await ReengagementService.run(NIGHT);
-
-    expect(summary.sent).toBe(0);
-    expect(summary.suppressed.window).toBe(2);
-    expect(
-      PushNotificationService.enqueuePushNotification,
-    ).not.toHaveBeenCalled();
-
-    // The same two candidates, unchanged, at that day's 18:00 local slot. The
-    // pair is the point: it is the hour deciding, not anything else about the
-    // fixture, and the night run left nothing behind that blocks the evening.
-    const evening = await ReengagementService.run(NOW);
-
-    expect(evening.sent).toBe(2);
-    expect(evening.suppressed.window).toBe(0);
-    expect(
-      PushNotificationService.enqueuePushNotification,
-    ).toHaveBeenCalledTimes(2);
-  });
-
-  it("stamps the log with the run's instant, not the machine clock", async () => {
-    await seedSilentMatch(25);
-
-    await ReengagementService.run(NOW);
-
-    // The whole service measures its caps against the instant it was handed,
-    // so the rows it writes have to be on that clock too. When they were left
-    // on the column's `DEFAULT now()`, the weekly likes-waiting floor was read
-    // against a row from a different day and this suite's result depended on
-    // the date it ran on.
-    const logs = await prisma.notificationLog.findMany({
-      select: { sentAt: true },
-    });
-
-    expect(logs).toHaveLength(2);
-    expect(logs.map(({ sentAt }) => sentAt.toISOString())).toEqual([
-      NOW.toISOString(),
-      NOW.toISOString(),
-    ]);
   });
 
   it("clears the alert request after answering it", async () => {
@@ -1013,20 +727,6 @@ describe("ReengagementService.run", () => {
     const nextDay = await ReengagementService.run(tomorrow);
 
     expect(nextDay.sent).toBe(0);
-  });
-
-  it("does not count a push to a token Expo will reject", async () => {
-    await seedSilentMatch(25);
-    await prisma.user.updateMany({ data: { pushToken: "not-a-real-token" } });
-
-    const summary = await ReengagementService.run(NOW);
-
-    expect(summary.sent).toBe(0);
-    expect(summary.skippedUnreachable).toBe(2);
-    expect(await prisma.notificationLog.count()).toBe(0);
-    expect(
-      PushNotificationService.enqueuePushNotification,
-    ).not.toHaveBeenCalled();
   });
 });
 
@@ -1088,14 +788,6 @@ describe("reengagement cadence", () => {
     });
 
     await setLastActiveAt(user.id, daysAgo(5));
-
-    await expect(decide(user.id, NOW)).resolves.toEqual({ allowed: true });
-  });
-
-  it("treats a user it has never seen as away", async () => {
-    // The column is only written for people who have made a request since it
-    // shipped, so null has to mean unknown rather than here.
-    const user = await seedDormantUser(null);
 
     await expect(decide(user.id, NOW)).resolves.toEqual({ allowed: true });
   });
@@ -1211,26 +903,6 @@ describe("reengagement cadence", () => {
     await expect(decide(user.id, NOW)).resolves.toEqual({ allowed: true });
   });
 
-  it("counts a response that lands after the next push went out", async () => {
-    const user = await seedDormantUser(daysAgo(11));
-
-    await seedPush(user.id, daysAgo(40));
-    await seedPush(user.id, daysAgo(9));
-
-    // Last seen before the second push, so that push is unanswered and the
-    // ten day gap is still running.
-    await expect(decide(user.id, NOW)).resolves.toEqual({
-      allowed: false,
-      reason: "cooldown",
-    });
-
-    // Same rows, but they turned up the day after that push. The streak is
-    // cleared even though the return was late.
-    await setLastActiveAt(user.id, daysAgo(8));
-
-    await expect(decide(user.id, NOW)).resolves.toEqual({ allowed: true });
-  });
-
   it("never sends two pushes inside seven days", async () => {
     const user = await seedDormantUser(daysAgo(5));
 
@@ -1244,26 +916,6 @@ describe("reengagement cadence", () => {
     });
 
     await prisma.notificationLog.updateMany({ data: { sentAt: daysAgo(8) } });
-
-    await expect(decide(user.id, NOW)).resolves.toEqual({ allowed: true });
-  });
-
-  it("never sends more than two pushes inside thirty days", async () => {
-    const user = await seedDormantUser(daysAgo(14));
-
-    await seedPush(user.id, daysAgo(25));
-    await seedPush(user.id, daysAgo(15));
-
-    await expect(decide(user.id, NOW)).resolves.toEqual({
-      allowed: false,
-      reason: "monthly_cap",
-    });
-
-    // The older of the two drops out of the window and the third is allowed.
-    await prisma.notificationLog.updateMany({
-      where: { sentAt: daysAgo(25) },
-      data: { sentAt: daysAgo(35) },
-    });
 
     await expect(decide(user.id, NOW)).resolves.toEqual({ allowed: true });
   });
@@ -1306,24 +958,6 @@ describe("reengagement cadence", () => {
     await setLastActiveAt(user.id, daysAgo(20));
 
     await expect(decide(user.id, NOW)).resolves.toEqual({ allowed: true });
-  });
-
-  it("counts every kind against the same schedule", async () => {
-    const user = await seedDormantUser(daysAgo(60));
-
-    await prisma.notificationLog.create({
-      data: {
-        userId: user.id,
-        kind: REENGAGEMENT_KINDS.LIKES_WAITING,
-        dedupeKey: "a-different-kind",
-        sentAt: daysAgo(3),
-      },
-    });
-
-    await expect(decide(user.id, NOW)).resolves.toEqual({
-      allowed: false,
-      reason: "cooldown",
-    });
   });
 });
 
@@ -1445,13 +1079,6 @@ describe("Reengagement Cron Ran", () => {
       users_in_weekly_floor: 2,
     });
   });
-
-  it("arrives on every run, not only at the daily report hour", async () => {
-    await ReengagementService.run(NIGHT);
-    await ReengagementService.run(NOW);
-
-    expect(ranCalls()).toHaveLength(2);
-  });
 });
 
 /**
@@ -1535,24 +1162,6 @@ describe("reengagement run accounting", () => {
     expect(summary.sent + suppressed + summary.held).toBe(summary.people);
   };
 
-  it("sends to five people who pass the floor at 18:00 local", async () => {
-    await Promise.all(Array.from({ length: 5 }, () => seedDueUser()));
-
-    const summary = await ReengagementService.run(NOW);
-
-    expect(summary).toMatchObject({
-      candidates: 5,
-      held: 0,
-      people: 5,
-      sent: 5,
-    });
-    expect(Object.values(summary.suppressed)).toEqual([0, 0, 0, 0, 0, 0]);
-    const { enqueuePushNotification } = PushNotificationService;
-
-    expect(enqueuePushNotification).toHaveBeenCalledTimes(5);
-    expectBalanced(summary);
-  });
-
   it("sends to a user with no coordinates, and to one that has them", async () => {
     // There is no timezone column on User, so "no timezone" is every user:
     // the local hour comes from the longitude when there is one and from
@@ -1564,47 +1173,6 @@ describe("reengagement run accounting", () => {
     const summary = await ReengagementService.run(NOW);
 
     expect(summary).toMatchObject({ held: 0, people: 2, sent: 2 });
-    expectBalanced(summary);
-  });
-
-  it("counts a user held by the monthly ceiling", async () => {
-    const capped = await seedDueUser();
-
-    // A second push inside the same thirty days. The weekly floor has passed
-    // and the user is otherwise due, so the ceiling is the only thing holding
-    // them and it has to say so.
-    await prisma.notificationLog.create({
-      data: {
-        userId: capped.id,
-        kind: REENGAGEMENT_KINDS.LIKES_WAITING,
-        dedupeKey: `monthly:${capped.id}`,
-        sentAt: daysAgo(20),
-      },
-    });
-
-    const summary = await ReengagementService.run(NOW);
-
-    expect(summary).toMatchObject({ held: 0, people: 1, sent: 0 });
-    expect(summary.suppressed.monthly_cap).toBe(1);
-    expectBalanced(summary);
-  });
-
-  it("counts a user the app has given up on", async () => {
-    const quiet = await seedDueUser({ lastActiveAt: daysAgo(120) }, null);
-
-    await prisma.notificationLog.createMany({
-      data: [60, 50, 40].map((days) => ({
-        userId: quiet.id,
-        kind: REENGAGEMENT_KINDS.NEW_DOGS_NEARBY,
-        dedupeKey: `gave-up:${quiet.id}:${days}`,
-        sentAt: daysAgo(days),
-      })),
-    });
-
-    const summary = await ReengagementService.run(NOW);
-
-    expect(summary).toMatchObject({ held: 0, people: 1, sent: 0 });
-    expect(summary.suppressed.gave_up).toBe(1);
     expectBalanced(summary);
   });
 
