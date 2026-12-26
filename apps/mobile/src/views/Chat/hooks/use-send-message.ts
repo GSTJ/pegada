@@ -26,6 +26,7 @@ export const useSendMessage = () => {
       senderId: "ME_MYSELF_AND_I",
       status: FeedbackStatus.Loading,
       newMessage: true,
+      unsynced: true,
     };
 
     queryClient.setQueryData(
@@ -119,6 +120,7 @@ export const useSendMessage = () => {
       confirmMessage(tempId, {
         ...newMessage,
         newMessage: true,
+        unsynced: true,
       });
 
       // After the mutation resolves, so an optimistic bubble that never lands
