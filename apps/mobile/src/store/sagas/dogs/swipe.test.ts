@@ -203,12 +203,9 @@ describe("a swipe in flight", () => {
    */
   const startSwipe = () => {
     let state = rootReducer(undefined, swipeAction);
-    const dispatched: { type: string }[] = [];
-
     const task = runSaga(
       {
         dispatch: (action: { type: string }) => {
-          dispatched.push(action);
           state = rootReducer(
             state,
             action as Parameters<typeof rootReducer>[1],
@@ -220,7 +217,7 @@ describe("a swipe in flight", () => {
       swipeAction,
     );
 
-    return { dispatched, getState: () => state, task };
+    return { getState: () => state, task };
   };
 
   const deferred = <T>() => {
@@ -262,16 +259,6 @@ describe("a swipe in flight", () => {
 
     expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
     expect(getState().dogs.config.lastCardId).toBeUndefined();
-  });
-
-  it("asks the server for the count again when a newer swipe cancels it", async () => {
-    mockMutate.mockReturnValue(deferred<unknown>().promise);
-    const { dispatched, task } = startSwipe();
-
-    task.cancel();
-    await task.toPromise();
-
-    expect(dispatched).toContainEqual(Actions.dogs.swipe.loadRemainingLikes());
   });
 
   it("numbers each read of the count, the swipe's and the reload's", async () => {

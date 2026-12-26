@@ -1,20 +1,25 @@
 import type { RootReducer } from "@/store/reducers";
+import type { Channel } from "redux-saga";
 import type { ActionType } from "typesafe-actions";
 
 import { router } from "expo-router";
 
 import {
   DogProfileRequiredError,
+  DogUnavailableError,
   LikeLimitReachedError,
 } from "@pegada/shared/errors/errors";
 import { isBefore } from "date-fns/isBefore";
 import {
+  actionChannel,
   all,
   call,
-  cancelled,
   fork,
   put,
+  race,
   select,
+  take,
+  takeEvery,
   takeLatest,
 } from "redux-saga/effects";
 
@@ -29,6 +34,8 @@ import {
 } from "@/services/live-status";
 import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
 import { Actions } from "@/store/reducers";
+import { ListAction } from "@/store/reducers/dogs/list";
+import { LogoutAction } from "@/store/reducers/dogs/logout";
 import { nextQuotaSeq, SwipeAction } from "@/store/reducers/dogs/swipe";
 import { SceneName } from "@/types/scene-name";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
@@ -87,6 +94,12 @@ export const loadRemainingLikes = function* (): Generator {
   }
 };
 
+/**
+ * Taken from `nextQuotaSeq` when the like limit card went up. Swipes numbered
+ * before it were in the air at that moment, and the card speaks for all of them.
+ */
+let likeLimitShownSeq = 0;
+
 export const swipeUserRequest = function* ({
   payload,
 }: ActionType<typeof Actions.dogs.swipe.request>): Generator {
@@ -116,10 +129,12 @@ export const swipeUserRequest = function* ({
     })) as ({ match?: { id: string } } & LikeQuota) | undefined;
 
     if (response?.match) {
-      router.push({
-        pathname: SceneName.NewMatch,
-        params: { matchDogId: id, matchId: response.match.id },
-      });
+      yield put(
+        Actions.dogs.swipe.matchFound({
+          matchDogId: id,
+          matchId: response.match.id,
+        }),
+      );
 
       yield call(getTrcpContext().match.getAll.invalidate);
     }
@@ -131,38 +146,47 @@ export const swipeUserRequest = function* ({
 
     yield* applyLikeQuota(response, { seq });
 
-    // A successful swipe means the like limit is no longer active, take
-    // down the countdown Live Activity/notification if one is up.
-    yield call(endLikeLimitLiveStatus);
+    yield put(Actions.dogs.swipe.success({ id }));
 
-    yield put(Actions.dogs.swipe.success());
+    // Once the like limit is no longer active, take down the countdown Live
+    // Activity/notification if one is up.
+    const { likeLimitResetAt } = (yield select(
+      (state: RootReducer) => state.dogs.config,
+    )) as RootReducer["dogs"]["config"];
+    if (!likeLimitResetAt) yield call(endLikeLimitLiveStatus);
   } catch (error: unknown) {
     if (getError(error, DogProfileRequiredError)) {
-      yield put(Actions.dogs.swipe.failure({}));
-      yield put(Actions.dogs.list.profileRequired());
+      // First, because the action below ends every swipe in the air, and this
+      // is one of them.
       router.replace(SceneName.CreateProfile);
+      yield put(Actions.dogs.list.profileRequired());
+      return;
+    }
+    // Deleted or hidden since the deck was sent. The answer will not change, so
+    // the card goes for good: put back, it could never be swiped past.
+    if (getError(error, DogUnavailableError)) {
+      yield put(Actions.dogs.swipe.removeCard({ id }));
+      yield put(Actions.dogs.swipe.failure({}));
       return;
     }
     const likeLimitReachedError = getError(error, LikeLimitReachedError);
     if (likeLimitReachedError) {
       const { likeLimit, likeLimitResetAt } = likeLimitReachedError;
-      showLikeLimitReached({ likeLimit, likeLimitResetAt });
+      if (seq > likeLimitShownSeq) {
+        likeLimitShownSeq = nextQuotaSeq();
+        showLikeLimitReached({ likeLimit, likeLimitResetAt });
+      }
       // Glanceable countdown outside the app: Dynamic Island/lock screen on
       // iOS, a (promoted) countdown notification on Android.
       yield call(startLikeLimitLiveStatus, likeLimitResetAt);
-      yield put(Actions.dogs.swipe.failure({ likeLimit, likeLimitResetAt }));
+      yield put(
+        Actions.dogs.swipe.failure({ id, likeLimit, likeLimitResetAt, seq }),
+      );
       return;
     }
 
     sendError(error);
-    yield put(Actions.dogs.swipe.failure({}));
-  } finally {
-    // `takeLatest` drops this swipe the moment the next one starts, and the
-    // server has counted it (or is about to) whether or not this saga lives to
-    // hear so. Ask again rather than guess, so the pill is never off by one.
-    if ((yield cancelled()) as boolean) {
-      yield put(Actions.dogs.swipe.loadRemainingLikes());
-    }
+    yield put(Actions.dogs.swipe.failure({ id }));
   }
 };
 
@@ -196,7 +220,47 @@ export function* handleSwipeUserRequest(
   yield all([fork(() => swipeUserRequest(props)), fork(handleCardFetching)]);
 }
 
-export default all([
-  takeLatest(SwipeAction.SwipeDogRequest, handleSwipeUserRequest),
-  takeLatest(SwipeAction.LoadRemainingLikes, loadRemainingLikes),
-]);
+/**
+ * One match screen at a time. Two swipes in a row can both be matches, and a
+ * second screen on top of the first would cover it while its confetti, ad and
+ * review timer run. The next one waits until the deck is in front again.
+ */
+const showMatches = function* (): Generator {
+  const matches = (yield actionChannel(SwipeAction.MatchFound)) as Channel<
+    ActionType<typeof Actions.dogs.swipe.matchFound>
+  >;
+
+  try {
+    while (true) {
+      const { payload } = (yield take(matches)) as ActionType<
+        typeof Actions.dogs.swipe.matchFound
+      >;
+      router.push({ pathname: SceneName.NewMatch, params: payload });
+      yield take(SwipeAction.DeckFocused);
+    }
+  } finally {
+    matches.close();
+  }
+};
+
+const watchSwipes = function* (): Generator {
+  yield takeEvery(SwipeAction.SwipeDogRequest, handleSwipeUserRequest);
+  yield takeLatest(SwipeAction.LoadRemainingLikes, loadRemainingLikes);
+  yield fork(showMatches);
+};
+
+/**
+ * Every swipe's answer is handled, whatever was swiped after it, until the
+ * session ends. What is still in the air then is dropped, so nothing is shown
+ * or written for someone who logged out or has no dog profile.
+ */
+const swipeSession = function* (): Generator {
+  while (true) {
+    yield race([
+      call(watchSwipes),
+      take([LogoutAction.Logout, ListAction.ProfileRequired]),
+    ]);
+  }
+};
+
+export default call(swipeSession);
