@@ -34,6 +34,24 @@ export const resolveSessionReplayEnabled = ({
 };
 
 /**
+ * How much of the app's use is recorded. These two numbers are the whole cost
+ * of session replay, and both can change with an OTA update.
+ *
+ * A frame is a full screenshot. iOS takes it on the main thread, 30 to 40 ms
+ * each, so anything moving at that moment skips two or three frames.
+ */
+
+/**
+ * Share of sessions recorded, from 0 to 1. The SDK picks by session id, so a
+ * session is recorded whole or not at all, and one that isn't costs nothing.
+ * This wins over the sampling set in the PostHog project settings.
+ */
+export const REPLAY_SAMPLE_RATE = 0.1;
+
+/** At most one frame per this many milliseconds while the screen changes. */
+export const REPLAY_FRAME_INTERVAL_MS = 1000;
+
+/**
  * What a recording is allowed to show.
  *
  * - Text inputs are masked: the email field, the OTP cells, the chat composer.
@@ -54,4 +72,17 @@ export const SESSION_REPLAY_CONFIG: PostHogSessionReplayConfig = {
   maskAllSandboxedViews: true,
   captureLog: false,
   captureNetworkTelemetry: false,
+  throttleDelayMs: REPLAY_FRAME_INTERVAL_MS,
 };
+
+/**
+ * The rules above plus how many sessions they apply to. Only production is
+ * sampled: a development build records when somebody turned the flag on to look
+ * at a recording, and missing nine out of ten would make that useless.
+ */
+export const resolveSessionReplayConfig = (
+  env: SessionReplayInputs["env"],
+): PostHogSessionReplayConfig => ({
+  ...SESSION_REPLAY_CONFIG,
+  sampleRate: env === "production" ? REPLAY_SAMPLE_RATE : 1,
+});

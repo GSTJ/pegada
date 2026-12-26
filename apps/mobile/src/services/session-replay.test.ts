@@ -1,4 +1,7 @@
 import {
+  REPLAY_FRAME_INTERVAL_MS,
+  REPLAY_SAMPLE_RATE,
+  resolveSessionReplayConfig,
   resolveSessionReplayEnabled,
   SESSION_REPLAY_CONFIG,
 } from "./session-replay";
@@ -60,5 +63,35 @@ describe("SESSION_REPLAY_CONFIG", () => {
   it("masks text inputs and sandboxed views", () => {
     expect(SESSION_REPLAY_CONFIG.maskAllTextInputs).toBe(true);
     expect(SESSION_REPLAY_CONFIG.maskAllSandboxedViews).toBe(true);
+  });
+});
+
+describe("resolveSessionReplayConfig", () => {
+  it("samples production and records every development session", () => {
+    expect(resolveSessionReplayConfig("production").sampleRate).toBe(
+      REPLAY_SAMPLE_RATE,
+    );
+    expect(resolveSessionReplayConfig("development").sampleRate).toBe(1);
+  });
+
+  it.each(["production", "development"] as const)(
+    "hides the same things in a %s build",
+    (env) => {
+      expect(resolveSessionReplayConfig(env)).toMatchObject({
+        maskAllTextInputs: true,
+        maskAllImages: false,
+        maskAllSandboxedViews: true,
+        captureLog: false,
+        captureNetworkTelemetry: false,
+      });
+    },
+  );
+
+  // The SDK drops a value it can't read without a word: a rate outside 0 to 1
+  // records everybody, a fraction of a millisecond goes back to its default.
+  it("uses numbers the SDK accepts", () => {
+    expect(REPLAY_SAMPLE_RATE).toBeGreaterThanOrEqual(0);
+    expect(REPLAY_SAMPLE_RATE).toBeLessThanOrEqual(1);
+    expect(Number.isInteger(REPLAY_FRAME_INTERVAL_MS)).toBe(true);
   });
 });
