@@ -16,6 +16,8 @@ export enum StorageKeys {
   PendingReferral = "pendingReferral",
   /** JSON, written by `services/advertisement/frequency`. */
   AdFrequency = "adFrequency",
+  /** Written by `services/last-session`. Belongs to one user, gone on logout. */
+  LastSession = "lastSession",
 }
 
 export enum Theme {
@@ -35,6 +37,7 @@ export type StorageDataTypes = {
   [StorageKeys.AppReviewSentMessageCount]: string;
   [StorageKeys.PendingReferral]: string;
   [StorageKeys.AdFrequency]: string;
+  [StorageKeys.LastSession]: string;
 };
 
 export const storeData = async <T extends StorageKeys>(

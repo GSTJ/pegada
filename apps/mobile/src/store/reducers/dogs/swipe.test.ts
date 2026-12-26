@@ -1,3 +1,5 @@
+import type { SwipeDog } from "./swipe";
+
 import rootReducer, { Actions } from "@/store/reducers";
 import { getRemainingLikes } from "@/store/selectors";
 
@@ -238,5 +240,36 @@ describe("remaining likes ordering", () => {
 
     expect(getRemainingLikes(second)).toBe(2);
     expect(getRemainingLikes(third)).toBe(3);
+  });
+});
+
+describe("cards from the last session", () => {
+  const dogs = (...ids: string[]) =>
+    ids.map((id) => ({ id, images: [] })) as unknown as SwipeDog[];
+  const ids = (state: typeof initial) =>
+    state.dogs.request.data.map((dog) => dog.id);
+  const restored = rootReducer(
+    initial,
+    Actions.dogs.list.restore({ dogs: dogs("a", "b", "c") }),
+  );
+
+  it("stay up for the swipe screen's first request only", () => {
+    const refreshing = rootReducer(restored, Actions.dogs.list.refetch());
+    expect(ids(refreshing)).toStrictEqual(["a", "b", "c"]);
+
+    // A filter changed before the first answer: none of them may be right now.
+    const changed = rootReducer(refreshing, Actions.dogs.list.refetch());
+    expect(ids(changed)).toStrictEqual([]);
+  });
+
+  it("never take the place of a deck the server already sent", () => {
+    const loaded = rootReducer(
+      initial,
+      Actions.dogs.list.success({ dogs: dogs("x"), hasMore: true }),
+    );
+
+    const late = Actions.dogs.list.restore({ dogs: dogs("a") });
+
+    expect(rootReducer(loaded, late)).toStrictEqual(loaded);
   });
 });

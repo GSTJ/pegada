@@ -16,6 +16,7 @@ import { matchListLink } from "@/contexts/match-list-link";
 import { setTrcpContext } from "@/contexts/trcp-context";
 import i18n from "@/i18n";
 import { config } from "@/services/config";
+import { sendError } from "@/services/error-tracking";
 import { logout } from "@/services/logout";
 import { queryClient } from "@/services/query-client";
 import { getData, StorageKeys } from "@/services/storage";
@@ -60,6 +61,25 @@ const fetchWithTimeout = async (url: string, options: RequestInit) => {
   } finally {
     clearTimeout(timer);
   }
+};
+
+/**
+ * The last session the server refused. A screen sends several requests at once
+ * and a dead session refuses them all, but it only ends once.
+ */
+let refusedAuthorization: string | null = null;
+
+const endSession = async (authorization: string | null) => {
+  if (authorization === refusedAuthorization) return;
+  refusedAuthorization = authorization;
+
+  // A late answer to a session that is already gone says nothing about the
+  // login that came after it.
+  const token = await getData(StorageKeys.Token);
+  if (authorization !== `Bearer ${token}`) return;
+
+  Alert.alert(i18n.t("session.expired"), i18n.t("session.expiredMessage"));
+  await logout();
 };
 
 export const trpcQueryClient = api.createClient({
@@ -115,11 +135,12 @@ export const trpcQueryClient = api.createClient({
           });
 
           if (unauthorized) {
-            Alert.alert(
-              i18n.t("session.expired"),
-              i18n.t("session.expiredMessage"),
-            );
-            throw logout();
+            const { headers } = options as RequestInit;
+            endSession(
+              new Headers(headers).get(RequestHeaders.Authorization),
+            ).catch(sendError);
+
+            throw new Error("Session refused");
           }
         }
 

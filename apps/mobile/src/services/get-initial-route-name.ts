@@ -34,12 +34,13 @@ export const identifyUser = async (
  *
  * Cache only, never a request: this runs on the swipe screen's mount, which is
  * the frame the deck is trying to render in. An empty object when the query has
- * not resolved yet is correct — `useCustomerPlan` identifies again the moment
- * the plan lands, and the dog fields arrive with the next launch.
+ * not resolved yet is correct: zeros would overwrite a returning user's real
+ * values. services/launch-route identifies again once the dog is known.
  */
 const getDogPersonProperties = (): AnalyticsPersonProperties => {
   try {
     const dog = getTrcpContext().myDog.get.getData();
+    if (dog === undefined) return {};
     if (!dog) return { dogs_count: 0, has_photos: false };
 
     return {

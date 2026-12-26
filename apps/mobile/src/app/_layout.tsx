@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import "@/config";
-import { router, SplashScreen, Stack } from "expo-router";
+import { SplashScreen, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
 import { PostHogProvider } from "posthog-react-native";
@@ -17,6 +17,7 @@ import { Provider } from "react-redux";
 import { NetworkBoundary } from "@/components/NetworkBoundary";
 import { storedThemePromise, ThemeProvider } from "@/contexts/theme-provider";
 import { TRPCProvider } from "@/contexts/trpc-provider";
+import { useLanding } from "@/hooks/use-landing";
 import { useProtectedRoute } from "@/hooks/use-protected-route";
 import { useTrackScreens } from "@/hooks/use-track-screens";
 import { config } from "@/services/config";
@@ -71,12 +72,7 @@ const App = () => {
     void storedThemePromise.finally(() => setThemeReady(true));
   }, []);
 
-  useEffect(() => {
-    if (initialRouteName && themeReady) {
-      SplashScreen.hideAsync()?.catch(sendError);
-      router.replace(initialRouteName);
-    }
-  }, [initialRouteName, themeReady]);
+  useLanding(initialRouteName, themeReady);
 
   useTrackScreens();
   useGetInitialNotifications();

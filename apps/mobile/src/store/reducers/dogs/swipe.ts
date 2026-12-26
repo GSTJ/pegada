@@ -48,6 +48,13 @@ type IInitialState = {
     remainingLikesSeq?: number;
     /** From the last page the server sent. Gone again on a refetch. */
     deckMeta?: SwipeDeckMeta;
+    /**
+     * Set while the cards came off the disk: `restored` until the swipe screen
+     * asks for a new deck, `refreshing` until that answer is in.
+     */
+    lastSession?: "restored" | "refreshing";
+    /** Dogs swiped since the deck was started, whatever became of the request. */
+    swipedIds: string[];
   };
 };
 
@@ -68,6 +75,8 @@ export const initialState: IInitialState = {
     remainingLikes: undefined,
     remainingLikesSeq: undefined,
     deckMeta: undefined,
+    lastSession: undefined,
+    swipedIds: [],
   },
 };
 
@@ -193,6 +202,7 @@ const swipeUserRequest = (
 
     draft.config.lastCardId = payload.id;
     draft.config.pendingSwipeId = payload.id;
+    draft.config.swipedIds.push(payload.id);
 
     return draft;
   });

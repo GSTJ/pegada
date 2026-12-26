@@ -19,6 +19,7 @@ import { getTrcpContext } from "@/contexts/trcp-context";
 import i18n from "@/i18n";
 import { sendError } from "@/services/error-tracking";
 import { getError } from "@/services/get-error";
+import { shouldRetryTransient } from "@/services/transient-retry";
 import { Actions } from "@/store/reducers";
 import { ListAction } from "@/store/reducers/dogs/list";
 import { SceneName } from "@/types/scene-name";
@@ -64,8 +65,11 @@ export function* fetchUsersRequest(): unknown {
       {
         limit: dogs.config.limit,
 
-        // Avoids fetching dogs that are already on screen
-        notIn: dogs.request.data.map((dog) => dog.id),
+        // Avoids fetching dogs that are already on screen. Cards restored from
+        // the last session are asked for again: this answer replaces them.
+        notIn: dogs.config.lastSession
+          ? []
+          : dogs.request.data.map((dog) => dog.id),
       },
     );
 
@@ -89,7 +93,10 @@ export function* fetchUsersRequest(): unknown {
     }
     sendError(error);
 
-    const failure = { message: i18n.t("common.somethingWrong") };
+    const failure = {
+      message: i18n.t("common.somethingWrong"),
+      ...(!shouldRetryTransient(0, error) && { refused: true }),
+    };
     yield put(Actions.dogs.list.failure(failure));
   }
 }

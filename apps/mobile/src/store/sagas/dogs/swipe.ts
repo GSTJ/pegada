@@ -169,6 +169,13 @@ export const swipeUserRequest = function* ({
       yield put(Actions.dogs.swipe.failure({}));
       return;
     }
+    // Deleted or hidden since the deck was sent. The answer will not change, so
+    // the card goes for good: put back, it could never be swiped past.
+    if (getError(error, DogUnavailableError)) {
+      yield put(Actions.dogs.swipe.removeCard({ id }));
+      yield put(Actions.dogs.swipe.failure({}));
+      return;
+    }
     const likeLimitReachedError = getError(error, LikeLimitReachedError);
     if (likeLimitReachedError) {
       const { likeLimit, likeLimitResetAt } = likeLimitReachedError;
@@ -199,6 +206,8 @@ const handleCardFetching = function* () {
 
   if (
     request.data.length >= FETCH_THRESHOLD ||
+    // The deck that replaces the restored cards is already on its way.
+    config.lastSession ||
     config.likeLimitResetAt ||
     // A failed page does not stop this: the next swipe asks again. Only a swipe
     // does, so a server that is down gets no loop.
