@@ -159,6 +159,109 @@ describe("moveImageToFolder", () => {
   });
 });
 
+/**
+ * S3 photos were copied to R2 under the same key. Whether R2 is configured is
+ * decided at import, so each case loads its own copy of the module.
+ */
+describe("deleteImageFromS3 with a second copy on R2", () => {
+  const R2_ENV = {
+    R2_ENDPOINT: "https://account.r2.test",
+    R2_ACCESS_KEY_ID: "test-key",
+    R2_SECRET_ACCESS_KEY: "test-secret",
+    R2_BUCKET_NAME: "test-r2-bucket",
+    PUBLIC_IMAGES_BASE_URL: "https://images.test",
+  };
+  const s3Object = (Key: string) => ({
+    Bucket: config.AWS_S3_BUCKET_NAME,
+    Key,
+  });
+  const r2Object = (Key: string) => ({ Bucket: R2_ENV.R2_BUCKET_NAME, Key });
+  // oxlint-disable-next-line no-restricted-properties -- `config` reads it at import, so the test has to set it.
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    // oxlint-disable-next-line no-restricted-properties -- `config` reads it at import, so the test has to set it.
+    process.env = { ...originalEnv };
+  });
+
+  const deleted = () =>
+    jest.mocked(DeleteObjectCommand).mock.calls.map(([input]) => input);
+
+  const load = (env: Partial<typeof R2_ENV> = R2_ENV) => {
+    // oxlint-disable-next-line no-restricted-properties -- `config` reads it at import, so the test has to set it.
+    Object.assign(process.env, env);
+
+    let remove!: typeof deleteImageFromS3;
+    jest.isolateModules(() => {
+      remove =
+        jest.requireActual<typeof import("./file-upload")>(
+          "./file-upload",
+        ).deleteImageFromS3;
+    });
+
+    return remove;
+  };
+
+  it("removes an S3 photo from both", async () => {
+    const remove = load();
+
+    await remove(`${BUCKET_URL}/dogs/1712345678`);
+
+    expect(deleted()).toEqual(
+      expect.arrayContaining([
+        s3Object("dogs/1712345678"),
+        r2Object("dogs/1712345678"),
+      ]),
+    );
+  });
+
+  it("removes an R2 photo from R2 only", async () => {
+    const remove = load();
+
+    await remove(`${R2_ENV.PUBLIC_IMAGES_BASE_URL}/dogs/1712345678`);
+
+    expect(deleted()).toContainEqual(r2Object("dogs/1712345678"));
+    expect(deleted()).not.toContainEqual(s3Object(expect.any(String)));
+  });
+
+  it("removes only from S3 when R2 is not configured", async () => {
+    const remove = load({});
+
+    await remove(`${BUCKET_URL}/dogs/1712345678`);
+
+    expect(deleted()).toContainEqual(s3Object("dogs/1712345678"));
+    expect(deleted()).not.toContainEqual(r2Object(expect.any(String)));
+  });
+
+  it("leaves R2 alone for a pending upload, which never had a copy", async () => {
+    const remove = load();
+
+    await remove(`${BUCKET_URL}/dogs-temporary/1712345678`);
+
+    expect(deleted()).toContainEqual(s3Object("dogs-temporary/1712345678"));
+    expect(deleted()).not.toContainEqual(r2Object(expect.any(String)));
+  });
+
+  it.each(["S3", "R2"])(
+    "still tries the other side and rejects when %s fails",
+    async (side) => {
+      const remove = load();
+      // S3 is sent first, R2 second.
+      if (side === "R2") send.mockResolvedValueOnce({});
+      send.mockRejectedValueOnce(new Error(`${side} unavailable`));
+
+      await expect(remove(`${BUCKET_URL}/dogs/1712345678`)).rejects.toThrow(
+        `${side} unavailable`,
+      );
+
+      expect(deleted()).toEqual([
+        s3Object("dogs/1712345678"),
+        r2Object("dogs/1712345678"),
+      ]);
+    },
+  );
+});
+
 describe("deleteImageFromS3", () => {
   it("deletes the full key, folder prefix included", async () => {
     await deleteImageFromS3(`${BUCKET_URL}/dogs/1712345678`);
