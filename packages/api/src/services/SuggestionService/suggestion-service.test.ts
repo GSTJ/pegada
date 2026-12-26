@@ -1533,7 +1533,10 @@ describe("SuggestionService radius steps", () => {
       INSERT INTO "Image" ("id", "url", "dogId", "position", "status", "updatedAt")
       SELECT "id", 'https://example.test', "id", 0, 'APPROVED', NOW() FROM "Dog" WHERE "id" LIKE 'warm-%'`;
     await prisma.$executeRaw`ANALYZE "User", "Dog", "Image"`;
-    const query = await primaryQuery(dog, LIMIT);
+    // Earlier tests ran the same SQL on this connection while the tables were
+    // nearly empty, and Postgres counts those runs too. The comment makes it a
+    // statement of its own.
+    const query = Prisma.sql`/* warm */ ${await primaryQuery(dog, LIMIT)}`;
 
     const plans = await prisma.$transaction(async (connection) => {
       for (let run = 0; run < 8; run++) {
