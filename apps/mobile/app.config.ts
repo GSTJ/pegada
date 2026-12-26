@@ -72,7 +72,11 @@ const config: ExpoConfig = {
   primaryColor: "#EE61A1",
   updates: {
     url: "https://u.expo.dev/cadfd124-f01c-4d16-910e-1455f62a3b03",
-    fallbackToCacheTimeout: 10000,
+    // The longest a cold start holds the splash for the update check. At 10000 a
+    // hanging or slow network cost 10 s on every launch. Not 0 either: these 2 s
+    // are what lets a rollback reach a phone whose update crashes at launch, see
+    // "When an update crashes at launch" in CONTRIBUTING.md.
+    fallbackToCacheTimeout: 2000,
   },
 
   experiments: {
