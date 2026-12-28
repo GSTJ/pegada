@@ -111,6 +111,25 @@ test("the desktop fallback stays on this site and keeps the campaign", () => {
   assert.equal(landingPathFor(), "/");
 });
 
+test("a desktop visit keeps the shared dog on the landing page's Play links", () => {
+  const campaign = { ref: "ig", dog: DOG_ID, utm_source: "instagram" };
+  const landing = new URL(landingPathFor(campaign, "/pt-br"), WEBSITE_URL);
+  assert.equal(landing.pathname, "/pt-br");
+  assert.deepEqual(Object.fromEntries(landing.searchParams), campaign);
+
+  const play = new URL(
+    storeUrlFor({
+      target: "android",
+      campaign: readCampaign(landing.searchParams),
+    }),
+  );
+  const referrer = new URLSearchParams(play.searchParams.get("referrer"));
+  assert.equal(referrer.get("utm_term"), DOG_ID);
+  assert.equal(referrer.get("utm_content"), "ig");
+  assert.equal(landingPathFor({ dog: DOG_ID }), `/?dog=${DOG_ID}`);
+  assert.equal(landingPathFor({ dog: "../invalid", ref: "ig" }), "/?ref=ig");
+});
+
 test("a link with no campaign is the link we shipped before", () => {
   for (const campaign of [undefined, {}, { ref: null }, { ref: "" }]) {
     assert.equal(storeUrlFor({ target: "ios", campaign }), APP_STORE_URL);
