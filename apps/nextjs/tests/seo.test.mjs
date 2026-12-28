@@ -66,3 +66,13 @@ test("secondary legal pages are noindex and the privacy policy is not", () => {
   }
   assert.doesNotMatch(source("privacy-policy"), /noindex/);
 });
+
+test("each sitemap entry uses the unprefixed page for language negotiation", () => {
+  for (const { url, alternates } of sitemap()) {
+    const path = new URL(url).pathname.replace(/^\/pt-br(?=\/|$)/, "") || "/";
+    assert.equal(
+      alternates.languages["x-default"],
+      `https://www.pegada.app${path}`,
+    );
+  }
+});

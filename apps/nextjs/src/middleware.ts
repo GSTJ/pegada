@@ -11,6 +11,7 @@ import {
   DEFAULT_LOCALE_SEGMENT,
   LOCALE_SEGMENTS,
   PATHNAME_HEADER,
+  toRoutePath,
 } from "@/lib/locales";
 
 const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365;
@@ -51,6 +52,17 @@ const dropQueuedCookie = (response: Response, name: string) => {
  * the rewrite it emits, so the value survives into the render.
  */
 const middleware = (request: NextRequest) => {
+  const headers = new Headers(request.headers);
+  headers.set(PATHNAME_HEADER, request.nextUrl.pathname);
+
+  // Send localized links straight to the store handler. It needs the original
+  // path to keep desktop visitors on the landing page in their language.
+  if (toRoutePath(request.nextUrl.pathname) === "/store") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/store";
+    return NextResponse.rewrite(url, { request: { headers } });
+  }
+
   const policy = localeCookiePolicy(
     request.nextUrl.pathname,
     DEFAULT_LOCALE_SEGMENT,
@@ -69,9 +81,6 @@ const middleware = (request: NextRequest) => {
     );
     return response;
   }
-
-  const headers = new Headers(request.headers);
-  headers.set(PATHNAME_HEADER, request.nextUrl.pathname);
 
   const response = handleI18nRouting(new NextRequest(request, { headers }));
 
