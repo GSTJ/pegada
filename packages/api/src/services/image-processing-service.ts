@@ -41,6 +41,20 @@ const statusFor = (mode: ImageModerationMode, verdict: string) =>
     ? IMAGE_STATUS.REJECTED
     : IMAGE_STATUS.APPROVED;
 
+/**
+ * The small copy is sized for the largest avatar the app draws, the 80x100
+ * point preview on top of the Messages tab, on a 3x screen: 80 * 3 = 240 by
+ * 100 * 3 = 300 pixels. The chat row (55x55 points, 165 pixels) and the chat
+ * header (38x38, 114 pixels) are cut out of the same copy.
+ *
+ * Those two are square, so a photo wider than 4:5 keeps up to 300 pixels of
+ * width. Cropped to 240 it would show less of the dog in a round avatar than
+ * the original does.
+ */
+const THUMBNAIL_HEIGHT = 300;
+const THUMBNAIL_MIN_WIDTH = 240;
+const THUMBNAIL_MAX_WIDTH = 300;
+
 export class ImageProcessingService {
   /**
    * Decide whether a freshly uploaded photo can be published.
@@ -154,5 +168,27 @@ export class ImageProcessingService {
     const clamped = new Uint8ClampedArray(pixels);
 
     return encodeBlurhash(clamped, metadata.width, metadata.height, 4, 4);
+  }
+
+  /** The small copy, or null when the photo is already so light it saves nothing. */
+  static async createThumbnail({ arrayBuffer }: { arrayBuffer: ArrayBuffer }) {
+    // Turned upright first: the copy carries no EXIF for the app to read.
+    const photo = sharp(arrayBuffer).autoOrient();
+    const { autoOrient: size } = await photo.metadata();
+    const width = Math.round((THUMBNAIL_HEIGHT * size.width) / size.height);
+
+    const thumbnail = await photo
+      .resize({
+        height: THUMBNAIL_HEIGHT,
+        width: Math.min(
+          THUMBNAIL_MAX_WIDTH,
+          Math.max(THUMBNAIL_MIN_WIDTH, width),
+        ),
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 80 })
+      .toBuffer();
+
+    return thumbnail.byteLength < arrayBuffer.byteLength ? thumbnail : null;
   }
 }

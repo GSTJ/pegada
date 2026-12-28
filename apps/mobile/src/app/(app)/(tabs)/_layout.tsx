@@ -6,7 +6,8 @@ import Color from "color";
 import { useTranslation } from "react-i18next";
 import { useUnistyles } from "react-native-unistyles";
 
-import { useLikesCount } from "@/views/LikesYou/use-likes-received";
+import { getLikesTabLabel } from "@/views/LikesYou/likes-tab-label";
+import { MAX_BADGE, useLikesCount } from "@/views/LikesYou/use-likes-received";
 
 /**
  * Template images: the system tints them, so selection and dark mode come
@@ -21,8 +22,6 @@ const ICONS = {
   messages: require("@/assets/images/tabs/tab-messages.png"),
   profile: require("@/assets/images/tabs/tab-profile.png"),
 };
-
-const MAX_BADGE = 99;
 
 /**
  * The real number of unanswered likes, or nothing at all. A badge is only ever
@@ -99,11 +98,7 @@ const TabsLayout = () => {
         disableAutomaticContentInsets={MANUAL_INSETS}
         unstable_nativeProps={{
           tabBarItemTestID: "tab-likes-you",
-          // The badge is drawn, not read, so the count goes in the label.
-          tabBarItemAccessibilityLabel:
-            likes.count > 0
-              ? t("likesYou.tabLabelWithCount", { count: likes.count })
-              : t("likesYou.tabLabel"),
+          tabBarItemAccessibilityLabel: getLikesTabLabel(likes.count, t),
         }}
       >
         <NativeTabs.Trigger.Icon src={ICONS.likes} renderingMode="template" />

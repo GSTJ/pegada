@@ -30,6 +30,8 @@ export type DeckTier = (typeof DECK_TIERS)[number];
 const dogImageSchema = z.object({
   id: z.string(),
   url: z.string(),
+  // Optional because the deck leaves it out: a card always shows the original.
+  thumbnailUrl: z.string().nullable().optional(),
   position: z.number(),
   blurhash: z.string().nullable(),
 });
@@ -70,7 +72,13 @@ export const dogSelect = Prisma.validator<Prisma.DogSelect>()({
   gender: true,
   images: {
     orderBy: { position: "asc" },
-    select: { id: true, url: true, position: true, blurhash: true },
+    select: {
+      id: true,
+      url: true,
+      thumbnailUrl: true,
+      position: true,
+      blurhash: true,
+    },
     // Only return approved images
     where: { status: IMAGE_STATUS.APPROVED },
   },

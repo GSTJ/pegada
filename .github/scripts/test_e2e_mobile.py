@@ -59,14 +59,22 @@ class E2EWorkflowTest(unittest.TestCase):
             for entry in re.split(r"[,\s]+", shard.strip()):
                 if not entry:
                     continue
-                if re.fullmatch(r"\d+[a-z]?", entry):
-                    # The Linux lane names flows by numeric id.
-                    self.assertTrue(
-                        any(stem.startswith(f"{entry}-") for stem in stems),
-                        f"no flow file for id {entry}",
-                    )
-                else:
-                    self.assertIn(entry, stems, f"no flow file for stem {entry}")
+                self.assertIn(entry, stems, f"no flow file for stem {entry}")
+
+    def test_the_extended_ios_lane_stays_optional(self) -> None:
+        self.assertIn("\n    continue-on-error: true", self._job("e2e-ios-extended"))
+
+    def test_the_extended_ios_lane_runs_the_grand_journey(self) -> None:
+        self.assertIn('flows: "50-grand-journey"', self._job("e2e-ios-extended"))
+
+    def test_the_extended_ios_lane_passes_the_backend_settings(self) -> None:
+        ios = self._job("e2e-ios-extended")
+        self.assertIn("EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}", ios)
+        self.assertIn("DATABASE_URL: ${{ secrets.DATABASE_URL }}", ios)
+
+    def test_flow_34_stays_off_the_lane_that_cannot_seed_it(self) -> None:
+        """The chat date assertion needs the pre-script to backdate a message."""
+        self.assertNotIn("34-chat-day-separator", self._job("e2e-ios-extended"))
 
     def test_the_grand_journey_accounts_are_magic_emails(self) -> None:
         """Flow 50 deletes account A mid-run if these fall out of the list."""

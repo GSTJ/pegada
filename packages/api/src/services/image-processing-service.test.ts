@@ -45,6 +45,8 @@ jest.mock("./image-service", () => ({
   },
 }));
 
+import sharp from "sharp";
+
 import { ImageProcessingService } from "./image-processing-service";
 
 const arrayBuffer = new ArrayBuffer(8);
@@ -96,6 +98,21 @@ describe("ImageProcessingService.moderateImage", () => {
     expect(isFeatureEnabled).not.toHaveBeenCalled();
     expect(moderate).toHaveBeenCalledWith(arrayBuffer);
     expect(outcome.result?.verdict).toBe("approve");
+  });
+
+  it("records an approval in shadow without touching the status", async () => {
+    config.IMAGE_MODERATION_MODE = "shadow";
+
+    const outcome = await ImageProcessingService.moderateImage({
+      arrayBuffer,
+      imageId,
+    });
+
+    expect(outcome.status).toBe("APPROVED");
+    // A non null result is what makes the handler emit the verdict event, so
+    // shadow reports as loudly as enforce does.
+    expect(outcome.result).toMatchObject({ verdict: "approve" });
+    expect(outcome.mode).toBe("shadow");
   });
 
   it("keeps a rejection out of the status in shadow, but keeps the verdict", async () => {
@@ -173,6 +190,20 @@ describe("ImageProcessingService.moderateImage", () => {
     },
   );
 
+  it("publishes the photo when the stored verdict lookup fails", async () => {
+    config.IMAGE_MODERATION_MODE = "enforce";
+    getStoredModerationVerdict.mockRejectedValue(new Error("database is away"));
+
+    const outcome = await ImageProcessingService.moderateImage({
+      arrayBuffer,
+      imageId,
+    });
+
+    expect(outcome.status).toBe("APPROVED");
+    expect(outcome.result?.verdict).toBe("error");
+    expect(moderate).not.toHaveBeenCalled();
+  });
+
   it("publishes an approval in enforce", async () => {
     config.IMAGE_MODERATION_MODE = "enforce";
 
@@ -220,5 +251,82 @@ describe("ImageProcessingService.moderateImage", () => {
     // reusing it, and reusing it would leave the photo unchecked forever.
     expect(moderate).toHaveBeenCalledWith(arrayBuffer);
     expect(outcome.result?.verdict).toBe("approve");
+  });
+
+  it("does not look up a stored verdict when it would not call anyone", async () => {
+    config.IMAGE_MODERATION_MODE = "off";
+
+    await ImageProcessingService.moderateImage({ arrayBuffer, imageId });
+
+    expect(getStoredModerationVerdict).not.toHaveBeenCalled();
+  });
+});
+
+describe("ImageProcessingService.createThumbnail", () => {
+  /** Noise, because a flat colour is lighter than any copy of it. */
+  const photo = async (width: number, height: number, orientation?: number) => {
+    const image = sharp({
+      create: {
+        width,
+        height,
+        channels: 3,
+        background: "#888",
+        noise: { type: "gaussian", mean: 128, sigma: 30 },
+      },
+    });
+    const file = await (
+      orientation ? image.withMetadata({ orientation }) : image
+    )
+      .jpeg()
+      .toBuffer();
+
+    return new Uint8Array(file).buffer;
+  };
+
+  const sizeOf = async (arrayBuffer: ArrayBuffer) => {
+    const thumbnail = await ImageProcessingService.createThumbnail({
+      arrayBuffer,
+    });
+    const { format, width, height } = await sharp(thumbnail!).metadata();
+
+    return { format, width, height };
+  };
+
+  it.each([
+    ["the 9:16 crop the app uploads", 1080, 1920, 240],
+    ["a square photo, which round avatars show whole", 1080, 1080, 300],
+    ["a photo between the two", 972, 1080, 270],
+    ["a landscape photo", 1920, 1080, 300],
+  ])(
+    "makes a 300 pixel tall WebP of %s",
+    async (_name, width, height, expected) => {
+      await expect(sizeOf(await photo(width, height))).resolves.toEqual({
+        format: "webp",
+        width: expected,
+        height: 300,
+      });
+    },
+  );
+
+  it("turns a photo upright before measuring it", async () => {
+    // Stored lying down, with an EXIF tag that says to rotate it.
+    await expect(sizeOf(await photo(1920, 1080, 6))).resolves.toMatchObject({
+      width: 240,
+      height: 300,
+    });
+  });
+
+  it("makes no copy of a photo that is already as light as one", async () => {
+    const flat = await sharp({
+      create: { width: 60, height: 60, channels: 3, background: "#888" },
+    })
+      .webp({ quality: 1 })
+      .toBuffer();
+
+    await expect(
+      ImageProcessingService.createThumbnail({
+        arrayBuffer: new Uint8Array(flat).buffer,
+      }),
+    ).resolves.toBeNull();
   });
 });

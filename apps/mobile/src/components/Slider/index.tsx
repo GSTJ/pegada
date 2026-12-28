@@ -172,6 +172,9 @@ const Marker = ({
   const setSwipeBackEnabled = useDisableSwipeBack();
   const startPosition = useSharedValue(0);
   const pressScale = useSharedValue(1);
+  // Last value handed to JS in this drag. Every `onDragUpdate` re-renders the
+  // whole form, so frames that snap to the same value stay on the UI thread.
+  const lastSentValue = useSharedValue<number | null>(null);
 
   const gesture = Gesture.Pan()
     .onTouchesDown(() => {
@@ -186,6 +189,8 @@ const Marker = ({
     })
     .onStart(() => {
       "worklet";
+      // Forget the previous drag: the value may have been reset since.
+      lastSentValue.value = null;
       runOnJS(onDragStart)();
     })
     .onUpdate((event) => {
@@ -201,6 +206,8 @@ const Marker = ({
       );
       const value = positionToValue(rawPosition, min, max, sliderLength, step);
       position.value = valueToPosition(value, min, max, sliderLength);
+      if (value === lastSentValue.value) return;
+      lastSentValue.value = value;
       runOnJS(onDragUpdate)(value);
     })
     .onFinalize(() => {
@@ -315,11 +322,15 @@ const CustomSlider = ({
     const next = hasSecondMarker
       ? [value, currentValuesRef.current[1] ?? value]
       : [value];
+    // The other thumb may send before the parent re-renders, and this one
+    // won't send again until its value moves.
+    currentValuesRef.current = next;
     onValuesChange?.(next);
   };
 
   const handleChangeB = (value: number) => {
     const next = [currentValuesRef.current[0] ?? min, value];
+    currentValuesRef.current = next;
     onValuesChange?.(next);
   };
 

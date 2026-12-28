@@ -9,6 +9,7 @@ jest.mock<Record<string, unknown>>("expo-image", () => ({
 }));
 
 import {
+  getMountedPhotos,
   getNextPhotoUrl,
   getPrefetchUrls,
   prefetchPhotos,
@@ -17,6 +18,35 @@ import {
 beforeEach(() => {
   mockPrefetch.mockClear();
   mockPrefetch.mockResolvedValue(true);
+});
+
+describe("getMountedPhotos", () => {
+  const photos = ["a", "b", "c", "d"].map((id) => ({ id }));
+  const mounted = (index: number, failedIds: string[] = []) =>
+    getMountedPhotos(photos, index, { keepNeighbours: true, failedIds })
+      .map(({ id }) => id)
+      .join("");
+
+  it("keeps the photos on both sides of the current one, never more", () => {
+    expect([0, 1, 2, 3].map((index) => mounted(index))).toStrictEqual([
+      "ab",
+      "abc",
+      "bcd",
+      "cd",
+    ]);
+  });
+
+  it("drops a neighbour that failed, so reaching it asks for it again", () => {
+    expect(mounted(1, ["c"])).toBe("ab");
+    expect(mounted(2, ["c"])).toBe("bcd");
+  });
+
+  it("mounts a lone photo once and copes with none", () => {
+    const options = { keepNeighbours: true, failedIds: [] };
+
+    expect(getMountedPhotos([{ id: "a" }], 0, options)).toHaveLength(1);
+    expect(getMountedPhotos([], 0, options)).toStrictEqual([]);
+  });
 });
 
 describe("getNextPhotoUrl", () => {
@@ -29,6 +59,10 @@ describe("getNextPhotoUrl", () => {
   it("returns nothing on the last photo", () => {
     expect(getNextPhotoUrl(images, 2)).toBeUndefined();
     expect(getNextPhotoUrl(images, 5)).toBeUndefined();
+  });
+
+  it("returns nothing when the next photo has no url", () => {
+    expect(getNextPhotoUrl(images, 1)).toBeUndefined();
   });
 
   it("copes with a card that has no images", () => {

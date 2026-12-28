@@ -173,6 +173,17 @@ const tagStyle = {
   alignSelf: "flex-start",
 } as const;
 
+/**
+ * `ImageResponse` defaults to `public, immutable, max-age=31536000`. A card
+ * changes (the dog is edited, approved, banned or deleted), so browsers must
+ * revalidate and Vercel's CDN may keep it for five minutes. It only caches a
+ * function response that carries `s-maxage`. No `stale-while-revalidate`:
+ * five minutes is meant to be how long a taken-down dog can still be served.
+ */
+const CACHE_HEADERS = {
+  "cache-control": "public, max-age=0, must-revalidate, s-maxage=300",
+};
+
 type Props = {
   params: Promise<{ id: string }>;
 };
@@ -199,7 +210,7 @@ const buildFallbackImage = ({ fonts, logoDataUri }: OgAssets) =>
       <div style={fallbackWordmarkStyle}>Pegada</div>
       <div style={fallbackTaglineStyle}>{t("landing.chrome.tagline")}</div>
     </div>,
-    { ...size, fonts },
+    { ...size, fonts, headers: CACHE_HEADERS },
   );
 
 const Image = async ({ params }: Props) => {
@@ -246,7 +257,7 @@ const Image = async ({ params }: Props) => {
         <div style={tagStyle}>{t("dog.og.tag")}</div>
       </div>
     </div>,
-    { ...size, fonts: assets.fonts },
+    { ...size, fonts: assets.fonts, headers: CACHE_HEADERS },
   );
 };
 

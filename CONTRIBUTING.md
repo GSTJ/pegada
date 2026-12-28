@@ -67,6 +67,24 @@ request opened with `GITHUB_TOKEN` never gets its required checks.
 Most changes never need any of this. `deploy-mobile.yml` ships an OTA update
 on every push to `main`; a tag is only for when native actually changed.
 
+### When an update crashes at launch
+
+Roll back first, then ship the fix:
+
+```sh
+cd apps/mobile
+eas update:roll-back-to-embedded --branch main --runtime-version <runtimeVersion from app.config.ts>
+```
+
+The rollback is a tiny message that sends phones back to the bundle inside the
+store build, so it normally lands within the 2 s the app waits at launch, 3G
+included. The fix is a full bundle. On a slow connection the app can crash
+before it finishes downloading, on every launch. `eas update:republish` has the same problem on
+phones that never had the older update.
+
+Don't merge other mobile changes in between: every push to `main` publishes
+again, and that would replace the rollback with the broken code.
+
 ### Sending a pull request
 
 > **Working on your first pull request?** You can learn how from this _free_ series: [How to Contribute to an Open Source Project on GitHub](https://app.egghead.io/playlists/how-to-contribute-to-an-open-source-project-on-github).

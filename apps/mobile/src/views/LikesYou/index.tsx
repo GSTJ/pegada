@@ -1,10 +1,7 @@
 import type { LikedDog } from "./use-likes-received";
 
 import * as React from "react";
-import { useCallback } from "react";
 import { View } from "react-native";
-
-import { useFocusEffect } from "expo-router";
 
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +15,7 @@ import { LikesGrid } from "./components/likes-grid";
 import { LockedLikes } from "./components/locked-likes";
 import { Screen, styles } from "./styles";
 import { getLikesCount, useSuspenseLikesReceived } from "./use-likes-received";
+import { useRefetchStaleLikesOnFocus } from "./use-refetch-stale-likes-on-focus";
 import { useRefetchUntilUnlocked } from "./use-refetch-until-unlocked";
 
 const LikesYou = () => {
@@ -33,11 +31,7 @@ const LikesYou = () => {
 
   // The tab stays mounted while someone is on the deck or in a profile, so the
   // list can be a swipe behind by the time they come back to it.
-  useFocusEffect(
-    useCallback(() => {
-      if (query.isStale) void query.refetch();
-    }, [query]),
-  );
+  useRefetchStaleLikesOnFocus();
 
   const count = getLikesCount(data);
   const [firstPage] = data.pages;

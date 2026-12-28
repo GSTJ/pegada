@@ -26,7 +26,7 @@ import {
 import { api } from "@/contexts/trpc-provider";
 import { analytics } from "@/services/analytics";
 import { Actions } from "@/store/reducers";
-import { getDeckMeta } from "@/store/selectors";
+import { getActiveCards, getDeckMeta } from "@/store/selectors";
 import { SceneName } from "@/types/scene-name";
 
 import {
@@ -362,6 +362,9 @@ const SwipeRequestFeedback = ({ deckIsEmpty }: { deckIsEmpty: boolean }) => {
   const offline = useIsOffline();
   const request = useSelector((state: RootReducer) => state.dogs.request);
   const dispatch = useDispatch();
+  const hasCardUnderTopCard = useSelector(
+    (state: RootReducer) => getActiveCards(state).length > 1,
+  );
 
   // This component sits behind the deck on every render, so mounting says
   // nothing about a deck being empty. It mounts mid-load, with cards, and on
@@ -387,6 +390,11 @@ const SwipeRequestFeedback = ({ deckIsEmpty }: { deckIsEmpty: boolean }) => {
     hasReportedEmptyDeck.current = true;
     analytics.track({ event_type: "Empty Deck Shown" });
   }, [isEmptyDeck]);
+
+  // The card under the top one covers all of this, so a loading, offline or
+  // error screen here would only keep its animation running where nobody can
+  // see it. With one card left it shows again: dragging that card uncovers it.
+  if (hasCardUnderTopCard) return null;
 
   if (request.loading) {
     return (

@@ -5,8 +5,8 @@ import { getExpoPostHog, initExpo } from "magic-observability/expo";
 import { buildOtaUpdateProperties } from "@/services/analytics/ota-properties";
 import { config } from "@/services/config";
 import {
+  resolveSessionReplayConfig,
   resolveSessionReplayEnabled,
-  SESSION_REPLAY_CONFIG,
 } from "@/services/session-replay";
 
 /**
@@ -58,7 +58,7 @@ export const observability = initExpo({
   }),
   posthogOptions: {
     captureAppLifecycleEvents: false,
-    sessionReplayConfig: SESSION_REPLAY_CONFIG,
+    sessionReplayConfig: resolveSessionReplayConfig(config.ENV),
   },
 });
 

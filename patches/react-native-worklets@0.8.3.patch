@@ -1,0 +1,69 @@
+diff --git a/android/src/no-networking/com/swmansion/worklets/WorkletsModule.java b/android/src/no-networking/com/swmansion/worklets/WorkletsModule.java
+index b9a5df4..024ad7a 100644
+--- a/android/src/no-networking/com/swmansion/worklets/WorkletsModule.java
++++ b/android/src/no-networking/com/swmansion/worklets/WorkletsModule.java
+@@ -14,7 +14,6 @@ import com.facebook.soloader.SoLoader;
+ import com.swmansion.worklets.runloop.AnimationFrameCallback;
+ import com.swmansion.worklets.runloop.AnimationFrameQueue;
+ import java.util.Objects;
+-import java.util.concurrent.atomic.AtomicBoolean;
+ 
+ @SuppressWarnings("JavaJniMissingFunction")
+ @ReactModule(name = WorkletsModule.NAME)
+@@ -41,7 +40,9 @@ public class WorkletsModule extends NativeWorkletsModuleSpec implements Lifecycl
+    * Invalidating concurrently could be fatal. It shouldn't happen in a normal flow, but it doesn't
+    * cost us much to add synchronization for extra safety.
+    */
+-  private final AtomicBoolean mInvalidated = new AtomicBoolean(false);
++  private final Object mInvalidationLock = new Object();
++
++  private boolean mInvalidated = false;
+ 
+   @OptIn(markerClass = FrameworkAPI.class)
+   private native HybridData initHybrid(
+@@ -107,9 +108,18 @@ public class WorkletsModule extends NativeWorkletsModuleSpec implements Lifecycl
+     mAnimationFrameQueue.enableSlowAnimations(mSlowAnimationsEnabled, ANIMATIONS_DRAG_FACTOR);
+   }
+ 
++  @Override
++  public void initialize() {
++    getReactApplicationContext().addLifecycleEventListener(this);
++  }
++
+   public void invalidate() {
+-    if (mInvalidated.getAndSet(true)) {
+-      return;
++    synchronized (mInvalidationLock) {
++      if (mInvalidated) {
++        return;
++      }
++      mInvalidated = true;
++      getReactApplicationContext().removeLifecycleEventListener(this);
+     }
+     if (mHybridData != null && mHybridData.isValid()) {
+       // We have to destroy extra runtimes when invalidate is called. If we clean
+@@ -124,12 +134,22 @@ public class WorkletsModule extends NativeWorkletsModuleSpec implements Lifecycl
+ 
+   @Override
+   public void onHostResume() {
+-    mAnimationFrameQueue.resume();
++    synchronized (mInvalidationLock) {
++      if (mInvalidated) {
++        return;
++      }
++      mAnimationFrameQueue.resume();
++    }
+   }
+ 
+   @Override
+   public void onHostPause() {
+-    mAnimationFrameQueue.pause();
++    synchronized (mInvalidationLock) {
++      if (mInvalidated) {
++        return;
++      }
++      mAnimationFrameQueue.pause();
++    }
+   }
+ 
+   @Override

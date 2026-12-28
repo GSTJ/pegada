@@ -27,6 +27,10 @@ jest.mock<Record<string, unknown>>("@/services/query-client", () => ({
   queryClient: { clear: jest.fn() },
 }));
 
+jest.mock<Record<string, unknown>>("./last-session", () => ({
+  forgetLastSession: jest.fn(),
+}));
+
 jest.mock<Record<string, unknown>>("@/services/storage", () => ({
   deleteData: jest.fn(),
   StorageKeys: { Token: "token" },
@@ -50,6 +54,7 @@ import { sendError } from "@/services/error-tracking";
 import { payments } from "@/services/payments";
 import { queryClient } from "@/services/query-client";
 
+import { forgetLastSession } from "./last-session";
 import { logout } from "./logout";
 
 const mockLogOut = jest.mocked(payments.logOut);
@@ -76,6 +81,12 @@ describe("logout", () => {
 
     expect(mockSendError).toHaveBeenCalled();
     expect(mockReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves no cards behind for the next launch", async () => {
+    await logout();
+
+    expect(forgetLastSession).toHaveBeenCalledTimes(1);
   });
 
   it("clears the request caches on a clean logout", async () => {

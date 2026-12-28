@@ -6,7 +6,38 @@ import { sendError } from "@/services/error-tracking";
 
 export enum UpdateLocationError {
   PermissionNotGranted = "Location permission not granted",
+  PositionTimeout = "Location position timed out",
 }
+
+/**
+ * expo-location has no timeout option, so this is a backstop for a native call
+ * that never settles. It sits above the point where the platforms give up by
+ * themselves (Android's fused provider at about 30 s), so a slow indoor fix
+ * that would arrive is never cut off.
+ */
+export const POSITION_TIMEOUT_MS = 35_000;
+
+/** How long the place name is worth holding the coordinates back. */
+export const GEOCODE_TIMEOUT_MS = 5000;
+
+const withTimeout = async <T>(
+  promise: Promise<T>,
+  ms: number,
+  message: string,
+) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const getApproximatedPosition = async () => {
   const lastKnownPosition = await Location.getLastKnownPositionAsync({
@@ -15,9 +46,11 @@ const getApproximatedPosition = async () => {
 
   if (lastKnownPosition) return lastKnownPosition.coords;
 
-  const currentPostion = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Low,
-  });
+  const currentPostion = await withTimeout(
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+    POSITION_TIMEOUT_MS,
+    UpdateLocationError.PositionTimeout,
+  );
 
   return currentPostion.coords;
 };
@@ -35,13 +68,21 @@ const getApproximatedPosition = async () => {
  * has no backend at all on a bare Android emulator image — before this, one
  * throw from it discarded a location the user had just granted, with only a
  * generic "something went wrong" alert to show for it.
+ *
+ * A geocoder that never answers is the same case, hence the timeout. The names
+ * go out as null rather than being left out of the update, which would keep the
+ * old city next to the new coordinates.
  */
 const reverseGeocode = async (position: {
   latitude: number;
   longitude: number;
 }) => {
   try {
-    const [place] = await Location.reverseGeocodeAsync(position);
+    const [place] = await withTimeout(
+      Location.reverseGeocodeAsync(position),
+      GEOCODE_TIMEOUT_MS,
+      "Reverse geocode timed out",
+    );
 
     return {
       city: place?.city ?? null,

@@ -138,6 +138,9 @@
       "^react-native-unistyles/components/native/.*$": "<rootDir>/jest/unistyles-native-stub.js",
       "^@/(.*)$": "<rootDir>/src/$1"
     },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(superjson|copy-anything|is-what)/)"
+    ],
     "watchman": false
   },
   "installConfig": {

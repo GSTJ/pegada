@@ -9,6 +9,7 @@ import { Actions } from "@/store/reducers";
 import { SceneName } from "@/types/scene-name";
 
 import { answerLike, leaveProfile } from "./answer-like";
+import { LIKES_COUNT_INPUT } from "./use-likes-received";
 
 const mockMutate = jest.fn();
 const mockSetInfiniteData = jest.fn();
@@ -79,7 +80,11 @@ describe("answering from the Likes tab", () => {
 
     expect(mockMutate).toHaveBeenCalledWith({ id: "rex", swipeType: PASS });
     expect(mockSetInfiniteData).toHaveBeenCalledTimes(1);
-    expect(mockSetCountData).toHaveBeenCalledTimes(1);
+    // The same input the badge polls with, or it would patch another entry.
+    expect(mockSetCountData).toHaveBeenCalledWith(
+      LIKES_COUNT_INPUT,
+      expect.any(Function),
+    );
     expect(mockInvalidate.received).toHaveBeenCalled();
     expect(mockInvalidate.count).toHaveBeenCalled();
     expect(store.dispatch).toHaveBeenCalledWith(
@@ -100,6 +105,14 @@ describe("answering from the Likes tab", () => {
     expect(mockInvalidate.matches).toHaveBeenCalled();
     expect(calls).toStrictEqual(["push"]);
   });
+
+  it("shows nothing when the answer was not a match", async () => {
+    mockMutate.mockResolvedValue({});
+
+    await answerLike({ id: "rex" }, LIKE);
+
+    expect(router.push).not.toHaveBeenCalled();
+  });
 });
 
 describe("answering from a profile opened out of the Likes tab", () => {
@@ -110,6 +123,15 @@ describe("answering from a profile opened out of the Likes tab", () => {
     await answerLike({ id: "rex" }, LIKE, { onAnswered: leaveProfile });
 
     expect(calls).toStrictEqual(["back", "push"]);
+  });
+
+  it("just closes the profile on a pass", async () => {
+    const calls = trackNavigation();
+    mockMutate.mockResolvedValue({});
+
+    await answerLike({ id: "rex" }, PASS, { onAnswered: leaveProfile });
+
+    expect(calls).toStrictEqual(["back"]);
   });
 
   it("stays on the profile when the answer failed", async () => {

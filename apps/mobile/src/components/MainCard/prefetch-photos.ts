@@ -2,6 +2,46 @@ import { Image } from "expo-image";
 
 import { DEFAULT_CACHE_POLICY } from "@/components/image-props";
 
+/**
+ * The photos a card mounts: the one on screen and, with `keepNeighbours`, the
+ * one before and the one after. Never the whole card, because a decode per
+ * photo is heavy on Android.
+ *
+ * Neighbours are how the top card warms its photos on Android, where a
+ * prefetch cannot: `Image.prefetch` decodes at the photo's own size, the
+ * decoded size is part of the memory cache key there, and a view asks for its
+ * own size. A prefetched photo was never read from memory, so each tap decoded
+ * it a second time and the first decode was wasted. A mounted view asks for the
+ * right size, and the tap only has to show it.
+ *
+ * The photo before stays for the way back. It costs no extra decode, and
+ * without it going back flashes a blank card: the photo is usually still in
+ * memory, but a new view has to mount and fade it in.
+ *
+ * On iOS the size is not part of the key and the prefetch is a hit, so it
+ * stays.
+ *
+ * A neighbour that failed to load is left out, so the tap that reaches it
+ * mounts it again and asks for it again.
+ */
+export const getMountedPhotos = <Photo extends { id: string }>(
+  images: readonly Photo[],
+  currentIndex: number,
+  {
+    keepNeighbours,
+    failedIds,
+  }: { keepNeighbours: boolean; failedIds: readonly string[] },
+): Photo[] =>
+  images.filter((photo, index) => {
+    if (index === currentIndex) return true;
+
+    return (
+      keepNeighbours &&
+      Math.abs(index - currentIndex) === 1 &&
+      !failedIds.includes(photo.id)
+    );
+  });
+
 /** The photo after the one on screen, if the card has one. */
 export const getNextPhotoUrl = (
   images: readonly { url?: string | null }[] | undefined,

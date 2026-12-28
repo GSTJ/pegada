@@ -24,6 +24,7 @@ import {
   moveImageToFolder,
   r2Client,
   r2UploadsEnabled,
+  storeThumbnail,
   TEMPORARY_UPLOAD_PREFIX,
 } from "../shared/file-upload";
 
@@ -275,6 +276,23 @@ export class ImageService {
       where: { id },
       data,
     });
+  }
+
+  /** Store the small copy of a photo and point its row at it. */
+  static async saveThumbnail({
+    id,
+    url,
+    thumbnail,
+  }: {
+    id: string;
+    url: string;
+    thumbnail: Buffer;
+  }) {
+    const thumbnailUrl = await storeThumbnail(url, thumbnail);
+
+    // `updateMany`, because the photo may have been deleted in the meantime.
+    // Whoever deleted the row also deletes the photo and its copy.
+    await prisma.image.updateMany({ where: { id }, data: { thumbnailUrl } });
   }
 
   /**

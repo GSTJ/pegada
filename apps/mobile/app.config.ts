@@ -72,7 +72,11 @@ const config: ExpoConfig = {
   primaryColor: "#EE61A1",
   updates: {
     url: "https://u.expo.dev/cadfd124-f01c-4d16-910e-1455f62a3b03",
-    fallbackToCacheTimeout: 10000,
+    // The longest a cold start holds the splash for the update check. At 10000 a
+    // hanging or slow network cost 10 s on every launch. Not 0 either: these 2 s
+    // are what lets a rollback reach a phone whose update crashes at launch, see
+    // "When an update crashes at launch" in CONTRIBUTING.md.
+    fallbackToCacheTimeout: 2000,
   },
 
   experiments: {
@@ -113,9 +117,34 @@ const config: ExpoConfig = {
           useFrameworks: "static",
         },
         android: {
-          // https://docs.page/invertase/react-native-google-mobile-ads/european-user-consent#handling-consent
-          extraProguardRules:
-            "-keep class com.google.android.gms.internal.consent_sdk.** { *; }",
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          // The size win is in AndroidX, Kotlin, Guava and the like. Libraries
+          // that JS, C++ or reflection reach by name save almost nothing, and a
+          // renamed class there only fails at runtime, so they stay whole. Play
+          // services too: purchases and ads can't be tested on an emulator.
+          extraProguardRules: [
+            // https://docs.page/invertase/react-native-google-mobile-ads/european-user-consent#handling-consent
+            "com.google.android.gms",
+            "com.google.android.ump",
+            "app.pegada",
+            "expo.modules",
+            "com.facebook.react",
+            "com.swmansion",
+            "com.margelo.nitro",
+            "com.unistyles",
+            "com.horcrux.svg",
+            "com.airbnb.android.react.lottie",
+            "com.rnmaps",
+            "com.canhub.cropper",
+            "com.revenuecat.purchases",
+            "com.android.billingclient",
+            "io.invertase.googlemobileads",
+            "com.google.firebase.messaging",
+            "com.posthog",
+          ]
+            .map((name) => `-keep class ${name}.** { *; }`)
+            .join("\n"),
         },
       },
     ],

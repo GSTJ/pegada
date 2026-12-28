@@ -1,7 +1,9 @@
 import type { Language } from "@pegada/shared/i18n/types/types";
+import type { Message } from "@prisma/client";
 
 import prisma from "@pegada/database";
 import { ANALYTICS_EVENTS } from "@pegada/shared/analytics/events";
+import { Prisma } from "@prisma/client";
 
 import { captureEvent } from "../shared/analytics";
 import { resolveRecipientLanguage } from "../shared/recipient-language";
@@ -31,17 +33,25 @@ class MessageService {
     gt?: Date;
     limit?: number;
   }) {
-    const messages = await prisma.message.findMany({
-      where: {
-        matchId,
-        deletedAt: null,
-        ...((lt || gt) && { createdAt: { lt, gt } }),
-        // Only messages sent or received by the dog, so the dog can't see messages from other matches
-        OR: [{ senderId: dogId }, { receiverId: dogId }],
-      },
-      take: limit,
-      orderBy: { createdAt: "desc" },
-    });
+    // Raw SQL for the last condition. Written as two ORed equalities, which is
+    // what Prisma emits, Postgres can answer it from the indexes on senderId and
+    // receiverId. It then reads every message the dog ever sent or received and
+    // sorts them, instead of walking one match newest first. An ANY over the two
+    // columns means the same and cannot be turned into an index scan.
+    // `createdAt` holds UTC with no zone, so the bounds are converted to that
+    // instead of to whatever zone the session is in.
+    const messages = await prisma.$queryRaw<Message[]>`
+      SELECT "id", "content", "createdAt", "deletedAt", "senderId", "receiverId", "matchId"
+      FROM "Message"
+      WHERE "matchId" = ${matchId}
+      AND "deletedAt" IS NULL
+      ${lt ? Prisma.sql`AND "createdAt" < ${lt}::timestamptz AT TIME ZONE 'UTC'` : Prisma.empty}
+      ${gt ? Prisma.sql`AND "createdAt" > ${gt}::timestamptz AT TIME ZONE 'UTC'` : Prisma.empty}
+      /* Only messages sent or received by the dog, so the dog can't see messages from other matches */
+      AND ${dogId} = ANY(ARRAY["senderId", "receiverId"])
+      ORDER BY "createdAt" DESC
+      ${limit === undefined ? Prisma.empty : Prisma.sql`LIMIT ${limit}`}
+    `;
 
     return messages;
   }

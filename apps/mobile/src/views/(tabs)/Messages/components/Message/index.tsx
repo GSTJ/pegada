@@ -5,11 +5,13 @@ import { View } from "react-native";
 
 import { useRouter } from "expo-router";
 
+import { PostHogMaskView } from "posthog-react-native";
 import { useTranslation } from "react-i18next";
 
 import { styles as componentsStyles } from "@/components/layout";
 import { ThinkingEmoji } from "@/components/MatchActionBar/styles";
 import { Text } from "@/components/text";
+import { useAvatarSource } from "@/hooks/use-avatar-source";
 import { SceneName } from "@/types/scene-name";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
@@ -24,6 +26,14 @@ const getEmojiBySwipeType = (swipeType?: Swipe) => {
   }
 };
 
+/**
+ * The row's spoken label carries the message, and on Android it becomes the
+ * row's `contentDescription`, which session replay reads for its own markers:
+ * `ph-no-mask` there would switch masking off for everything inside the row.
+ */
+const toAccessibilityLabel = (name: string, preview: string) =>
+  `${name} ${preview}`.replaceAll(/ph-no-/gi, "ph no ");
+
 type MessageProps = {
   item: Match;
 };
@@ -31,11 +41,14 @@ type MessageProps = {
 export const Message: React.FC<MessageProps> = ({ item }) => {
   const router = useRouter();
   const { t } = useTranslation();
+  const avatar = useAvatarSource(item.dog.images[0]);
 
   const Emoji = getEmojiBySwipeType(
     // TODO: Return this when we get swipeType back
     undefined, // item.interest?.swipeType
   );
+
+  const preview = item.lastMessage?.content ?? t("matches.sendFirstMessage");
 
   return (
     <Container
@@ -48,15 +61,12 @@ export const Message: React.FC<MessageProps> = ({ item }) => {
       }
       style={styles.container}
       accessible
+      // Without its own label the row would be read from its children, which
+      // includes the mask's "ph-no-capture" marker instead of the message.
+      accessibilityLabel={toAccessibilityLabel(item.dog.name, preview)}
     >
       <View>
-        <Picture
-          source={{
-            uri: item.dog.images[0]?.url,
-            blurhash: item.dog.images[0]?.blurhash ?? undefined,
-          }}
-          style={styles.picture}
-        />
+        <Picture {...avatar} style={styles.picture} />
         {Emoji ? (
           <View style={styles.emojiContainer}>
             <Emoji style={emojiSize} />
@@ -67,9 +77,12 @@ export const Message: React.FC<MessageProps> = ({ item }) => {
         <Text fontWeight="semibold" numberOfLines={1}>
           {item.dog.name}
         </Text>
-        <Text fontSize="xs" numberOfLines={2}>
-          {item.lastMessage?.content ?? t("matches.sendFirstMessage")}
-        </Text>
+        {/* What people write to each other is masked in session recordings. */}
+        <PostHogMaskView>
+          <Text fontSize="xs" numberOfLines={2}>
+            {preview}
+          </Text>
+        </PostHogMaskView>
       </View>
     </Container>
   );

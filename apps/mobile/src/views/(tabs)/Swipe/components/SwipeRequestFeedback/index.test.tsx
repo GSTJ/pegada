@@ -14,6 +14,7 @@ import {
   useSharePromptShown,
 } from "@/components/SharePromptCard/tracking";
 import { analytics } from "@/services/analytics";
+import { storeData } from "@/services/storage";
 
 import SwipeRequestFeedback from "./index";
 
@@ -171,8 +172,8 @@ jest.mock<Record<string, unknown>>("./styles", () => {
 });
 
 jest.mock<Record<string, unknown>>("@/components/NetworkBoundary", () => ({
-  OfflineComponent: () => null,
-  RequestErrorComponent: () => null,
+  OfflineComponent: () => "offline-screen",
+  RequestErrorComponent: () => "error-screen",
   useIsOffline: () => mockOffline,
 }));
 
@@ -294,6 +295,7 @@ const mockShowDogShareOptions = jest.mocked(showDogShareOptions);
 const mockTrackTapped = jest.mocked(trackSharePromptTapped);
 const mockUseShown = jest.mocked(useSharePromptShown);
 const mockTrack = jest.mocked(analytics.track);
+const mockStoreData = jest.mocked(storeData);
 const mockRouterPush = jest.mocked(router.push);
 
 beforeEach(() => {
@@ -324,6 +326,18 @@ test("says one thing and offers one action and one way out", () => {
   expect(html).toContain("swipeRequestFeedback.preferencesLink");
   expect(mockHandlers.has("empty-deck-share")).toBe(true);
   expect(mockHandlers.has("empty-deck-preferences")).toBe(true);
+});
+
+// Four competing calls to action was the problem this screen had. The invite
+// fake door lives in the share sheet, and the new-dogs alert is the
+// re-engagement cron's job, so neither is a control here any more.
+test("drops the invite and notify controls", () => {
+  const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+  expect(html).not.toContain("inviteFriend");
+  expect(html).not.toContain("notifyNewDogs");
+  expect(html).not.toContain("share-prompt-card");
+  expect(mockStoreData).not.toHaveBeenCalled();
 });
 
 test("names the dog on the share button", () => {
@@ -404,6 +418,34 @@ test("keeps the share ask out of the tree while the deck is loading", () => {
   expect(mockUseShown).not.toHaveBeenCalled();
 });
 
+// Behind the deck these are invisible, and each one loops an animation.
+describe.each([
+  ["loading-logo", { loading: true, error: false }, false],
+  ["offline-screen", { loading: false, error: false }, true],
+  ["error-screen", { loading: false, error: true }, false],
+])("%s", (screen, state, offline) => {
+  const render = (ids: string[]) => {
+    mockRequest = { ...state, data: ids.map((id) => ({ id })) };
+    mockOffline = offline;
+
+    return renderToStaticMarkup(
+      <SwipeRequestFeedback deckIsEmpty={ids.length === 0} />,
+    );
+  };
+
+  // The loading logo is the only one of the three that is not its own component.
+  const shown = screen === "loading-logo" ? "<div><div></div></div>" : screen;
+
+  it("is not mounted while a second card covers it", () => {
+    expect(render(["dog-1", "dog-2"])).toBe("");
+  });
+
+  it("is there for the last card to uncover, and on an empty deck", () => {
+    expect(render(["dog-1"])).toBe(shown);
+    expect(render([])).toBe(shown);
+  });
+});
+
 // The screen is one line of copy and one button. Emoji in either read as
 // filler next to a single clear ask, and they are what the copy leaned on
 // when it had four things to say.
@@ -425,6 +467,18 @@ describe("by what the server measured", () => {
     reason: null,
     supply: null,
   };
+
+  it("keeps the original message when the server named no reason", () => {
+    mockDeckMeta = { ...meta, reason: null };
+
+    const html = renderToStaticMarkup(<SwipeRequestFeedback deckIsEmpty />);
+
+    expect(html).toContain("swipeRequestFeedback.emptyTitle");
+    expect(html).toContain("swipeRequestFeedback.emptyDescription");
+    expect(mockHandlers.has("empty-deck-share")).toBe(true);
+    expect(mockHandlers.has("empty-deck-widen")).toBe(false);
+    expect(mockHandlers.has("empty-deck-notify")).toBe(false);
+  });
 
   describe("tight filters", () => {
     beforeEach(() => {

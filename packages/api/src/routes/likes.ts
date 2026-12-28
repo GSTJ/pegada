@@ -7,6 +7,11 @@ export const likesReceivedInputSchema = z
   .object({ cursor: z.string().regex(LIKES_CURSOR_PATTERN).optional() })
   .optional();
 
+/** `max`: stop counting there. Optional, and without it the count is exact. */
+export const likesCountInputSchema = z
+  .object({ max: z.number().int().min(1).max(1000).optional() })
+  .optional();
+
 export const likesRouter = createTRPCRouter({
   /**
    * The dogs that liked you and that you have not answered yet.
@@ -30,7 +35,12 @@ export const likesRouter = createTRPCRouter({
    * visibility rules as `received`, so the badge can poll often without paging
    * through dogs it will never draw.
    */
-  count: protectedProcedure.query(({ ctx }) =>
-    LikesService.countForUser({ userId: ctx.session.user.id }),
-  ),
+  count: protectedProcedure
+    .input(likesCountInputSchema)
+    .query(({ ctx, input }) =>
+      LikesService.countForUser({
+        userId: ctx.session.user.id,
+        max: input?.max,
+      }),
+    ),
 });

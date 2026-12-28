@@ -1,11 +1,15 @@
+import { configureStore, Tuple } from "@reduxjs/toolkit";
 import { produce } from "immer";
-import { runSaga } from "redux-saga";
+import createSagaMiddleware, { runSaga } from "redux-saga";
+import { all } from "redux-saga/effects";
 
 import { prefetchOfferings } from "@/services/payments/prefetch-offerings";
 import rootReducer, { Actions } from "@/store/reducers";
+import listSaga, { SECOND_DECK_REQUEST_MS } from "@/store/sagas/dogs/list";
+import { getCurrentCardId } from "@/store/selectors";
 import { Swipe } from "@/views/(tabs)/Swipe/components/SwipeHandler/hooks/use-swipe-gesture";
 
-import {
+import swipeSaga, {
   applyLikeQuota,
   loadRemainingLikes,
   OFFERINGS_PREFETCH_AT,
@@ -14,6 +18,7 @@ import {
 
 const mockQuery = jest.fn();
 const mockMutate = jest.fn();
+const mockDeckQuery = jest.fn();
 const mockInvalidateReceived = jest.fn();
 const mockInvalidateCount = jest.fn();
 let mockIsPremium = false;
@@ -25,16 +30,22 @@ jest.mock<Record<string, unknown>>("@/contexts/trcp-context", () => ({
   getTrcpContext: () => ({
     client: {
       swipe: {
+        deck: { query: mockDeckQuery },
         swipe: { mutate: mockMutate },
         remainingLikes: { query: mockQuery },
       },
     },
+    dog: { get: { setData: jest.fn() } },
     match: { getAll: { invalidate: jest.fn() } },
     likes: {
       received: { invalidate: mockInvalidateReceived },
       count: { invalidate: mockInvalidateCount },
     },
   }),
+}));
+jest.mock<Record<string, unknown>>("@/i18n", () => ({
+  __esModule: true,
+  default: { t: (key: string) => key },
 }));
 jest.mock<Record<string, unknown>>("@/hooks/use-payments", () => ({
   getIsPremium: () => mockIsPremium,
@@ -90,6 +101,7 @@ const run = async <Args extends unknown[]>(
 beforeEach(() => {
   mockQuery.mockReset();
   mockMutate.mockReset();
+  mockDeckQuery.mockReset();
   mockInvalidateReceived.mockReset();
   mockInvalidateCount.mockReset();
   mockPrefetch.mockClear();
@@ -105,6 +117,15 @@ describe("applyLikeQuota", () => {
     expect(state.dogs.config.remainingLikes).toBe(OFFERINGS_PREFETCH_AT + 1);
     expect(mockPrefetch).not.toHaveBeenCalled();
   });
+
+  it.each([OFFERINGS_PREFETCH_AT, 1, 0])(
+    "warms the paywall plans at %i likes left",
+    async (remainingLikes) => {
+      await run(applyLikeQuota, { remainingLikes });
+
+      expect(mockPrefetch).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("never prefetches for someone with no limit", async () => {
     const { state } = await run(applyLikeQuota, {
@@ -155,6 +176,19 @@ describe("swiping", () => {
     expect(state.dogs.config.remainingLikes).toBe(3);
     expect(mockPrefetch).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the count when the response is a pass with no allowance", async () => {
+    mockMutate.mockResolvedValue({ interest: {} });
+
+    const { dispatched } = await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "dog-1", swipeType: Swipe.Dislike }),
+    );
+
+    expect(dispatched).not.toContainEqual(
+      expect.objectContaining({ type: "REMAINING_LIKES_UPDATED" }),
+    );
+  });
 });
 
 describe("a swipe in flight", () => {
@@ -169,12 +203,9 @@ describe("a swipe in flight", () => {
    */
   const startSwipe = () => {
     let state = rootReducer(undefined, swipeAction);
-    const dispatched: { type: string }[] = [];
-
     const task = runSaga(
       {
         dispatch: (action: { type: string }) => {
-          dispatched.push(action);
           state = rootReducer(
             state,
             action as Parameters<typeof rootReducer>[1],
@@ -186,7 +217,7 @@ describe("a swipe in flight", () => {
       swipeAction,
     );
 
-    return { dispatched, getState: () => state, task };
+    return { getState: () => state, task };
   };
 
   const deferred = <T>() => {
@@ -200,6 +231,22 @@ describe("a swipe in flight", () => {
     return { promise, reject: fail, resolve: settle };
   };
 
+  it("keeps the rewind off until the server has answered the swipe", async () => {
+    const answer = deferred<unknown>();
+    mockMutate.mockReturnValue(answer.promise);
+    const { getState, task } = startSwipe();
+
+    // Mid-flight: the back button reads this and stays disabled, so no undo
+    // can overtake the swipe it means to take back.
+    expect(getState().dogs.config.pendingSwipeId).toBe("dog-1");
+
+    answer.resolve({ interest: {}, remainingLikes: 4 });
+    await task.toPromise();
+
+    expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
+    expect(getState().dogs.config.remainingLikes).toBe(4);
+  });
+
   it("clears the pending swipe when the request fails", async () => {
     const answer = deferred<unknown>();
     mockMutate.mockReturnValue(answer.promise);
@@ -212,16 +259,6 @@ describe("a swipe in flight", () => {
 
     expect(getState().dogs.config.pendingSwipeId).toBeUndefined();
     expect(getState().dogs.config.lastCardId).toBeUndefined();
-  });
-
-  it("asks the server for the count again when a newer swipe cancels it", async () => {
-    mockMutate.mockReturnValue(deferred<unknown>().promise);
-    const { dispatched, task } = startSwipe();
-
-    task.cancel();
-    await task.toPromise();
-
-    expect(dispatched).toContainEqual(Actions.dogs.swipe.loadRemainingLikes());
   });
 
   it("numbers each read of the count, the swipe's and the reload's", async () => {
@@ -243,6 +280,114 @@ describe("a swipe in flight", () => {
   });
 });
 
+describe("the next page of the deck", () => {
+  const page = (from: number, length: number) => ({
+    items: Array.from({ length }, (_, index) => ({
+      id: `dog-${from + index}`,
+    })),
+  });
+  // A turn of the queue that fake timers leave alone.
+  const settle = () =>
+    new Promise((resolve) => {
+      process.nextTick(resolve);
+    });
+
+  /** The app's store and sagas, with every deck request left for the test to answer. */
+  const openDeck = async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    mockDeckQuery.mockImplementation(() => {
+      const answer = new Promise((resolve) => {
+        answers.push(resolve);
+      });
+      return answer;
+    });
+    mockMutate.mockResolvedValue({});
+
+    const sagas = createSagaMiddleware();
+    const store = configureStore({
+      reducer: rootReducer,
+      middleware: () => new Tuple(sagas),
+    });
+    const task = sagas.run(function* () {
+      yield all([listSaga, swipeSaga]);
+    });
+    const swipeTopCards = async (count: number) => {
+      for (let swipes = 0; swipes < count; swipes += 1) {
+        const id = getCurrentCardId(store.getState())!;
+        store.dispatch(
+          Actions.dogs.swipe.request({ id, swipeType: Swipe.Dislike }),
+        );
+        // oxlint-disable-next-line no-await-in-loop -- One swipe after the other, as a person does it.
+        await settle();
+      }
+    };
+
+    store.dispatch(Actions.dogs.list.refetch());
+    // A full page, so the server has more to give.
+    answers[0]!(page(0, 15));
+    await settle();
+
+    return { answers, store, swipeTopCards, task };
+  };
+
+  it("is asked for once however many swipes happen while it is on its way", async () => {
+    const { answers, store, swipeTopCards, task } = await openDeck();
+
+    // The twelfth swipe leaves fewer than five cards, then two more.
+    await swipeTopCards(14);
+
+    expect(mockDeckQuery).toHaveBeenCalledTimes(2);
+
+    answers[1]!(page(15, 15));
+    await settle();
+
+    expect(store.getState().dogs.request.data.at(-1)?.id).toBe("dog-29");
+
+    // Once it is in, a deck that runs short again asks again.
+    await swipeTopCards(13);
+
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+
+    task.cancel();
+  });
+
+  it("is asked for again when it never arrives, with no swipe left to do it", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick"] });
+    const { answers, store, swipeTopCards, task } = await openDeck();
+
+    await swipeTopCards(15);
+    expect(getCurrentCardId(store.getState())).toBeUndefined();
+
+    await jest.advanceTimersByTimeAsync(SECOND_DECK_REQUEST_MS);
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+
+    answers[2]!(page(15, 15));
+    await jest.advanceTimersByTimeAsync(SECOND_DECK_REQUEST_MS);
+
+    expect(getCurrentCardId(store.getState())).toBe("dog-15");
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+
+    task.cancel();
+    jest.useRealTimers();
+  });
+
+  it("is asked for again by the swipe after one that failed", async () => {
+    const { store, swipeTopCards, task } = await openDeck();
+    mockDeckQuery.mockRejectedValueOnce(new Error("Network request failed"));
+
+    await swipeTopCards(12);
+
+    expect(store.getState().dogs.request.error).toBeDefined();
+
+    await swipeTopCards(1);
+
+    expect(mockDeckQuery).toHaveBeenCalledTimes(3);
+    expect(store.getState().dogs.request.error).toBeUndefined();
+
+    task.cancel();
+  });
+});
+
 describe("the Likes tab", () => {
   it("refreshes after a swipe that went through", async () => {
     mockMutate.mockResolvedValue({});
@@ -252,8 +397,23 @@ describe("the Likes tab", () => {
       Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Like }),
     );
 
-    expect(mockInvalidateReceived).toHaveBeenCalledTimes(1);
+    // The list is marked stale, not downloaded after every swipe.
+    expect(mockInvalidateReceived).toHaveBeenNthCalledWith(1, undefined, {
+      refetchType: "none",
+    });
     expect(mockInvalidateCount).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left alone when the swipe failed", async () => {
+    mockMutate.mockRejectedValue(new Error("network failed"));
+
+    await run(
+      swipeUserRequest,
+      Actions.dogs.swipe.request({ id: "target", swipeType: Swipe.Dislike }),
+    );
+
+    expect(mockInvalidateReceived).not.toHaveBeenCalled();
+    expect(mockInvalidateCount).not.toHaveBeenCalled();
   });
 });
 

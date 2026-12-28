@@ -57,6 +57,10 @@ export const styles = StyleSheet.create((theme) => ({
     flexBasis: 0,
     ...absoluteFill,
   },
+  /** Loaded and laid out like the photo on screen, only not drawn. */
+  neighbour: {
+    opacity: 0,
+  },
   upperPart: {
     flexGrow: 1,
     flexShrink: 1,

@@ -287,6 +287,7 @@
     "pass": "Pass on {{name}}",
     "premiumDescription": "Like back and it's a match right away.",
     "tabLabel": "Likes",
+    "tabLabelOverMax": "Likes, more than {{max}} new",
     "tabLabelWithCount_one": "Likes, {{count}} new",
     "tabLabelWithCount_other": "Likes, {{count}} new",
     "unlock": "See who liked {{name}}"
