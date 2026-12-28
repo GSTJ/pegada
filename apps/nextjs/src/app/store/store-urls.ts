@@ -137,6 +137,7 @@ export const storeUrlFor = ({
 
   const url = new URL(WEBSITE_URL);
   if (ref) url.searchParams.set("ref", ref);
+  if (dog) url.searchParams.set("dog", dog);
   if (source) url.searchParams.set("utm_source", source);
   if (medium) url.searchParams.set("utm_medium", medium);
   if (name) url.searchParams.set("utm_campaign", name);
@@ -151,7 +152,10 @@ export const storeUrlFor = ({
  * desktop visitor needs, so the redirect goes there and the campaign rides
  * along in the query for the badges to pick up.
  */
-export const landingPathFor = (campaign?: StoreCampaign): string => {
+export const landingPathFor = (
+  campaign?: StoreCampaign,
+  home = "/",
+): string => {
   const absolute = new URL(storeUrlFor({ target: "web", campaign }));
-  return `/${absolute.search}`;
+  return `${home}${absolute.search}`;
 };

@@ -125,19 +125,7 @@ const nextConfig = {
       ],
     })),
 
-  /**
-   * `/store` is a route handler, and the middleware's matcher excludes it from
-   * next-intl, so it never gets a locale prefix. A visitor who copies
-   * `/pt-br/store` out of somewhere would otherwise get a 404 on the one link
-   * that is printed in an Instagram bio. Query strings are preserved by
-   * default, which is what keeps `?ref=` alive across the hop.
-   */
   redirects: () => [
-    {
-      source: "/:locale(en-us|pt-br)/store",
-      destination: "/store",
-      permanent: false,
-    },
     /**
      * www is the canonical host, so the apex has to send visitors there. It
      * cannot send Apple and Google there: `swcd`, the daemon that installs

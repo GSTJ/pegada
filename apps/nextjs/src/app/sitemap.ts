@@ -33,6 +33,8 @@ const sitemap = (): MetadataRoute.Sitemap => {
         `${BASE_URL}${localizedPath(locale, page)}`,
       ]),
     );
+    languages["x-default"] =
+      `${BASE_URL}${localizedPath(DEFAULT_LOCALE, page)}`;
 
     return LOCALES.map((locale) => ({
       url: `${BASE_URL}${localizedPath(locale, page)}`,

@@ -11,6 +11,7 @@ import {
   posthogHost,
   posthogServerKey,
 } from "@/env";
+import { isLocaleSegment, PATHNAME_HEADER, toLocalePath } from "@/lib/locales";
 
 import {
   landingPathFor,
@@ -61,7 +62,10 @@ export const GET = (request: Request) => {
   // Desktop has no install to send anyone to. The landing page already shows
   // both store badges, so it is the fallback, with the campaign still attached.
   if (target === "web") {
-    return redirect(landingPathFor(campaign));
+    const locale = request.headers.get(PATHNAME_HEADER)?.split("/")[1];
+    const home =
+      locale && isLocaleSegment(locale) ? toLocalePath(locale, "/") : "/";
+    return redirect(landingPathFor(campaign, home));
   }
 
   return redirect(storeUrlFor({ target, campaign }));
