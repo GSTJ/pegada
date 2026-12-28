@@ -42,7 +42,48 @@ beforeEach(async () => {
 const seedSubscriber = (email: string, plan: PlanType = PlanType.PREMIUM) =>
   prisma.user.create({ data: { email, plan } });
 
+/** One recorded payload per type the webhook can receive. */
+const everyEventType = (subscriberId: string, previousOwnerId: string) => [
+  revenuecat.trialStart("evt_trial_start", subscriberId),
+  revenuecat.initialPurchase("evt_initial_purchase", subscriberId),
+  revenuecat.renewal("evt_renewal", subscriberId),
+  revenuecat.trialConversion("evt_trial_conversion", subscriberId),
+  revenuecat.cancellation("evt_cancellation", subscriberId),
+  revenuecat.refund("evt_refund", subscriberId),
+  revenuecat.uncancellation("evt_uncancellation", subscriberId),
+  revenuecat.expiration("evt_expiration", subscriberId),
+  revenuecat.productChange("evt_product_change", subscriberId),
+  revenuecat.billingIssue("evt_billing_issue", subscriberId),
+  revenuecat.subscriptionPaused("evt_subscription_paused", subscriberId),
+  revenuecat.nonRenewingPurchase("evt_non_renewing", subscriberId),
+  revenuecat.transfer("evt_transfer", [previousOwnerId], [subscriberId]),
+  revenuecat.testEvent("evt_test"),
+];
+
 describe("SubscriptionEventService log", () => {
+  it("records exactly one row for every event type RevenueCat sends", async () => {
+    const [subscriber, previousOwner] = await Promise.all([
+      seedSubscriber("every-type@pegada.app"),
+      seedSubscriber("every-type-previous@pegada.app"),
+    ]);
+    const events = everyEventType(subscriber.id, previousOwner.id);
+
+    for (const event of events) {
+      // oxlint-disable-next-line no-await-in-loop -- The webhook delivers one event at a time, and a TRANSFER has to land after the purchase it moves.
+      await paymentService.handleRevenueCatEvent(
+        revenuecat.webhookPayload(event),
+      );
+    }
+
+    const recorded = await prisma.subscriptionEvent.findMany();
+
+    expect(recorded).toHaveLength(events.length);
+    expect(recorded.map((row) => row.eventId).sort()).toEqual(
+      events.map((event) => event.id).sort(),
+    );
+    expect(reportedError).not.toHaveBeenCalled();
+  });
+
   it("stores the documented fields of a purchase and attributes it to the user", async () => {
     const subscriber = await seedSubscriber("fields@pegada.app");
 
@@ -89,6 +130,21 @@ describe("SubscriptionEventService log", () => {
 
     expect(raw).not.toHaveProperty("subscriber_attributes");
     expect(raw).toMatchObject({ product_id: revenuecat.PRODUCT_ID });
+  });
+
+  it("leaves the row unattributed when the subscriber is anonymous", async () => {
+    await paymentService.handleRevenueCatEvent({
+      event: revenuecat.trialStart(
+        "evt_anonymous",
+        "$RCAnonymousID:8f9a0b1c2d3e4f50",
+      ),
+    });
+
+    await expect(
+      prisma.subscriptionEvent.findUniqueOrThrow({
+        where: { eventId: "evt_anonymous" },
+      }),
+    ).resolves.toMatchObject({ userId: null, periodType: "TRIAL" });
   });
 
   it("still applies the plan change when the log write fails", async () => {

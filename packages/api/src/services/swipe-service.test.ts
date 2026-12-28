@@ -118,6 +118,25 @@ describe("likes left", () => {
     ).resolves.toEqual({ likeLimit: 5, remainingLikes: 5 });
   });
 
+  it("reports zero on the like that uses the last of the allowance", async () => {
+    const requester = await generateFakeUserWithDog();
+    const targets = await Promise.all(
+      Array.from({ length: 5 }, () => generateFakeUserWithDog()),
+    );
+
+    let last: Awaited<ReturnType<typeof swipe>> | undefined;
+    for (const target of targets) {
+      // Sequential on purpose: the point is the count, not concurrency.
+      // oxlint-disable-next-line no-await-in-loop
+      last = await swipe(requester, target);
+    }
+
+    expect(last).toMatchObject({ remainingLikes: 0 });
+    await expect(
+      new SwipeService({}).getLikeQuota({ userId: requester.user.id }),
+    ).resolves.toEqual({ likeLimit: 5, remainingLikes: 0 });
+  });
+
   it("is null for a premium user, who has no allowance", async () => {
     const requester = await generateFakeUserWithDog(
       {},
@@ -234,6 +253,20 @@ describe("undoSwipe", () => {
       swipeType: "INTERESTED",
       lastPositiveAt: liked?.lastPositiveAt,
     });
+  });
+
+  it("takes back a pass, which brings the dog back to the deck", async () => {
+    const [requester, target] = await Promise.all([
+      premium(),
+      generateFakeUserWithDog(),
+    ]);
+    await swipe(requester, target, "NOT_INTERESTED");
+
+    await expect(undo(requester, target)).resolves.toMatchObject({
+      undone: true,
+    });
+
+    await expect(interestOf(requester, target)).resolves.toBeNull();
   });
 
   it("refuses to undo a swipe that made a match", async () => {

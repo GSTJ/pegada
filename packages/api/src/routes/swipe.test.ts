@@ -87,6 +87,16 @@ describe("swipe.deck", () => {
     expect(Array.isArray(all)).toBe(true);
     expect(all).toEqual(deck.items);
   });
+
+  it("asks for a dog profile first, like swipe.all", async () => {
+    const { user, dog } = await generateFakeUserWithDog();
+    await prisma.image.deleteMany({ where: { dogId: dog.id } });
+    await prisma.dog.delete({ where: { id: dog.id } });
+
+    await expect(
+      callerFor(user.id).swipe.deck({ limit: 10 }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
 });
 
 describe("swipe.remainingLikes", () => {
