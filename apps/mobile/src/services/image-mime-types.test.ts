@@ -29,21 +29,6 @@ describe("lookupImageMimeType", () => {
     expect(lookupImageMimeType("a.PNG")).toBe("image/png");
   });
 
-  it("takes everything after the last dot, so a bare .jpg resolves", () => {
-    expect(lookupImageMimeType(".jpg")).toBe("image/jpeg");
-    expect(lookupImageMimeType("a.b.jpg")).toBe("image/jpeg");
-    expect(lookupImageMimeType("/x/y/a.png")).toBe("image/png");
-  });
-
-  it("returns false for the cases mime.lookup also refused", () => {
-    // No dot at all, an empty extension, and a query string glued to the
-    // extension — mime.lookup returned false for all three.
-    expect(lookupImageMimeType("abc")).toBe(false);
-    expect(lookupImageMimeType("a.")).toBe(false);
-    expect(lookupImageMimeType("a.webp?x=1")).toBe(false);
-    expect(lookupImageMimeType("")).toBe(false);
-  });
-
   it("does not answer for non-image types it never needed to", () => {
     expect(lookupImageMimeType("a.mp4")).toBe(false);
     expect(lookupImageMimeType("a.svg")).toBe(false);

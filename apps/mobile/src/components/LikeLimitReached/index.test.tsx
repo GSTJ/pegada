@@ -23,7 +23,6 @@ const mockHide = jest.fn();
 const mockCalls: string[] = [];
 let mockRender: (() => React.ReactNode) | undefined;
 let mockTimeLeft = "05:32";
-// oxlint-disable-next-line no-unassigned-vars -- set in beforeAll, read by the hoisted react-i18next factory.
 let mockT: (key: string, options?: Record<string, unknown>) => string;
 
 jest.mock<Record<string, unknown>>("expo-router", () => ({

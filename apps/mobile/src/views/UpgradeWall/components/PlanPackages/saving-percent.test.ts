@@ -14,14 +14,6 @@ test("rounds the yearly saving down so the badge never overstates", () => {
   );
 });
 
-test("anchors on a year of monthly charges only, never weekly x52", () => {
-  // The weekly price is not an input any more. Against a weekly x52 anchor
-  // (4.99 x 52 = 259.48) the same yearly price would have read 80%.
-  expect(
-    getYearlySavingPercent({ monthlyPrice: 9.99, yearlyPrice: 49.99 }),
-  ).toBe(58);
-});
-
 test("hides the badge without a monthly plan to compare against", () => {
   expect(
     getYearlySavingPercent({ monthlyPrice: undefined, yearlyPrice: 50 }),

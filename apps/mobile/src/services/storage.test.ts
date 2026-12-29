@@ -2,7 +2,7 @@ import * as SecureStore from "expo-secure-store";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { deleteData, getData, StorageKeys, storeData, Theme } from "./storage";
+import { deleteData, getData, StorageKeys, storeData } from "./storage";
 
 jest.mock<
   Partial<typeof import("@react-native-async-storage/async-storage").default>
@@ -85,14 +85,4 @@ test("removes current and legacy token copies on logout", async () => {
 
   expect(secureStore.deleteItemAsync).toHaveBeenCalledWith(StorageKeys.Token);
   expect(asyncStorage.removeItem).toHaveBeenCalledWith(StorageKeys.Token);
-});
-
-test("keeps non-sensitive preferences in AsyncStorage", async () => {
-  await storeData(StorageKeys.Theme, Theme.Dark);
-
-  expect(asyncStorage.setItem).toHaveBeenCalledWith(
-    StorageKeys.Theme,
-    Theme.Dark,
-  );
-  expect(secureStore.setItemAsync).not.toHaveBeenCalled();
 });

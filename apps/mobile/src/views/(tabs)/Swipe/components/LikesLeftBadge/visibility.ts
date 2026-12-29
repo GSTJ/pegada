@@ -2,7 +2,7 @@
  * The count shows from here down. Above it the limit is not worth a pixel of
  * the card; at three it is close enough that nobody should meet the wall blind.
  */
-export const LIKES_LEFT_VISIBLE_AT = 3;
+const LIKES_LEFT_VISIBLE_AT = 3;
 
 /**
  * `remaining` is `undefined` before the server has answered and `null` for a

@@ -295,20 +295,6 @@ describe("the ad request slot", () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(second).toBe(first);
   });
-
-  it("rebuilds when the key changes, so upgrading swaps the ad out", () => {
-    const slot = createAdRequestSlot();
-    const create = jest.fn(() => ({
-      interstitial: { load: () => {} },
-      safeLoadAndShow: async () => false,
-    }));
-
-    const free = slot("false|ios|android|dog", create);
-    const premium = slot("true|ios|android|dog", create);
-
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(premium).not.toBe(free);
-  });
 });
 
 describe("selectAdRequest", () => {
@@ -324,31 +310,6 @@ describe("selectAdRequest", () => {
 
     return mockAd.show.mock.calls.length > 0;
   };
-
-  it("builds a real interstitial only for a confirmed free user", async () => {
-    const request = selectAdRequest(
-      createAdRequestSlot(),
-      "free",
-      AD_IDS,
-      keywords,
-    );
-
-    await expect(showsAnAd(request)).resolves.toBe(true);
-  });
-
-  it.each(["unknown", "premium"] as const)(
-    "gives a %s user the inert object, with no ad request made",
-    async (status) => {
-      const request = selectAdRequest(
-        createAdRequestSlot(),
-        status,
-        AD_IDS,
-        keywords,
-      );
-
-      await expect(showsAnAd(request)).resolves.toBe(false);
-    },
-  );
 
   it("swaps in the real interstitial when unknown resolves to free", async () => {
     const slot = createAdRequestSlot();

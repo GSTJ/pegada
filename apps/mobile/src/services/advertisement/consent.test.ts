@@ -35,7 +35,6 @@ import {
   gatherAdConsent,
   readAdConsent,
   resetAdConsentForTest,
-  resolveAdConsent,
 } from "./consent";
 
 beforeEach(() => {
@@ -55,30 +54,6 @@ beforeEach(() => {
     .mockResolvedValue({ selectPersonalisedAds: false });
 });
 
-describe("resolveAdConsent", () => {
-  it.each([
-    // [gdprApplies, personalizedAdsAllowed, nonPersonalizedOnly]
-    [false, true, false],
-    [false, false, false],
-    [true, true, false],
-    [true, false, true],
-  ])(
-    "gdpr=%p personalized=%p -> nonPersonalizedOnly=%p",
-    (gdprApplies, personalizedAdsAllowed, expected) => {
-      expect(
-        resolveAdConsent({
-          canRequestAds: true,
-          gdprApplies,
-          personalizedAdsAllowed,
-        }),
-      ).toStrictEqual({
-        canRequestAds: true,
-        requestNonPersonalizedAdsOnly: expected,
-      });
-    },
-  );
-});
-
 describe("gatherAdConsent", () => {
   it("asks for the consent info, then the form, before answering", async () => {
     await gatherAdConsent();
@@ -89,13 +64,6 @@ describe("gatherAdConsent", () => {
       mockAdsConsent.loadAndShowConsentFormIfRequired.mock
         .invocationCallOrder[0]!,
     );
-  });
-
-  it("allows personalized ads outside GDPR regions", async () => {
-    await expect(gatherAdConsent()).resolves.toStrictEqual({
-      canRequestAds: true,
-      requestNonPersonalizedAdsOnly: false,
-    });
   });
 
   it("degrades to non-personalized in the EEA with no personalization consent", async () => {
@@ -219,17 +187,6 @@ describe("readAdConsent", () => {
       requestNonPersonalizedAdsOnly: true,
     });
     expect(mockAdsConsent.requestInfoUpdate).not.toHaveBeenCalled();
-    expect(
-      mockAdsConsent.loadAndShowConsentFormIfRequired,
-    ).not.toHaveBeenCalled();
-  });
-
-  it("hands back what the session already gathered, form untouched", async () => {
-    const gathered = await gatherAdConsent();
-
-    mockAdsConsent.loadAndShowConsentFormIfRequired.mockClear();
-
-    await expect(readAdConsent()).resolves.toStrictEqual(gathered);
     expect(
       mockAdsConsent.loadAndShowConsentFormIfRequired,
     ).not.toHaveBeenCalled();

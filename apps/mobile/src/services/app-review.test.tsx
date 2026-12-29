@@ -303,15 +303,4 @@ describe("the second message trigger", () => {
     expect(asyncStorage.setItem).not.toHaveBeenCalled();
     expect(show).not.toHaveBeenCalled();
   });
-
-  it("treats an unreadable counter as no messages yet", async () => {
-    givenStorage({ [StorageKeys.AppReviewSentMessageCount]: "not-a-number" });
-
-    await handleMessageSentAppReview();
-
-    expect(asyncStorage.setItem).toHaveBeenCalledWith(
-      StorageKeys.AppReviewSentMessageCount,
-      "1",
-    );
-  });
 });

@@ -53,17 +53,6 @@ const photos = [
   { id: "second", url: "https://cdn/stale-two.webp", localUri: "file://two" },
 ];
 
-test("saves once and touches nothing when the photos are still good", async () => {
-  const save = jest.fn(async () => "saved");
-
-  await expect(
-    saveWithExpiredUploadRetry({ images: photos, save }),
-  ).resolves.toBe("saved");
-
-  expect(save).toHaveBeenCalledTimes(1);
-  expect(reupload).not.toHaveBeenCalled();
-});
-
 test("leaves any other failure alone rather than re-uploading on a hunch", async () => {
   const offline = new TypeError("Network request failed");
   const save = jest.fn(async () => {

@@ -20,9 +20,9 @@ permissions:
   contents: read
 
 jobs:
-  # Dedupe runs alone first: it's a lockfile sanity check, not a per-task
-  # matrix concern, and gating the matrix on it avoids paying for 3 parallel
-  # setups when the lockfile itself is broken.
+  # A lockfile sanity check. It runs next to the other jobs rather than ahead
+  # of them: as a gate it added its own ~70s to every run to save a few free
+  # runner minutes on the rare broken lockfile. All three are required checks.
   dedupe:
     name: 🧹 Dedupe
     runs-on: ubuntu-latest
@@ -52,7 +52,6 @@ jobs:
   # now that oxlint and oxfmt finish in under a second.
   checkup:
     name: 👮 Checkup
-    needs: dedupe
     uses: GSTJ/magic/.github/workflows/ci.yml@97bd6919ac870d8426cb41db58237922b64b66c4 # v2.2.0
 
   # Kept out of the shared checkup job: only this one needs a database, and
@@ -61,28 +60,23 @@ jobs:
   # would be nothing to restore.
   test:
     name: 🔬 Test
-    needs: dedupe
     runs-on: ubuntu-latest
-    services:
+    steps:
       # PostGIS, not plain Postgres: schema.prisma declares the postgis
       # extension and the baseline migration creates it. Same image as
       # packages/database/docker-compose.test.yml, and the credentials,
       # port and database name have to match the DATABASE_URL committed in
       # .env.test, which is what `pnpm test` feeds to Prisma.
-      postgres:
-        image: postgis/postgis:16-3.4
-        env:
-          POSTGRES_USER: tony
-          POSTGRES_PASSWORD: hawk
-          POSTGRES_DB: pegava
-        ports:
-          - 3355:5432
-        options: >-
-          --health-cmd "pg_isready -U tony -d pegava"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
+      #
+      # Started by hand and in the background because a `services:` container
+      # holds the whole job for ~25s while the image pulls. Here the pull runs
+      # behind the checkout and the install.
+      - name: 🐘 Start Postgres
+        run: >-
+          nohup docker run --detach --name postgres --publish 3355:5432
+          --env POSTGRES_USER=tony --env POSTGRES_PASSWORD=hawk --env POSTGRES_DB=pegava
+          postgis/postgis:16-3.4 > "$RUNNER_TEMP/postgres.log" 2>&1 &
+
       - name: 🏗 Setup Repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -98,8 +92,18 @@ jobs:
       - name: 📦 Install Dependencies
         run: pnpm install --frozen-lockfile
 
-      # `pnpm test` is `dotenv -e .env.test -- turbo test`, and the api
-      # package's `pretest` runs `prisma migrate deploy` against the service
+      # `-h 127.0.0.1` on purpose: the image runs a socket-only server while it
+      # initialises, and that one answers before the database exists. The limit
+      # is three minutes because a slow image pull is not a failing test.
+      - name: 🐘 Wait for Postgres
+        run: |
+          for _ in $(seq 180); do
+            docker exec postgres pg_isready -h 127.0.0.1 -U tony -d pegava && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/postgres.log"; docker logs postgres; exit 1
+
+      # The api package's `pretest` runs `prisma migrate deploy` against the
       # container above before jest starts.
       - name: 🔬 Test
         run: pnpm test

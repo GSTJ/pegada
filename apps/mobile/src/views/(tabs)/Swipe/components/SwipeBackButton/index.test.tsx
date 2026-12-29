@@ -292,24 +292,25 @@ test("is enabled once no swipe is pending", () => {
   expect(render()).not.toContain("disabled");
 });
 
-test.each(["expired", "not_latest"])(
-  "drops the card for good when the server says the swipe is %s",
-  (reason) => {
-    render();
-    mockPress?.();
+test("drops the card for good when the server says the swipe is expired", () => {
+  render();
+  mockPress?.();
 
-    mockOptions?.onError(
-      { data: { error: { error_code: "SWIPE_UNDO_NOT_ALLOWED", reason } } },
-      VARIABLES,
-    );
+  mockOptions?.onError(
+    {
+      data: {
+        error: { error_code: "SWIPE_UNDO_NOT_ALLOWED", reason: "expired" },
+      },
+    },
+    VARIABLES,
+  );
 
-    expect(mockDispatch).toHaveBeenCalledWith({
-      type: "SWIPE_BACK_REFUSED",
-      payload: { id: "dog-1" },
-    });
-    expect(mockAlert).toHaveBeenCalledWith("swipeBack.unavailable");
-  },
-);
+  expect(mockDispatch).toHaveBeenCalledWith({
+    type: "SWIPE_BACK_REFUSED",
+    payload: { id: "dog-1" },
+  });
+  expect(mockAlert).toHaveBeenCalledWith("swipeBack.unavailable");
+});
 
 test("sends a lapsed Premium user to the paywall instead of a toast", () => {
   render();

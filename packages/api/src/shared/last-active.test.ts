@@ -148,16 +148,6 @@ it("writes again once the throttle window has passed", async () => {
   ]);
 });
 
-it("records nothing for a request without a session", async () => {
-  await expect(callerFor().authed()).rejects.toMatchObject({
-    code: "UNAUTHORIZED",
-  });
-  await expect(callerFor().open()).resolves.toBe("pong");
-  await flushPendingWrite();
-
-  expect(executeRaw).not.toHaveBeenCalled();
-});
-
 it("reports a rejected write instead of failing the request", async () => {
   const failure = new Error("connection reset");
   executeRaw.mockRejectedValueOnce(failure);

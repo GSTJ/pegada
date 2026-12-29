@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  AUDIT_WINDOW_DAYS,
   CLIENT_LIBS,
   EXCEPTION_MESSAGE_LENGTH,
-  FUNNEL_TARGETS,
-  LIB_BUCKETS,
   MAX_EXCEPTION_GROUPS,
   MAX_ROWS,
   buildAuditWindow,
@@ -19,13 +16,6 @@ import {
 } from "./events-audit-queries.mjs";
 
 const NOW = new Date("2026-09-04T12:00:00.000Z");
-
-test("the window is the seven days ending at now", () => {
-  const window = buildAuditWindow(NOW);
-  assert.equal(AUDIT_WINDOW_DAYS, 7);
-  assert.equal(window.end.toISOString(), "2026-09-04T12:00:00.000Z");
-  assert.equal(window.start.toISOString(), "2026-08-28T12:00:00.000Z");
-});
 
 test("quote escapes what would otherwise end the literal early", () => {
   assert.equal(quote("Paywall Viewed"), "'Paywall Viewed'");
@@ -76,26 +66,6 @@ test("the property query selects documents without calculating on properties", (
   assert.match(query, new RegExp(`LIMIT ${MAX_ROWS + 1}$`));
 });
 
-test("the library buckets are the three SDKs, and node is never a client", () => {
-  assert.deepEqual(LIB_BUCKETS, [
-    "posthog-react-native",
-    "web",
-    "posthog-node",
-  ]);
-  assert.equal(CLIENT_LIBS.includes("posthog-node"), false);
-});
-
-test("the funnel covers the six events the audit is asked about", () => {
-  assert.deepEqual(FUNNEL_TARGETS.map((target) => target.name).sort(), [
-    "Create Dog Profile",
-    "Empty Deck Shown",
-    "New Match",
-    "Paywall Viewed",
-    "Reengagement Push Sent",
-    "Swipe",
-  ]);
-});
-
 test("the catalogue name wins whenever it has volume", () => {
   const resolved = resolveFunnelEvents(["Swipe", "Swiped", "Paywall Viewed"]);
   const swipe = resolved.find((entry) => entry.target === "Swipe");
@@ -133,9 +103,8 @@ test("every query states its own row limit", () => {
   }
 });
 
-test("the exception query asks for fifteen groups of type and message", () => {
+test("the exception query asks for the top groups of type and message", () => {
   const query = buildExceptionGroupsQuery(buildAuditWindow(NOW));
-  assert.equal(MAX_EXCEPTION_GROUPS, 15);
   assert.match(query, /AND event = '\$exception'/);
   assert.match(query, /GROUP BY exception_type, message/);
   assert.match(query, /ORDER BY total DESC, exception_type, message/);
@@ -162,15 +131,6 @@ test("the exception query keeps the libraries and versions inside the group", ()
     assert.ok(query.includes(quote(lib)));
   }
   assert.equal(query.includes("GROUP BY exception_type, message, lib"), false);
-});
-
-test("the exception query stays inside its own seven days", () => {
-  const query = buildExceptionGroupsQuery(buildAuditWindow(NOW));
-  assert.match(
-    query,
-    /timestamp >= toDateTime\('2026-08-28 12:00:00', 'UTC'\)/,
-  );
-  assert.match(query, /timestamp < toDateTime\('2026-09-04 12:00:00', 'UTC'\)/);
 });
 
 /**

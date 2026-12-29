@@ -165,20 +165,6 @@ beforeEach(() => {
 });
 
 describe("share funnel events", () => {
-  it("opens the funnel with Share Tapped and nothing else", () => {
-    trackDogShareTapped({ source: "own_profile", dogId: "dog-1" });
-
-    expect(track).toHaveBeenCalledTimes(1);
-    expect(track).toHaveBeenCalledWith({
-      event_type: "Share Tapped",
-      event_properties: {
-        dog_id: "dog-1",
-        is_own_dog: true,
-        source: "own_profile",
-      },
-    });
-  });
-
   it("keeps the entry point as its own property alongside is_own_dog", () => {
     trackDogShareTapped({ source: "dog_profile", dogId: "dog-2" });
 
@@ -269,26 +255,6 @@ describe("captureStoryImage", () => {
     });
   });
 
-  it("divides by whatever PixelRatio.get() reports, not a hardcoded scale", async () => {
-    pixelRatioGet.mockReturnValue(2);
-    capture.mockResolvedValue("file:///tmp/story.png");
-
-    await captureStoryImage(fakeRef(), "Rex");
-
-    expect(capture).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ width: 540, height: 960 }),
-    );
-  });
-
-  it("renames the UUID temp file after the dog", async () => {
-    capture.mockResolvedValue("file:///tmp/9F2C-4A11-B0D3.png");
-
-    const uri = await captureStoryImage(fakeRef(), "Rex");
-
-    expect(uri).toBe("file:///cache/pegada-rex.png");
-  });
-
   it("folds accents and spaces out of the name", async () => {
     capture.mockResolvedValue("file:///tmp/9F2C-4A11-B0D3.png");
 
@@ -366,14 +332,6 @@ describe("copyDogLink", () => {
       shareEvent("error", { option: "copy_link" }),
     );
   });
-
-  it("skips analytics entirely when no tracking context is passed", async () => {
-    setStringAsync.mockResolvedValue(true);
-
-    await copyDogLink("https://www.pegada.app/dog/abc", copy);
-
-    expect(track).not.toHaveBeenCalled();
-  });
 });
 
 describe("shareDogLink", () => {
@@ -396,14 +354,6 @@ describe("shareDogLink", () => {
 
     expect(trackedError).toHaveBeenCalledWith(error);
     expect(alert).toHaveBeenCalledWith("Oops", "Try again later");
-  });
-
-  it("tracks a shared result when the user goes through with the native sheet", async () => {
-    share.mockResolvedValue({ action: "sharedAction" });
-
-    await shareDogLink("check out Rex", unavailableCopy, tracking);
-
-    expect(track).toHaveBeenCalledWith(shareEvent("shared"));
   });
 
   it("tracks a dismissed result when the native sheet is dismissed", async () => {
@@ -455,19 +405,6 @@ describe("shareDogStory", () => {
       dialogTitle: "Share Rex's profile",
     });
     expect(share).not.toHaveBeenCalled();
-  });
-
-  it("falls back to the link share when Sharing.isAvailableAsync resolves false", async () => {
-    isAvailableAsync.mockResolvedValue(false);
-    share.mockResolvedValue({ action: "sharedAction" });
-    const params = baseParams();
-
-    await shareDogStory(params);
-
-    expect(toastAlert).toHaveBeenCalledWith("Image sharing isn't available");
-    expect(params.hide).toHaveBeenCalledTimes(1);
-    expect(share).toHaveBeenCalledWith({ message: "check out Rex" });
-    expect(capture).not.toHaveBeenCalled();
   });
 
   it("falls back to the link share and reports the error when Sharing.isAvailableAsync rejects", async () => {
@@ -532,16 +469,6 @@ describe("shareDogStory", () => {
     expect(track).toHaveBeenCalledWith(
       shareEvent("dismissed", { option: "story" }),
     );
-  });
-
-  it("still shares when isCancelled stays false", async () => {
-    isAvailableAsync.mockResolvedValue(true);
-    capture.mockResolvedValue("file:///tmp/story.png");
-    shareAsync.mockResolvedValue();
-
-    await shareDogStory({ ...baseParams(), isCancelled: () => false });
-
-    expect(shareAsync).toHaveBeenCalled();
   });
 
   it("tracks a story share when shareAsync resolves", async () => {

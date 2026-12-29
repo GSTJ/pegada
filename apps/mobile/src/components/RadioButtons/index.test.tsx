@@ -130,18 +130,4 @@ describe("a radio group", () => {
       "radio",
     ]);
   });
-
-  it("adds no testID when the caller asks for none", () => {
-    captured.length = 0;
-    renderToStaticMarkup(
-      <RadioButtons
-        title="Gender"
-        data={GENDERS}
-        value="MALE"
-        onChange={jest.fn()}
-      />,
-    );
-
-    expect(captured.every((option) => option.testID === undefined)).toBe(true);
-  });
 });

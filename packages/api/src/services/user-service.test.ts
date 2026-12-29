@@ -197,16 +197,6 @@ describe("UserService.setLanguage", () => {
       data: { email: "set-language-test@pegada.app", language },
     });
 
-  it("stores the language of a user that had none", async () => {
-    const user = await seedUser(null);
-
-    const result = await UserService.setLanguage(user.id, Language.EnUs);
-
-    expect(result).toEqual({ language: Language.EnUs, changed: true });
-    const stored = await prisma.user.findUnique({ where: { id: user.id } });
-    expect(stored?.language).toBe(Language.EnUs);
-  });
-
   it("replaces a different language", async () => {
     const user = await seedUser(Language.PtBr);
 

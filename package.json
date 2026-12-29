@@ -14,7 +14,7 @@
     "api": "dotenv -e .env.dev -- pnpm -F @pegada/api",
     "database": "dotenv -e .env.dev -- pnpm -F @pegada/database",
     "database:test": "dotenv -e .env.test -- pnpm -F @pegada/database",
-    "test": "dotenv -e .env.test -- turbo test && pnpm test:release && pnpm test:security && pnpm test:metrics",
+    "test": "dotenv -e .env.test -- turbo test test:checks test:release test:metrics && pnpm test:security",
     "test:release": "python3 -m unittest discover -s .github/scripts -p 'test_*.py'",
     "test:security": "node scripts/test-image-size-patch.cjs && node scripts/test-transitive-security.cjs && node scripts/test-forge-xml-security.cjs && node scripts/test-css-what-security.cjs && node scripts/test-semver-security.cjs",
     "test:metrics": "node --test scripts/metrics/*.test.mjs",

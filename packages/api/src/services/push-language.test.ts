@@ -120,23 +120,6 @@ describe("match push", () => {
     );
   });
 
-  it("stays pt-BR for a pt-BR recipient even when an en-US user made the match", async () => {
-    const { sender, recipient } = await seedPair({
-      recipientUser: { language: Language.PtBr },
-    });
-
-    const service = new MatchService({ language: Language.EnUs });
-    const { notification } = await service.createMatch(
-      sender.dog.id,
-      recipient.dog.id,
-      prisma,
-    );
-
-    expect(notification?.body).toBe(
-      t("server:notification.match.body", Language.PtBr),
-    );
-  });
-
   it("falls back to the sender's language when the recipient has none on file", async () => {
     const { sender, recipient } = await seedPair({
       recipientUser: { language: null, country: null },

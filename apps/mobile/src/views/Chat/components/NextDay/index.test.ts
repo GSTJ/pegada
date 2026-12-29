@@ -17,7 +17,9 @@ jest.mock<Record<string, unknown>>("./styles", () => ({
   styles: {},
 }));
 
-const NOW = new Date("2026-08-26T12:00:00.000Z");
+// Local times, not UTC ones: the separator renders in the phone's own zone, and
+// a fixture pinned to UTC lands on the next day anywhere east of UTC+6.
+const NOW = new Date(2026, 7, 26, 12);
 
 beforeAll(() => {
   jest.useFakeTimers().setSystemTime(NOW);
@@ -33,25 +35,19 @@ describe("chat day separator", () => {
   // and pt-BR, whose own abbreviation already ends in a period, rendered
   // "sex.., 31 de jul".
   it("formats an older day this year without a stray abbreviation dot", () => {
-    expect(formatDate(new Date("2026-07-31T17:12:00.000Z"))).toBe(
-      "Fri, 31 Jul",
-    );
+    expect(formatDate(new Date(2026, 6, 31, 17, 12))).toBe("Fri, 31 Jul");
   });
 
   it("still says Today and Yesterday", () => {
-    expect(formatDate(new Date("2026-08-26T09:00:00.000Z"))).toBe("chat.today");
-    expect(formatDate(new Date("2026-08-25T09:00:00.000Z"))).toBe(
-      "chat.yesterday",
-    );
+    expect(formatDate(new Date(2026, 7, 26, 9))).toBe("chat.today");
+    expect(formatDate(new Date(2026, 7, 25, 9))).toBe("chat.yesterday");
   });
 
   it("names the weekday inside the current week", () => {
-    expect(formatDate(new Date("2026-08-24T09:00:00.000Z"))).toBe("Monday");
+    expect(formatDate(new Date(2026, 7, 24, 9))).toBe("Monday");
   });
 
   it("falls back to a full date for other years", () => {
-    expect(formatDate(new Date("2025-03-04T09:00:00.000Z"))).toBe(
-      "4 Mar, 2025",
-    );
+    expect(formatDate(new Date(2025, 2, 4, 9))).toBe("4 Mar, 2025");
   });
 });

@@ -15,11 +15,10 @@ export const generateFakeUserWithDog = async (
   // oxlint-disable-next-line no-unassigned-vars -- assigned in commented-out code below (kept as stub for future blurhash work)
   let blurhash: string | undefined;
 
-  const url = faker.image.urlLoremFlickr({
-    category: "dogs",
-    width: (16 / 9) * 1080,
-    height: 1080,
-  });
+  // Written out because faker deprecated its LoremFlickr helper, which printed
+  // a stack trace for every user a test seeded, and `faker.image.url()` has no
+  // dogs to offer the dev seed.
+  const url = `https://loremflickr.com/1920/1080/dogs?lock=${faker.number.int()}`;
 
   // if (withBlurHash) {
   //   const urlArrayBuffer = await fetch(url).then((res) => res.arrayBuffer())

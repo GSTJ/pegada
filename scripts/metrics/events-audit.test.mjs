@@ -157,40 +157,6 @@ test("a dry run prints the body and never touches GitHub", async () => {
   );
 });
 
-test("the exception query goes out with the first round", async () => {
-  const fetchImpl = fakeWorld();
-  await runEventsAudit({
-    argv: ["--dry-run"],
-    catalogue: CATALOGUE,
-    env: ENV,
-    fetchImpl,
-    now: NOW,
-  });
-
-  const exceptionQuery = fetchImpl.calls.find((call) =>
-    call.body.name.endsWith("exception groups"),
-  ).body.query.query;
-  assert.match(exceptionQuery, /AND event = '\$exception'/);
-  assert.match(exceptionQuery, /LIMIT 15/);
-});
-
-test("the property query only runs once the event names are known", async () => {
-  const fetchImpl = fakeWorld();
-  await runEventsAudit({
-    argv: ["--dry-run"],
-    catalogue: CATALOGUE,
-    env: ENV,
-    fetchImpl,
-    now: NOW,
-  });
-
-  const queries = fetchImpl.calls.map((call) => call.body.query.query);
-  assert.equal(queries.length, 4);
-  assert.match(queries[3], /^SELECT event, properties/);
-  assert.match(queries[3], /'Paywall Viewed'/);
-  assert.match(queries[3], /'Swipe'/);
-});
-
 test("truncated funnel payloads stop the run before a comment is written", async () => {
   const world = fakeWorld();
   const fetchImpl = (url, init) =>

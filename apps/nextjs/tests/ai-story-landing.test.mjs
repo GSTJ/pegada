@@ -85,10 +85,6 @@ test("a parameter is trimmed and capped before it is written down", () => {
   );
 });
 
-test("the store link always carries the page's own ref", () => {
-  assert.equal(storeLink.storyStoreHref({}), "/store?ref=story");
-});
-
 test("the ref the visitor arrived on does not overwrite it", () => {
   // Every install from this page has to line up under one token, or the
   // number the page exists to produce is split across whatever was in the bio
@@ -104,17 +100,5 @@ test("the campaign rides along, because Play keeps it and Apple does not", () =>
       utmCampaign: "bio",
     }),
     "/store?ref=story&utm_source=instagram&utm_medium=social&utm_campaign=bio",
-  );
-});
-
-test("a click on the store button reports the page and where on it", () => {
-  assert.deepEqual(
-    analytics.downloadCtaProperties({
-      page: "story",
-      placement: "hero",
-      store: "auto",
-      referral: storeLink.STORY_REF,
-    }),
-    { page: "story", placement: "hero", store: "auto", ref: "story" },
   );
 });

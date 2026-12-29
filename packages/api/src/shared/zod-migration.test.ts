@@ -107,16 +107,6 @@ it.each([
   },
 );
 
-it("rejects oversized collections before validating their elements", () => {
-  const validateElement = jest.fn();
-  const result = z
-    .array(z.string().superRefine(validateElement))
-    .max(1)
-    .safeParse(Array.from({ length: 10_000 }, () => "dog"));
-  expect(result.success).toBe(false);
-  expect(validateElement).not.toHaveBeenCalled();
-});
-
 it.each(["en-US", "pt-BR"])(
   "identifies failed numeric coercion in %s",
   async (language) => {

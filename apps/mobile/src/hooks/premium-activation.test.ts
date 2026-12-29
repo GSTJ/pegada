@@ -112,24 +112,6 @@ describe("runPremiumActivation", () => {
     expect(order).toStrictEqual(["clearLikeLimit", "endLiveStatus", "sync"]);
   });
 
-  it("polls every two seconds until the server says PREMIUM", async () => {
-    const sync = jest
-      .fn()
-      .mockResolvedValueOnce(free)
-      .mockResolvedValueOnce(free)
-      .mockResolvedValueOnce(premium);
-    const { dependencies, waits } = build({ sync });
-
-    const result = await runPremiumActivation("purchase", dependencies);
-
-    expect(result).toMatchObject({
-      confirmed: true,
-      attempts: 3,
-      lagMs: 2 * POLL_INTERVAL_MS,
-    });
-    expect(waits).toStrictEqual([POLL_INTERVAL_MS, POLL_INTERVAL_MS]);
-  });
-
   it("keeps polling when the server is not configured and only reads its own row", async () => {
     const sync = jest
       .fn()

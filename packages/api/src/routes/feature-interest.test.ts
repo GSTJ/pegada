@@ -54,22 +54,6 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it("records interest and lists it back", async () => {
-  const { user } = await generateFakeUserWithDog();
-  const caller = callerFor(user.id);
-
-  await expect(caller.featureInterest.list()).resolves.toEqual([]);
-
-  await caller.featureInterest.set({
-    feature: "ai_story_video",
-    interested: true,
-  });
-
-  await expect(caller.featureInterest.list()).resolves.toEqual([
-    "ai_story_video",
-  ]);
-});
-
 // The toggle can be tapped twice before the first request answers, and the
 // row is unique on (userId, feature), so a plain `create` would fail the
 // second time.

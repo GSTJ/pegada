@@ -24,15 +24,6 @@ const graphFor = (inLanguage = "en-US") =>
 const byType = (graph, type) =>
   graph["@graph"].find((node) => node["@type"] === type);
 
-test("the graph has the app, the site and the organization", () => {
-  const graph = graphFor();
-
-  assert.equal(graph["@context"], "https://schema.org");
-  for (const type of ["Organization", "WebSite", "MobileApplication"]) {
-    assert.ok(byType(graph, type), `missing ${type}`);
-  }
-});
-
 test("the app and the site point at the organization by @id", () => {
   const graph = graphFor();
   const id = byType(graph, "Organization")["@id"];

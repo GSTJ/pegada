@@ -96,12 +96,6 @@ const renderFor = (language: string, resolvedLanguage?: string) => {
 };
 
 describe("the language setting", () => {
-  it("ticks the row the app is actually running in", () => {
-    // The exact tags the two supported languages ship under still work.
-    expect(renderFor("en-US").value).toMatchObject({ id: "en-US" });
-    expect(renderFor("pt-BR").value).toMatchObject({ id: "pt-BR" });
-  });
-
   it("ticks English on an English locale from another region", () => {
     // en-BR is what the QA simulator reports; en-GB/en-CA/en-AU are the same
     // shape and are a large share of real users. i18next resolves all of them

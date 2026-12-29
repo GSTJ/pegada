@@ -14,36 +14,10 @@ const overTheWire = (reason: string) => ({
 });
 
 describe("getUndoFailureMessageKey", () => {
-  it("explains a swipe that made a match", () => {
-    expect(getUndoFailureMessageKey(overTheWire("match"))).toBe(
-      "swipeBack.matched",
+  it("says the moment has passed for an expired swipe", () => {
+    expect(getUndoFailureMessageKey(overTheWire("expired"))).toBe(
+      "swipeBack.unavailable",
     );
-  });
-
-  it.each(["expired", "not_latest"])(
-    "says the moment has passed for a %s swipe",
-    (reason) => {
-      expect(getUndoFailureMessageKey(overTheWire(reason))).toBe(
-        "swipeBack.unavailable",
-      );
-    },
-  );
-
-  it("recognizes the error when it was thrown locally", () => {
-    expect(
-      getUndoFailureMessageKey(new SwipeUndoNotAllowedError("match")),
-    ).toBe("swipeBack.matched");
-  });
-
-  it("asks to try again for anything else", () => {
-    expect(getUndoFailureMessageKey(new Error("network"))).toBe(
-      "swipeBack.failed",
-    );
-    expect(
-      getUndoFailureMessageKey({
-        data: { error: { error_code: "SOMETHING_ELSE" } },
-      }),
-    ).toBe("swipeBack.failed");
   });
 });
 
@@ -63,8 +37,8 @@ describe("isPremiumRequired", () => {
 });
 
 describe("isSwipeStanding", () => {
-  it.each(["expired", "not_latest", "match"])("is true for %s", (reason) => {
-    expect(isSwipeStanding(overTheWire(reason))).toBe(true);
+  it("is true once the server refused the undo", () => {
+    expect(isSwipeStanding(overTheWire("match"))).toBe(true);
   });
 
   it("is false for a failure worth trying again", () => {

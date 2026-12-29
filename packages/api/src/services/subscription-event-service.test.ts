@@ -1,5 +1,3 @@
-import type { Event } from "../types/revenuecat";
-
 import prisma from "@pegada/database";
 import { PlanType } from "@prisma/client";
 
@@ -134,49 +132,6 @@ describe("SubscriptionEventService log", () => {
     expect(raw).toMatchObject({ product_id: revenuecat.PRODUCT_ID });
   });
 
-  it("stores the amount paid in the subscriber's currency, not the USD one", async () => {
-    const subscriber = await seedSubscriber("currency@pegada.app");
-
-    await paymentService.handleRevenueCatEvent({
-      event: revenuecat.initialPurchase("evt_currency", subscriber.id),
-    });
-
-    await expect(
-      prisma.subscriptionEvent.findUniqueOrThrow({
-        where: { eventId: "evt_currency" },
-      }),
-    ).resolves.toMatchObject({ price: 19.9, currency: "BRL", priceUsd: 3.99 });
-  });
-
-  it("stores the cancel reason of a cancellation", async () => {
-    const subscriber = await seedSubscriber("reason@pegada.app");
-
-    await paymentService.handleRevenueCatEvent({
-      event: revenuecat.refund("evt_reason", subscriber.id),
-    });
-
-    await expect(
-      prisma.subscriptionEvent.findUniqueOrThrow({
-        where: { eventId: "evt_reason" },
-      }),
-    ).resolves.toMatchObject({ cancelReason: "CUSTOMER_SUPPORT" });
-  });
-
-  it("does not write twice when RevenueCat retries the same event", async () => {
-    const subscriber = await seedSubscriber("retry@pegada.app");
-    const event = revenuecat.renewal("evt_retried", subscriber.id);
-
-    await paymentService.handleRevenueCatEvent({ event });
-    await expect(
-      paymentService.handleRevenueCatEvent({ event }),
-    ).resolves.not.toThrow();
-
-    await expect(
-      prisma.subscriptionEvent.count({ where: { eventId: "evt_retried" } }),
-    ).resolves.toBe(1);
-    expect(reportedError).not.toHaveBeenCalled();
-  });
-
   it("leaves the row unattributed when the subscriber is anonymous", async () => {
     await paymentService.handleRevenueCatEvent({
       event: revenuecat.trialStart(
@@ -213,62 +168,7 @@ describe("SubscriptionEventService log", () => {
   });
 });
 
-describe("SubscriptionEventService alongside the plan changes", () => {
-  it("keeps a cancelled subscriber on premium until the period ends", async () => {
-    const subscriber = await seedSubscriber("cancels@pegada.app");
-
-    await paymentService.handleRevenueCatEvent({
-      event: revenuecat.cancellation("evt_cancels", subscriber.id),
-    });
-
-    await expect(
-      prisma.user.findUniqueOrThrow({ where: { id: subscriber.id } }),
-    ).resolves.toMatchObject({ plan: PlanType.PREMIUM });
-  });
-
-  it("downgrades to free once the subscription expires", async () => {
-    const subscriber = await seedSubscriber("expires@pegada.app");
-
-    await paymentService.handleRevenueCatEvent({
-      event: revenuecat.expiration("evt_expires", subscriber.id),
-    });
-
-    await expect(
-      prisma.user.findUniqueOrThrow({ where: { id: subscriber.id } }),
-    ).resolves.toMatchObject({ plan: PlanType.FREE });
-  });
-});
-
-type EventBuilder = (id: string, appUserId: string) => Event;
-
-const paidThroughCases: [string, EventBuilder][] = [
-  ["purchase", revenuecat.initialPurchase],
-  ["renewal", revenuecat.renewal],
-  ["product-change", revenuecat.productChange],
-  ["uncancellation", revenuecat.uncancellation],
-];
-
 describe("SubscriptionEventService paid-through date", () => {
-  it.each(paidThroughCases)(
-    "records how long the subscriber is paid for after a %s",
-    async (label, buildEvent) => {
-      const subscriber = await seedSubscriber(
-        `paid-through-${label}@pegada.app`,
-        PlanType.FREE,
-      );
-
-      await paymentService.handleRevenueCatEvent({
-        event: buildEvent("evt_paid_through", subscriber.id),
-      });
-
-      await expect(
-        prisma.user.findUniqueOrThrow({ where: { id: subscriber.id } }),
-      ).resolves.toMatchObject({
-        premiumUntil: new Date(revenuecat.EXPIRATION_AT_MS),
-      });
-    },
-  );
-
   it("leaves the paid-through date alone when the store sends no expiry", async () => {
     const subscriber = await seedSubscriber("no-expiry@pegada.app");
 

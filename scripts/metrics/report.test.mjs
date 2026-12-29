@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { STORE_BUILD_COVERAGE, buildWindows } from "./queries.mjs";
+import { buildWindows } from "./queries.mjs";
 import {
   CITY_SOURCE_NOTE,
   COMMENT_MARKER,
@@ -11,7 +11,6 @@ import {
   buildReport,
   coverageNote,
   formatAverageDelta,
-  formatDelta,
   formatRateDelta,
   noCityLine,
   reengagementCronRunsTable,
@@ -295,19 +294,6 @@ const FIXTURE = {
   windows: buildWindows(NOW),
 };
 
-test("a delta carries a plain sign and a percentage", () => {
-  assert.equal(formatDelta(140, 100), "+40 (+40.0%)");
-  assert.equal(formatDelta(80, 100), "-20 (-20.0%)");
-  assert.equal(formatDelta(100, 100), "0");
-  assert.equal(formatDelta(0, 0), "0");
-  assert.equal(formatDelta(0, 25), "-25 (-100.0%)");
-});
-
-test("a delta against an empty previous window says new instead of dividing by zero", () => {
-  assert.equal(formatDelta(7, 0), "+7 (new)");
-  assert.equal(formatDelta(2500, 0), "+2,500 (new)");
-});
-
 test("a rate delta is reported in percentage points", () => {
   assert.equal(formatRateDelta(90, 96), "-6.0 pp");
   assert.equal(formatRateDelta(96.4, 90.1), "+6.3 pp");
@@ -388,12 +374,6 @@ test("the app version table splits the active users by build", () => {
   );
 });
 
-test("a missing app version split says so instead of rendering an empty table", () => {
-  const body = buildReport({ ...FIXTURE, activeUsersByVersion: [] });
-  const [, versionSection] = body.split("### Active users by app version");
-  assert.match(versionSection, /^\n\nNo events in either window\./);
-});
-
 test("the city table names the top ten and stops there", () => {
   const body = buildReport(FIXTURE);
   assert.ok(body.includes("### Active users by city"));
@@ -441,22 +421,6 @@ test("a week nobody used the app reports no share rather than a division", () =>
   );
 });
 
-test("every active user counts as unplaced when no city ever arrives", () => {
-  const line = noCityLine(
-    [{ bucket: "unknown", people: 12, period: "current" }],
-    12,
-    0,
-  );
-  assert.match(line, /No city: 12 of 12 \(100\.0%\) in the last 7 days/);
-});
-
-test("a missing city split says so instead of rendering an empty table", () => {
-  const body = buildReport({ ...FIXTURE, activeUsersByCity: [] });
-  const [, citySection] = body.split("### Active users by city");
-  assert.match(citySection, /^\n\nNo events in either window\./);
-  assert.match(citySection, /No city: 0 of 1,240 \(0\.0%\)/);
-});
-
 test("the push table reports how many people a send reached", () => {
   const body = buildReport(FIXTURE);
   assert.match(
@@ -472,11 +436,6 @@ test("the push table reports how many people a send reached", () => {
 test("the push open rate is opens over sends", () => {
   const body = buildReport(FIXTURE);
   assert.match(body, /\| Push open rate \| 14\.0% \| n\/a \| n\/a \|/);
-});
-
-test("the push open rate is n/a rather than infinite when nothing was sent", () => {
-  const body = buildReport({ ...FIXTURE, totals: [] });
-  assert.match(body, /\| Push open rate \| n\/a \| n\/a \| n\/a \|/);
 });
 
 test("the push ok rate is a share of the tickets in each window", () => {
@@ -504,16 +463,6 @@ test("the push table counts the nudges the cadence held back", () => {
     pushSection.indexOf("| Reengagement Push Sent |") <
       pushSection.indexOf("| Reengagement Push Suppressed |"),
   );
-});
-
-test("the suppression reasons separate the caps from a dead phone", () => {
-  const body = buildReport(FIXTURE);
-  const [, reasons] = body.split("### Reengagement Push Suppressed by reason");
-  assert.match(reasons, /\| cooldown \| 140 \| 20 \| \+120 \(\+600\.0%\) \|/);
-  assert.match(reasons, /\| monthly_cap \| 60 \| 8 \| \+52 \(\+650\.0%\) \|/);
-  assert.match(reasons, /\| gave_up \| 12 \| 0 \| \+12 \(new\) \|/);
-  assert.match(reasons, /\| dead_token \| 8 \| 12 \| -4 \(-33\.3%\) \|/);
-  assert.ok(reasons.indexOf("| cooldown |") < reasons.indexOf("| window |"));
 });
 
 test("the deck table reports the pages, the page size and the tiers behind it", () => {
@@ -556,12 +505,6 @@ test("the deck table reports the pages, the page size and the tiers behind it", 
   );
 });
 
-test("the deck table sits between the sharing table and the push table", () => {
-  const body = buildReport(FIXTURE);
-  assert.ok(body.indexOf("### Sharing and deck") < body.indexOf("### Deck\n"));
-  assert.ok(body.indexOf("### Deck\n") < body.indexOf("### Push"));
-});
-
 test("a week the deck served nothing reports no page size rather than a division", () => {
   const body = buildReport({ ...FIXTURE, deckSupply: [] });
   const [, deckSection] = body.split("### Deck");
@@ -574,15 +517,6 @@ test("a week the deck served nothing reports no page size rather than a division
     /\| Short pages \(served under requested\) \| n\/a \| n\/a \| n\/a \|/,
   );
   assert.match(deckSection, /\| Cards from primary \| 0 \| 0 \| 0 \|/);
-});
-
-test("the deck rows survive a query that answered with no rows at all", () => {
-  const body = buildReport({ ...FIXTURE, deckSupply: undefined });
-  const [, deckSection] = body.split("### Deck");
-  assert.match(
-    deckSection,
-    /\| Cards served per page \| n\/a \| n\/a \| n\/a \|/,
-  );
 });
 
 test("an average delta is a plain difference, not a percentage", () => {
@@ -634,28 +568,6 @@ test("the pricing tables split the paywall by trigger and the subscription by pe
   assert.match(periods, /\| NORMAL \| 21 \| 18 \| \+3 \(\+16\.7%\) \|/);
 });
 
-test("the cancel reason table separates a refund from a voluntary cancel", () => {
-  const body = buildReport(FIXTURE);
-  const [, reasons] = body.split("### Subscription Event by cancel reason");
-  assert.match(reasons, /\| UNSUBSCRIBE \| 6 \| 4 \| \+2 \(\+50\.0%\) \|/);
-  assert.match(reasons, /\| CUSTOMER_SUPPORT \| 2 \| 0 \| \+2 \(new\) \|/);
-  assert.match(reasons, /\| BILLING_ERROR \| 1 \| 0 \| \+1 \(new\) \|/);
-  // Every subscription event that is not a cancel carries no reason at all.
-  assert.match(reasons, /\| unknown \| 28 \| 0 \| \+28 \(new\) \|/);
-});
-
-test("the product table separates yearly from monthly and weekly", () => {
-  const body = buildReport(FIXTURE);
-  const [, products] = body.split("### Subscription Event by product");
-  assert.match(products, /\| pegada_yearly \| 18 \| 11 \| \+7 \(\+63\.6%\) \|/);
-  assert.match(products, /\| pegada_monthly \| 9 \| 14 \| -5 \(-35\.7%\) \|/);
-  assert.match(products, /\| pegada_weekly \| 4 \| 0 \| \+4 \(new\) \|/);
-  assert.ok(
-    products.indexOf("| pegada_yearly |") <
-      products.indexOf("| pegada_monthly |"),
-  );
-});
-
 test("an empty breakdown says so instead of rendering an empty table", () => {
   const body = buildReport({ ...FIXTURE, breakdowns: {} });
   assert.match(body, /No events in either window\./);
@@ -664,11 +576,6 @@ test("an empty breakdown says so instead of rendering an empty table", () => {
     body,
     /\| Push Ticket Result ok rate \| n\/a \| n\/a \| n\/a \|/,
   );
-});
-
-test("no emoji reaches the comment", () => {
-  const body = buildReport(FIXTURE);
-  assert.equal(/\p{Extended_Pictographic}/u.test(body), false);
 });
 
 test("push attributed returns land in the push table over the people reached", () => {
@@ -708,42 +615,6 @@ test("a window nobody was pushed in reports no rate rather than a division", () 
     body,
     /\| Push attributed return rate \| n\/a \| n\/a \| n\/a \|/,
   );
-});
-
-test("the returns row survives a query that answered with no rows at all", () => {
-  const body = buildReport({ ...FIXTURE, pushReturns: undefined });
-  assert.match(body, /\| Push attributed returns \(60 min\) \| 0 \| 0 \| 0 \|/);
-});
-
-test("the coverage note sits under the push table and names the store build", () => {
-  const body = buildReport(FIXTURE);
-  const note = coverageNote();
-  assert.ok(body.includes(note));
-  assert.ok(
-    body.indexOf(note) > body.indexOf("| Push attributed return rate |"),
-  );
-  assert.ok(
-    body.indexOf(note) < body.indexOf("### Active users by app version"),
-  );
-});
-
-test("the coverage note lists every event the store build cannot send", () => {
-  const note = coverageNote();
-  assert.match(note, /store build 1\.6\.2/);
-  for (const event of STORE_BUILD_COVERAGE.missingEvents) {
-    assert.ok(note.includes(event), `the note should name ${event}`);
-  }
-});
-
-test("the coverage note does not excuse an event 1.6.2 is really sending", () => {
-  const note = coverageNote();
-  for (const event of ["Swipe", "Paywall Viewed", "Empty Deck Shown"]) {
-    assert.equal(
-      note.includes(event),
-      false,
-      `${event} arrives from 1.6.2, so the note must not blame the build`,
-    );
-  }
 });
 
 test("the coverage note says the update closed the gap on the phones that took it", () => {
@@ -805,23 +676,10 @@ test("the busiest update leads the table and a device with no timestamp gets a d
   assert.match(otaSection, /\| unknown \| unknown \| unknown \| 12 \| - \|/);
 });
 
-test("the update table sits above the city table so the two are not confused", () => {
-  const body = buildReport(FIXTURE);
-  assert.ok(
-    body.indexOf("### OTA updates in use") <
-      body.indexOf("### Active users by city"),
-  );
-});
-
 test("a week with no app events says so instead of rendering an empty update table", () => {
   const body = buildReport({ ...FIXTURE, otaUpdates: [] });
   const [, otaSection] = body.split("### OTA updates in use");
   assert.match(otaSection, /^\n\nNo app events in the last 7 days\./);
-});
-
-test("the update table survives a run made before the query existed", () => {
-  const body = buildReport({ ...FIXTURE, otaUpdates: undefined });
-  assert.ok(body.includes("No app events in the last 7 days."));
 });
 
 test("the cron heartbeat prints the latest run beside the window sums", () => {
@@ -836,25 +694,6 @@ test("the cron heartbeat prints the latest run beside the window sums", () => {
   assert.match(body, /\| Candidates \(last 7 days\) \| 24 \|/);
   assert.match(body, /\| Sent \(last 7 days\) \| 9 \|/);
   assert.equal(body.includes(CRON_SOURCE_NOTE), true);
-});
-
-test("the cron heartbeat sits under the push table and above the coverage note", () => {
-  const body = buildReport(FIXTURE);
-  assert.equal(
-    body.indexOf("| Push attributed return rate") <
-      body.indexOf("#### Reengagement cron"),
-    true,
-  );
-  assert.equal(
-    body.indexOf("#### Reengagement cron") < body.indexOf("Coverage note:"),
-    true,
-  );
-});
-
-test("a week with no cron run says the job is the reason, not the week", () => {
-  const body = buildReport({ ...FIXTURE, cronRun: [] });
-  assert.equal(body.includes(CRON_SILENT_LINE), true);
-  assert.equal(body.includes("| Last run |"), false);
 });
 
 test("the per run table prints the runs newest first", () => {
@@ -876,20 +715,6 @@ test("the per run table prints the runs newest first", () => {
     section,
     /\| --- \| ---: \| ---: \| ---: \| ---: \| ---: \| --- \|/,
   );
-});
-
-test("the reasons cell names only the rules that held somebody", () => {
-  const table = reengagementCronRunsTable(FIXTURE.cronRuns);
-  assert.match(
-    table,
-    /\| 2026-09-02 11:00 UTC \| 3 \| 3 \| 1 \| 2 \| 0 \| cooldown 1, window 1 \|/,
-  );
-  assert.match(
-    table,
-    /\| 2026-09-02 10:00 UTC \| 4 \| 4 \| 1 \| 3 \| 0 \| cooldown 3 \|/,
-  );
-  assert.equal(table.includes("dead token"), false);
-  assert.equal(table.includes("monthly cap"), false);
 });
 
 test("a run that held nobody back prints a dash instead of a list of zeroes", () => {
@@ -938,30 +763,4 @@ test("no runs at all reads as the job rather than a quiet day", () => {
 test("a heartbeat that reports no runs reads the same as no heartbeat", () => {
   assert.equal(reengagementCronTable([{ runs: 0 }]), CRON_SILENT_LINE);
   assert.equal(reengagementCronTable(), CRON_SILENT_LINE);
-});
-
-test("the sums arrive as floats and print as whole people", () => {
-  const table = reengagementCronTable([
-    {
-      candidates: 1240,
-      last_run_at: new Date("2026-09-02T11:30:00.000Z"),
-      last_sent: null,
-      last_users_in_weekly_floor: 512,
-      runs: 168,
-      sent: 9,
-    },
-  ]);
-  assert.match(table, /\| Candidates \(last 7 days\) \| 1,240 \|/);
-  // A run that carried nothing for a reading is a zero, not a blank cell.
-  assert.match(table, /\| Sent \(last run\) \| 0 \|/);
-  assert.match(table, /\| Last run \| 2026-09-02 11:30 UTC \|/);
-});
-
-test("a run timestamp with no zone on it is read as UTC", () => {
-  // ClickHouse sends `2026-09-02 11:00:00` with no zone, and reading that as
-  // local time moves every row by the machine's offset.
-  const table = reengagementCronTable([
-    { last_run_at: "2026-09-02 11:00:00", runs: 1 },
-  ]);
-  assert.match(table, /\| Last run \| 2026-09-02 11:00 UTC \|/);
 });

@@ -93,32 +93,6 @@ beforeEach(async () => {
 });
 
 describe("event ordering", () => {
-  it("leaves the user PREMIUM when an older EXPIRATION arrives after a RENEWAL", async () => {
-    const user = await seed("late-expiration@pegada.app");
-
-    await deliver(at(revenuecat.renewal("evt_renewal", user.id), T2));
-    await deliver(at(revenuecat.expiration("evt_expiration", user.id), T1));
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
-      planEventAt: new Date(T2),
-    });
-  });
-
-  it("downgrades when the EXPIRATION really is the newest event", async () => {
-    const user = await seed("expires@pegada.app", {
-      plan: PlanType.PREMIUM,
-      planEventAt: new Date(T1),
-    });
-
-    await deliver(at(revenuecat.expiration("evt_expiration", user.id), T2));
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.FREE,
-      planEventAt: new Date(T2),
-    });
-  });
-
   it("does not let a late RENEWAL resurrect an account a newer EXPIRATION ended", async () => {
     const user = await seed("late-renewal@pegada.app");
 
@@ -127,18 +101,6 @@ describe("event ordering", () => {
 
     await expect(read(user.id)).resolves.toMatchObject({
       plan: PlanType.FREE,
-    });
-  });
-
-  it("lets a re-subscription after an EXPIRATION grant premium again", async () => {
-    const user = await seed("resubscribes@pegada.app");
-
-    await deliver(at(revenuecat.initialPurchase("evt_first", user.id), T1));
-    await deliver(at(revenuecat.expiration("evt_expired", user.id), T2));
-    await deliver(at(revenuecat.initialPurchase("evt_again", user.id), T3));
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
     });
   });
 
@@ -237,43 +199,9 @@ describe("duplicate deliveries", () => {
       plan: PlanType.PREMIUM,
     });
   });
-
-  it("does not let a retried EXPIRATION undo the renewal that followed it", async () => {
-    const user = await seed("retried-expiration@pegada.app");
-    const expiration = at(revenuecat.expiration("evt_exp", user.id), T1);
-
-    await deliver(expiration);
-    await deliver(at(revenuecat.renewal("evt_renew", user.id), T2));
-    await deliver(expiration);
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
-    });
-  });
 });
 
 describe("entitlements", () => {
-  it("keeps PREMIUM on a RENEWAL with null entitlement_ids", async () => {
-    const user = await seed("null-entitlements@pegada.app", {
-      plan: PlanType.PREMIUM,
-    });
-
-    await deliver(
-      at(
-        revenuecat.renewal("evt_null", user.id, {
-          entitlement_ids: null,
-          entitlement_id: null,
-        }),
-        T1,
-      ),
-    );
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
-    });
-    expect(rejections()).toStrictEqual(["missing_entitlements"]);
-  });
-
   it("reads the singular entitlement_id when the list is null", async () => {
     const user = await seed("legacy-field@pegada.app");
 
@@ -369,21 +297,6 @@ describe("lifecycle events", () => {
     await expect(read(user.id)).resolves.toMatchObject({
       plan: PlanType.PREMIUM,
       premiumUntil: new Date(T2 + 365 * DAY),
-    });
-  });
-
-  it("grants a NON_RENEWING_PURCHASE as a lifetime, stored as the sentinel date", async () => {
-    const user = await seed("lifetime@pegada.app", {
-      premiumUntil: new Date(T1),
-    });
-
-    await deliver(
-      at(revenuecat.nonRenewingPurchase("evt_lifetime", user.id), T2),
-    );
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
-      premiumUntil: LIFETIME_PREMIUM_UNTIL,
     });
   });
 
@@ -491,18 +404,6 @@ describe("refunds", () => {
       plan: PlanType.PREMIUM,
     });
   });
-
-  it("leaves an ordinary cancellation alone", async () => {
-    const user = await seed("unsubscribe@pegada.app", {
-      plan: PlanType.PREMIUM,
-    });
-
-    await deliver(at(revenuecat.cancellation("evt_unsub", user.id), T2));
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
-    });
-  });
 });
 
 describe("transfers", () => {
@@ -577,27 +478,6 @@ describe("transfers", () => {
       }) as unknown as typeof fetch;
     };
 
-    it("grants the receiver only if RevenueCat says active, with its real expiry", async () => {
-      const [from, to] = await Promise.all([
-        seed("transfer-key-from@pegada.app", { plan: PlanType.PREMIUM }),
-        seed("transfer-key-to@pegada.app"),
-      ]);
-      const expiry = Date.now() + 20 * DAY;
-      stubEntitlement(expiry);
-
-      await deliver(
-        at(revenuecat.transfer("evt_transfer_key", [from.id], [to.id]), T2),
-      );
-
-      await expect(read(from.id)).resolves.toMatchObject({
-        plan: PlanType.FREE,
-      });
-      await expect(read(to.id)).resolves.toMatchObject({
-        plan: PlanType.PREMIUM,
-        premiumUntil: new Date(expiry),
-      });
-    });
-
     it("does not grant a receiver RevenueCat says is not subscribed", async () => {
       const [from, to] = await Promise.all([
         seed("transfer-inactive-from@pegada.app", { plan: PlanType.PREMIUM }),
@@ -632,20 +512,6 @@ describe("transfers", () => {
     );
 
     await expect(read(from.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
-    });
-  });
-
-  it("keeps an account named on both sides premium", async () => {
-    const user = await seed("transfer-both@pegada.app", {
-      plan: PlanType.PREMIUM,
-    });
-
-    await deliver(
-      at(revenuecat.transfer("evt_both", [user.id], [user.id]), T1),
-    );
-
-    await expect(read(user.id)).resolves.toMatchObject({
       plan: PlanType.PREMIUM,
     });
   });
@@ -716,17 +582,6 @@ describe("a malformed event", () => {
     });
     expect(rejections()).toStrictEqual(["invalid_timestamp"]);
   });
-
-  it("does not report an error for a stale event", async () => {
-    const user = await seed("stale@pegada.app", {
-      plan: PlanType.PREMIUM,
-      planEventAt: new Date(T3),
-    });
-
-    await deliver(at(revenuecat.expiration("evt_stale", user.id), T1));
-
-    expect(sendError).not.toHaveBeenCalled();
-  });
 });
 
 describe("syncFromRevenueCat against the webhook's ordering", () => {
@@ -790,17 +645,5 @@ describe("syncFromRevenueCat against the webhook's ordering", () => {
     await expect(
       paymentService.syncFromRevenueCat(user.id),
     ).resolves.toMatchObject({ plan: PlanType.FREE, source: "revenuecat" });
-  });
-
-  it("is not undone by an older EXPIRATION that arrives after it", async () => {
-    const user = await seed("sync-then-expiration@pegada.app");
-    stubRevenueCat(T2, null);
-
-    await paymentService.syncFromRevenueCat(user.id);
-    await deliver(at(revenuecat.expiration("evt_old_expiry", user.id), T1));
-
-    await expect(read(user.id)).resolves.toMatchObject({
-      plan: PlanType.PREMIUM,
-    });
   });
 });

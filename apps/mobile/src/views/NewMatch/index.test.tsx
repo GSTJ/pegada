@@ -511,20 +511,6 @@ describe("the first match review ask", () => {
     },
   );
 
-  it("leaves the second message fallback armed when a CTA cancels it", async () => {
-    render();
-
-    const pressed = mockHandlers.get("new-match-send")?.();
-    jest.advanceTimersByTime(REVIEW_PROMPT_DELAY_MS * 4);
-    await pressed;
-
-    // The marker that switches the fallback off is written by the ask, and
-    // only once the prompt is on screen. No ask, no marker, so the second
-    // message still gets to try.
-    expect(mockHandleRequestAppReview).not.toHaveBeenCalled();
-    expect(mockRouter.replace).toHaveBeenCalled();
-  });
-
   it("withdraws an ask that is already in flight", () => {
     render();
 

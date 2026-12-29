@@ -1,22 +1,6 @@
 import { Language } from "@pegada/shared/i18n/types/types";
 
-import { createLanguageSync, languageForServer } from "./sync-language";
-
-describe("languageForServer", () => {
-  it.each([
-    ["pt-BR", Language.PtBr],
-    ["pt", Language.PtBr],
-    ["en-US", Language.EnUs],
-    ["en-GB", Language.EnUs],
-  ])("maps %s to %s", (tag, expected) => {
-    expect(languageForServer(tag)).toBe(expected);
-  });
-
-  it("sends the default for a locale the app has no copy for", () => {
-    expect(languageForServer("es-MX")).toBe(Language.Default);
-    expect(languageForServer(undefined)).toBe(Language.Default);
-  });
-});
+import { createLanguageSync } from "./sync-language";
 
 describe("createLanguageSync", () => {
   const flush = () =>

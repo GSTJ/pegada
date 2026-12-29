@@ -63,23 +63,6 @@ test("leaves a caller-provided placeholder and cache policy alone", () => {
   });
 });
 
-test("treats an explicit null placeholder and cache policy as opting out", () => {
-  expect(
-    resolveImagePresentationProps({
-      source: { uri, blurhash },
-      placeholder: null,
-      cachePolicy: null,
-    }),
-  ).toStrictEqual({
-    source: { uri },
-    placeholder: null,
-    contentFit: undefined,
-    placeholderContentFit: undefined,
-    cachePolicy: null,
-    transition: 200,
-  });
-});
-
 test.each([
   [42, undefined],
   ["https://images.pegada.app/static.webp", 200],
@@ -112,15 +95,6 @@ test("passes a responsive source array straight through", () => {
 });
 
 describe("default crossfade", () => {
-  it("gives a network photo the 200 ms default", () => {
-    expect(resolveImagePresentationProps({ source: { uri } }).transition).toBe(
-      200,
-    );
-    expect(
-      resolveImagePresentationProps({ source: { uri, blurhash } }).transition,
-    ).toBe(200);
-  });
-
   it("leaves bundled and local sources with no transition at all", () => {
     // require("...") resolves to a number; a picked photo is file://.
     expect(

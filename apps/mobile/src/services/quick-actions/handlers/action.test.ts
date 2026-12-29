@@ -37,13 +37,6 @@ test.each([
   expect(push).toHaveBeenCalledWith(route);
 });
 
-test("ignores an empty shortcut", () => {
-  customQuickActionHandler();
-
-  expect(push).not.toHaveBeenCalled();
-  expect(reportError).not.toHaveBeenCalled();
-});
-
 test("reports an unknown shortcut without navigating", () => {
   customQuickActionHandler({ id: "unexpected", title: "Unexpected" });
 

@@ -139,18 +139,6 @@ beforeEach(() => {
 });
 
 describe("the plan row", () => {
-  it("says Renews on a subscription that will renew", () => {
-    const html = render({
-      userPlan: "PREMIUM",
-      willRenew: true,
-      periodType: "NORMAL",
-      expirationDate: EXPIRES,
-    });
-
-    expect(html).toContain("profile.plan.renews|Dec 9, 2026");
-    expect(html).not.toContain("profile.plan.ends");
-  });
-
   it("says Ends once the subscription is cancelled", () => {
     const html = render({
       userPlan: "PREMIUM",

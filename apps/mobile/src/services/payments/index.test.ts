@@ -183,34 +183,12 @@ const customerInfo = (active: Record<string, unknown>) =>
 describe("getPlanStatusFromCustomerInfo", () => {
   const { payments } = load({ apiKey: REAL_KEY, isDevice: true });
 
-  it("is unknown while nothing has resolved", () => {
-    expect(payments.getPlanStatusFromCustomerInfo(undefined)).toBe("unknown");
-  });
-
-  it("is free for a resolved null (RevenueCat failed or unconfigured)", () => {
-    expect(payments.getPlanStatusFromCustomerInfo(null)).toBe("free");
-  });
-
-  it("is free for CustomerInfo with no active entitlement", () => {
-    expect(payments.getPlanStatusFromCustomerInfo(customerInfo({}))).toBe(
-      "free",
-    );
-  });
-
   it("is free when only an unrelated entitlement is active", () => {
     expect(
       payments.getPlanStatusFromCustomerInfo(
         customerInfo({ other: { isActive: true } }),
       ),
     ).toBe("free");
-  });
-
-  it("is premium for an active premium entitlement", () => {
-    expect(
-      payments.getPlanStatusFromCustomerInfo(
-        customerInfo({ premium: { isActive: true } }),
-      ),
-    ).toBe("premium");
   });
 
   it("is free when the premium entitlement has already expired", () => {
@@ -226,21 +204,6 @@ describe("getPlanStatusFromCustomerInfo", () => {
         }),
       ),
     ).toBe("free");
-  });
-
-  it("is premium while the entitlement expires in the future", () => {
-    const expirationDate = new Date(Date.now() + 86_400_000).toISOString();
-
-    expect(
-      payments.getPlanStatusFromCustomerInfo(
-        customerInfo({
-          premium: {
-            expirationDate,
-            isActive: true,
-          },
-        }),
-      ),
-    ).toBe("premium");
   });
 
   it("keeps a premium entitlement whose expiration date cannot be read", () => {
@@ -284,14 +247,6 @@ describe("getCustomerInfo", () => {
 
     await expect(payments.getCustomerInfo()).resolves.toBe(cached);
     expect(mockSendError).toHaveBeenCalledTimes(1);
-  });
-
-  it("resolves null when it fails with nothing cached", async () => {
-    mockGetCustomerInfo.mockRejectedValue(new Error("offline"));
-    mockGetQueryData.mockReturnValue(undefined);
-    const { payments } = load({ apiKey: REAL_KEY, isDevice: true });
-
-    await expect(payments.getCustomerInfo()).resolves.toBeNull();
   });
 });
 

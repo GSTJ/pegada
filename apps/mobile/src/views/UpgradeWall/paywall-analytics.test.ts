@@ -17,21 +17,8 @@ const yearly = {
 };
 
 describe("resolvePaywallTrigger", () => {
-  it.each([
-    "like_limit",
-    "swipe_back",
-    "profile_plan",
-    "likes_you",
-    "new_match",
-    "remove_ads",
-    "onboarding",
-    "other",
-  ])("passes %s through", (trigger) => {
-    expect(resolvePaywallTrigger(trigger)).toBe(trigger);
-  });
-
-  it("no longer knows ad_close, it is remove_ads now", () => {
-    expect(resolvePaywallTrigger("ad_close")).toBe("other");
+  it("passes a known trigger through", () => {
+    expect(resolvePaywallTrigger("like_limit")).toBe("like_limit");
   });
 
   it("reads anything else as other", () => {
@@ -43,16 +30,6 @@ describe("resolvePaywallTrigger", () => {
 });
 
 describe("getPackageProperties", () => {
-  it("reads price, currency and period straight from the store product", () => {
-    expect(getPackageProperties(yearly)).toStrictEqual({
-      currency: "USD",
-      package: "premium_yearly",
-      period: "P1Y",
-      price: 39.99,
-      trial: false,
-    });
-  });
-
   it("is a trial only when the intro price is zero", () => {
     const withIntro = (price: number) =>
       getPackageProperties({

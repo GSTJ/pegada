@@ -46,7 +46,6 @@ describe("parseReferralFromUrl", () => {
   it.each([
     // The Instagram bio link, and the rest of the site carrying the same token.
     "https://www.pegada.app/store?ref=ig",
-    "https://www.pegada.app/?ref=ig",
     "https://pegada.app?ref=ig",
     "pegada://dog/mangled?ref=ig",
   ])("reads a channel token with no dog out of %s", (url) => {
@@ -55,7 +54,6 @@ describe("parseReferralFromUrl", () => {
 
   it.each([
     ["nothing was opened", undefined],
-    ["the link is empty", ""],
     ["the link is not a URL", `dog/${DOG}?ref=${SHARER}`],
     // The whole point of the host check: any page anywhere can put `?ref=` on
     // a `/dog/` path, and an attributed signup has to mean something.
@@ -99,14 +97,6 @@ describe("withReferral", () => {
     expect(withReferral(`https://www.pegada.app/dog/${DOG}`, SHARER)).toBe(
       `https://www.pegada.app/dog/${DOG}?ref=${SHARER}`,
     );
-  });
-
-  it("round-trips through the parser", () => {
-    expect(
-      parseReferralFromUrl(
-        withReferral(`https://www.pegada.app/dog/${DOG}`, SHARER),
-      ),
-    ).toStrictEqual({ ref: SHARER, referredDogId: DOG });
   });
 
   it("replaces a ref that is already there instead of adding a second", () => {

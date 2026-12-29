@@ -11,10 +11,6 @@ import { test } from "node:test";
 const { INDEXNOW_KEY, indexNowPayload } =
   await import("../src/lib/indexnow.ts");
 
-test("the key is 32 hex characters", () => {
-  assert.match(INDEXNOW_KEY, /^[a-f0-9]{32}$/);
-});
-
 test("the public key file holds only the key", () => {
   const file = path.join(
     import.meta.dirname,

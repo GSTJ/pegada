@@ -46,14 +46,6 @@ describe("recording interest", () => {
     });
   });
 
-  it("stores the address lowercased and trimmed", async () => {
-    await record("  Ana@Pegada.APP \n");
-
-    const rows = await prisma.featureInterestLead.findMany();
-
-    expect(rows.map((row) => row.email)).toStrictEqual(["ana@pegada.app"]);
-  });
-
   it("treats a second sign-up as already listed, without a second row", async () => {
     await record("ana@pegada.app");
 

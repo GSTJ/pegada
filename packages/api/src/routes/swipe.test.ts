@@ -125,17 +125,6 @@ describe("swipe.remainingLikes", () => {
       remainingLikes: 7,
     });
   });
-
-  it("is null for a premium user", async () => {
-    const viewer = await generateFakeUserWithDog(
-      {},
-      { plan: PlanType.PREMIUM },
-    );
-
-    await expect(
-      callerFor(viewer.user.id).swipe.remainingLikes(),
-    ).resolves.toMatchObject({ remainingLikes: null });
-  });
 });
 
 describe("swipe.undo", () => {

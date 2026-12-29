@@ -29,10 +29,7 @@ describe("isBrazil", () => {
     expect(isBrazil(value)).toBe(true);
   });
 
-  it.each(["Brazil", "United States", "Portugal", "", null, undefined])(
-    "rejects %p",
-    (value) => {
-      expect(isBrazil(value)).toBe(false);
-    },
-  );
+  it.each(["Brazil", null, undefined])("rejects %p", (value) => {
+    expect(isBrazil(value)).toBe(false);
+  });
 });

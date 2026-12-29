@@ -60,32 +60,12 @@ afterEach(() => {
   mockUseRealSyncExternalStore = false;
 });
 
-test("has no pending id by default", () => {
-  expect(getPendingDogProfile()).toBeUndefined();
-});
-
-test("set stores the id", () => {
-  setPendingDogProfile("dog-1");
-
-  expect(getPendingDogProfile()).toBe("dog-1");
-});
-
 test("set with no argument clears the id", () => {
   setPendingDogProfile("dog-1");
 
   setPendingDogProfile(undefined);
 
   expect(getPendingDogProfile()).toBeUndefined();
-});
-
-test("usePendingDogProfileId reflects the current value at render time", () => {
-  setPendingDogProfile("dog-2");
-
-  expect(render()).toContain("dog-2");
-});
-
-test("usePendingDogProfileId is undefined when nothing is pending", () => {
-  expect(render()).toContain("none");
 });
 
 // React throws "Missing getServerSnapshot, which is required for

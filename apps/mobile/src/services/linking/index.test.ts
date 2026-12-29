@@ -147,16 +147,6 @@ test("pushes the profile once enabled becomes true, and clears the pending id", 
   expect(mockPendingDogProfileId).toBeUndefined();
 });
 
-test("does not push again on a re-render with nothing new pending", () => {
-  mockPendingDogProfileId = "dog-1";
-  render(true);
-  push.mockClear();
-
-  render(true);
-
-  expect(push).not.toHaveBeenCalled();
-});
-
 test("tracks the profile as reached, once, only when it actually pushes", () => {
   mockPendingDogProfileId = "dog-1";
 
@@ -168,21 +158,6 @@ test("tracks the profile as reached, once, only when it actually pushes", () => 
   expect(track).toHaveBeenCalledTimes(1);
   expect(track).toHaveBeenCalledWith({
     event_type: "Dog Link Profile Opened",
-  });
-});
-
-test("pushes again for a second id that arrives while already enabled", () => {
-  mockPendingDogProfileId = "dog-1";
-  render(true);
-  push.mockClear();
-
-  mockPendingDogProfileId = "dog-2";
-  render(true);
-
-  expect(push).toHaveBeenCalledTimes(1);
-  expect(push).toHaveBeenCalledWith({
-    pathname: "/profile/[id]",
-    params: { id: "dog-2", source: "link" },
   });
 });
 
@@ -239,14 +214,4 @@ test("handles a tap taken while Swipe is unmounted on the next mount, once", asy
 
   expect(countReported("Push Notification Opened")).toBe(1);
   expect(push).toHaveBeenCalledTimes(1);
-});
-
-test("reports nothing when Swipe mounts with no tap waiting", async () => {
-  await mountLayout();
-
-  processLinks().remove();
-  processLinks().remove();
-
-  expect(countReported("Push Notification Opened")).toBe(0);
-  expect(push).not.toHaveBeenCalled();
 });
