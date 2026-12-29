@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
+import { randomUUID } from "node:crypto";
+
 import { faker } from "@faker-js/faker";
 import { PlanType } from "@prisma/client";
 
@@ -30,9 +32,9 @@ export const generateFakeUserWithDog = async (
 
   const user = await prisma.user.create({
     data: {
-      email: faker.internet.email({
-        provider: "test",
-      }),
+      // Not faker: it repeats an address now and then, and the column is unique,
+      // so a test failed for no reason.
+      email: `${randomUUID()}@test`,
       latitude: faker.location.latitude({
         max: -13,
         min: -14,
