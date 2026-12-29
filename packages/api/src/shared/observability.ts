@@ -25,6 +25,7 @@ export const observability = initNode({
   key: config.POSTHOG_KEY ?? config.POSTHOG_API_KEY,
   host: config.POSTHOG_HOST,
   environment: config.NODE_ENV,
+  release: config.VERCEL_GIT_COMMIT_SHA,
   runtime: "serverless",
 });
 

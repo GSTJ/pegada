@@ -43,6 +43,13 @@ const nextConfig = {
 
   experimental: {
     optimizeCss: true,
+
+    // Server errors reach PostHog with the stack exactly as Node prints it.
+    // Minified, that is `gh` at line 619 of `route.js`. This keeps the real
+    // function names and the code around each frame, and unlike uploading source
+    // maps it needs no PostHog key in the build. The browser bundle is still
+    // minified.
+    serverMinification: false,
   },
 
   images: {

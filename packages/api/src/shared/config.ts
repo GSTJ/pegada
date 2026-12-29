@@ -63,6 +63,8 @@ const configSchema = z.object({
   POSTHOG_KEY: z.string().optional(),
   POSTHOG_API_KEY: z.string().optional(),
   POSTHOG_HOST: z.string().optional(),
+  /** Set by Vercel. The commit an error came from, sent as its release. */
+  VERCEL_GIT_COMMIT_SHA: z.string().optional(),
 
   /** SERVER */
   PORT: z.coerce.number().default(3009),
