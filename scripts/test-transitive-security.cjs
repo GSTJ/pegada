@@ -8,7 +8,9 @@ const { promisify } = require("node:util");
 
 const expoRequire = createRequire(require.resolve("@expo/config/package.json"));
 const modernGlob = expoRequire("glob");
-const modernMinimatch = createRequire(expoRequire.resolve("glob"))("minimatch");
+const globRequire = createRequire(expoRequire.resolve("glob"));
+const modernMinimatch = globRequire("minimatch");
+assert.equal(globRequire("minimatch/package.json").version, "11.0.25");
 const options = JSON.parse('{"__proto__":{"nocase":true}}');
 const cachePattern = "pegada-own-proto-key";
 assert.equal(
@@ -26,6 +28,23 @@ assert.equal(
   false,
 );
 console.log("PASS Expo matcher cache rejects own prototype options");
+
+// expo-device and fbjs pin different lines. Check the parser each one loads.
+for (const [consumer, version] of [
+  ["expo-device", "0.7.42"],
+  ["fbjs", "1.0.42"],
+]) {
+  const load = createRequire(require.resolve(`${consumer}/package.json`));
+  assert.equal(load("ua-parser-js/package.json").version, version);
+  const UAParser = load("ua-parser-js");
+  const { device, os } = new UAParser(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
+  ).getResult();
+  assert.equal(device.type, "mobile");
+  assert.equal(os.name, "iOS");
+  console.log(`PASS ${consumer} ua-parser-js ${version} recognizes mobile iOS`);
+}
+
 const merge = require("deepmerge");
 const forge = require("node-forge");
 
