@@ -2,6 +2,55 @@
 
 Generated from conventional commits by `.github/scripts/changelog.py`. Run `pnpm changelog` to refresh it.
 
+## v1.7.5 (2026-12-30)
+
+### Fixes
+
+- **mobile:** ask once about launch alerts and use the right wording for any dog ([#404](https://github.com/GSTJ/pegada/pull/404)) ([`c870614`](https://github.com/GSTJ/pegada/commit/c870614d4997a0075ba83fd0f0e5a43fbabf19ff))
+- **deps:** patch Expo signing, device detection and file matching ([#403](https://github.com/GSTJ/pegada/pull/403)) ([`f2f6eec`](https://github.com/GSTJ/pegada/commit/f2f6eec8ce50f75f59cb88ee44521abb45b8a52e))
+- **api:** report server errors with real function names and the release ([#402](https://github.com/GSTJ/pegada/pull/402)) ([`10f8cae`](https://github.com/GSTJ/pegada/commit/10f8cae4785ca423c8cd62d59613bf19cdf581c7))
+- **api:** give the database longer to wake up before failing a request ([#401](https://github.com/GSTJ/pegada/pull/401)) ([`9233396`](https://github.com/GSTJ/pegada/commit/92333964aecd004cc2bc2dd53e03bfc73ae67518))
+- **web:** keep the dog and language on store links and add sitemap defaults ([#400](https://github.com/GSTJ/pegada/pull/400)) ([`c7a8b79`](https://github.com/GSTJ/pegada/commit/c7a8b79dac5a283d65a6fa081fc3b31e2eed81cf))
+- **mobile:** make Retry on the error screen ask again ([#392](https://github.com/GSTJ/pegada/pull/392)) ([`5655348`](https://github.com/GSTJ/pegada/commit/5655348785e4403778a2f5dcb04b7b4ed2bbb40f))
+- **mobile:** handle every swipe's answer, not only the last one's ([#397](https://github.com/GSTJ/pegada/pull/397)) ([`ac71392`](https://github.com/GSTJ/pegada/commit/ac71392e3732a8af437837fa8403f69206f2ac35))
+- **mobile:** mask the message preview in the Messages list ([#394](https://github.com/GSTJ/pegada/pull/394)) ([`f220f22`](https://github.com/GSTJ/pegada/commit/f220f22fe80fd985335c284deb7afbc1a0800c92))
+- **api:** remove both stored copies when a photo is removed ([#395](https://github.com/GSTJ/pegada/pull/395)) ([`8b51066`](https://github.com/GSTJ/pegada/commit/8b51066d504704cdf12f39b3ff2bf42e85c5815e))
+- **api:** load the deck when only one radius step is left ([#366](https://github.com/GSTJ/pegada/pull/366)) ([`720593e`](https://github.com/GSTJ/pegada/commit/720593e9860ebca7b2d90437ae844657d43e2b35))
+
+### Performance
+
+- **mobile:** open on the last session's cards instead of waiting for the network ([#370](https://github.com/GSTJ/pegada/pull/370)) ([`38f0ab4`](https://github.com/GSTJ/pegada/commit/38f0ab44d6996b35447d720636b39daecc88a928))
+- **mobile:** stop the Android frame loop while the app is in the background ([#398](https://github.com/GSTJ/pegada/pull/398)) ([`075bd44`](https://github.com/GSTJ/pegada/commit/075bd44d32f0ea4c2a02984968474cc258c85ae7))
+- **mobile:** record one in ten sessions, not every one ([#387](https://github.com/GSTJ/pegada/pull/387)) ([`659066f`](https://github.com/GSTJ/pegada/commit/659066f2dbf52ec3c08a61eb8c02e354c3a580c7))
+- **mobile:** turn on R8 for Android release builds ([#389](https://github.com/GSTJ/pegada/pull/389)) ([`c0ad7db`](https://github.com/GSTJ/pegada/commit/c0ad7dbf358aab55de3ef57e5cff340773fe017c))
+- **mobile:** stop animating screens hidden behind the deck ([#393](https://github.com/GSTJ/pegada/pull/393)) ([`c7ee537`](https://github.com/GSTJ/pegada/commit/c7ee5375386e867f2292fee2195864f13712ddcd))
+- **mobile:** stop refetching the likes list when nobody is looking ([#391](https://github.com/GSTJ/pegada/pull/391)) ([`33a47fb`](https://github.com/GSTJ/pegada/commit/33a47fb4e6c7d625dc0885838e7cf95822b4b8e8))
+- **mobile:** hold the splash 2 s for the update check, not 10 ([#369](https://github.com/GSTJ/pegada/pull/369)) ([`527a6d4`](https://github.com/GSTJ/pegada/commit/527a6d4b6375b23f4d04cd94801173b63c624cbd))
+- **mobile:** catch up a chat in one request, not one per loaded page ([#375](https://github.com/GSTJ/pegada/pull/375)) ([`c9e8e86`](https://github.com/GSTJ/pegada/commit/c9e8e86ea7d6c3d1583512fa7eb6a2c0584159db))
+- **mobile:** send slider values to JS only when they change ([#372](https://github.com/GSTJ/pegada/pull/372)) ([`78c09c1`](https://github.com/GSTJ/pegada/commit/78c09c1cfb29e99d497f55aba3fd58f59f4eb70c))
+- **mobile:** show the next card photo at once on Android ([#390](https://github.com/GSTJ/pegada/pull/390)) ([`ead7729`](https://github.com/GSTJ/pegada/commit/ead77298662c19735e28f257c16a72a71f9675a5))
+- **mobile:** stop swipes from cancelling the next deck page ([#385](https://github.com/GSTJ/pegada/pull/385)) ([`0673e2a`](https://github.com/GSTJ/pegada/commit/0673e2a7e71ba430a8be05c0dba17e979417218b))
+- **mobile:** stop the location step from spinning forever ([#383](https://github.com/GSTJ/pegada/pull/383)) ([`c3381a2`](https://github.com/GSTJ/pegada/commit/c3381a2a624769e931e9994c7228b860dd9c283f))
+- **mobile:** stop downloading an unchanged matches list every 5 seconds ([#381](https://github.com/GSTJ/pegada/pull/381)) ([`80c49ef`](https://github.com/GSTJ/pegada/commit/80c49efc045c402aa4f76d10184e45819252c812))
+- **api:** stop the likes badge from counting every like once a minute ([#371](https://github.com/GSTJ/pegada/pull/371)) ([`f011b48`](https://github.com/GSTJ/pegada/commit/f011b48404a3dbc291dfee5ed3b0eab32ae3229f))
+- load small copies for avatars instead of full photos ([#382](https://github.com/GSTJ/pegada/pull/382)) ([`590bcd6`](https://github.com/GSTJ/pegada/commit/590bcd6abd4fa7aadcb0e29dd2e42ad64a9ee010))
+- **api:** read a chat page without going through the whole chat ([#379](https://github.com/GSTJ/pegada/pull/379)) ([`dbfc180`](https://github.com/GSTJ/pegada/commit/dbfc18072ff459fc56c805b40db68ece5a2293f5))
+- **web:** cache the dog share card briefly on the CDN ([#388](https://github.com/GSTJ/pegada/pull/388)) ([`10b3a83`](https://github.com/GSTJ/pegada/commit/10b3a831f86a7b7030f4a1420a7f547e86ebbe79))
+- **api:** read only a dog's own matches for the Messages list ([#368](https://github.com/GSTJ/pegada/pull/368)) ([`c7e2b88`](https://github.com/GSTJ/pegada/commit/c7e2b882b31c9ee1e843cc46b8e15e459726a36f))
+- **api:** find new dogs once per cron run, not once per person ([#380](https://github.com/GSTJ/pegada/pull/380)) ([`0e077a6`](https://github.com/GSTJ/pegada/commit/0e077a6caab0189336ef7d8462bfe6db1cfb298c))
+- **api:** stop the unanswered match query rescanning messages ([#374](https://github.com/GSTJ/pegada/pull/374)) ([`8b80ffb`](https://github.com/GSTJ/pegada/commit/8b80ffbbf847bc5cc3a716b1e285b14d437d6e54))
+- **api:** rank the deck before checking every dog's photos ([#373](https://github.com/GSTJ/pegada/pull/373)) ([`d52ffc4`](https://github.com/GSTJ/pegada/commit/d52ffc4a8a060587a381201d9bd3b679d08fc04c))
+- **nextjs:** let the CDN keep the Portuguese site pages ([#386](https://github.com/GSTJ/pegada/pull/386)) ([`6061b18`](https://github.com/GSTJ/pegada/commit/6061b1844d05eb7969a11aa8a9945b73c3884b67))
+- **api:** wake the database when a signed-out app opens ([#384](https://github.com/GSTJ/pegada/pull/384)) ([`81218fe`](https://github.com/GSTJ/pegada/commit/81218fed59837d8d88c346bf65db260659d97ec5))
+- **api:** run functions in cle1, next to the database ([#365](https://github.com/GSTJ/pegada/pull/365)) ([`5725b85`](https://github.com/GSTJ/pegada/commit/5725b854b01f14c1185354183fd2ca16cfaee4de))
+
+### Tests
+
+- purge tests that can't catch anything and cut the CI wait ([#363](https://github.com/GSTJ/pegada/pull/363)) ([`3321635`](https://github.com/GSTJ/pegada/commit/332163534081f184c04d2f75167e5a287f4084d5))
+- **api:** give the warm deck plan test a statement of its own ([#399](https://github.com/GSTJ/pegada/pull/399)) ([`74d6c2e`](https://github.com/GSTJ/pegada/commit/74d6c2ecd520bd743ffebee4cba1a9120775401c))
+
+[Full diff](https://github.com/GSTJ/pegada/compare/v1.7.4...v1.7.5)
+
 ## v1.7.4 (2026-12-24)
 
 ### Breaking changes
