@@ -53,14 +53,11 @@ const config: ExpoConfig = {
    * when a change actually requires a new native binary (new native module,
    * config plugin, permission, entitlement -- see the process rule on #233).
    */
-  version: "1.7.4",
+  version: "1.7.5",
   /**
-   * Pinned to what's already embedded in the last shipped binaries (Android
-   * 1.7.2 build 89 in Play production, iOS's most recent submission) so this
-   * value doesn't change just because `version` above does. Bump this only
-   * alongside an actual native-requiring change, and expect an
-   * `release/ota-<old-runtime>` backport branch (see `release/ota-1.6.2`)
-   * for whoever hasn't picked up the new binary yet.
+   * The shorter launch timeout, Android shrinking and Worklets lifecycle
+   * fix need new binaries, but the same JS bundle runs on 1.7.4 and 1.7.5.
+   * Keep both on the same OTA runtime until JS needs a new native API.
    */
   runtimeVersion: "1.7.4",
   name: "Pegada",
