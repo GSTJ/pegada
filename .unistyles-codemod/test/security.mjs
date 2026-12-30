@@ -8,7 +8,7 @@ import { Project } from 'ts-morph';
 const require = createRequire(import.meta.url);
 const consumer = createRequire(require.resolve('@ts-morph/common'));
 const { minimatch, Minimatch } = consumer('minimatch');
-assert.equal(consumer('minimatch/package.json').version, '11.0.10');
+assert.equal(consumer('minimatch/package.json').version, '11.0.25');
 const project = new Project({ useInMemoryFileSystem: true });
 for (const file of ['/src/a.ts', '/src/b.tsx', '/src/deep/c.ts', '/src/a.test.ts',
   '/src/.hidden.ts', '/other/a.ts']) project.createSourceFile(file, 'export {};');

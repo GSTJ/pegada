@@ -9,6 +9,7 @@ const expoRequire = createRequire(
 );
 const awsRequire = createRequire(require.resolve("@aws-sdk/xml-builder"));
 const forge = expoRequire("node-forge");
+assert.equal(expoRequire("node-forge/package.json").version, "1.5.0");
 const { XMLParser, XMLValidator } = awsRequire("fast-xml-parser");
 
 const probes = {
