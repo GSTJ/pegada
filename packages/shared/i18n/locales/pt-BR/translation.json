@@ -201,13 +201,13 @@
     "weight": "Peso (kg)"
   },
   "fakeDoor": {
-    "aiStoryVideo": "Vídeo do {{name}} com IA",
+    "aiStoryVideo": "Vídeo de {{name}} com IA",
     "close": "Fechar",
     "comingSoon": "em breve",
     "notifyMe": "Me avisa quando lançar",
     "referralReward": "Convide e ganhe Premium",
     "saveFailed": "Não deu pra salvar agora. Tenta de novo.",
-    "sheetBody": "Estamos preparando isso com carinho. Quer ser avisado quando lançar?",
+    "sheetBody": "Estamos preparando isso com carinho.",
     "sheetTitle": "Em breve"
   },
   "reportSheet": {
